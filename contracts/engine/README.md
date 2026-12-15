@@ -1,0 +1,69 @@
+# PoW Engine: one Soroban contract that checks the signatures on real-world financial documents
+
+Governments and payment rails already sign the documents that prove money moved or a sale
+happened. This contract verifies those signatures on-chain, so it needs no oracle and no
+off-chain attester. Apps built on it (the SPEI escrow, Proof-Mint, an invoice registry) parse
+the fields they care about; the engine answers only one question:
+
+> Were these exact bytes signed by registered issuer key K?
+
+| scheme | real-world signer | check | CPU (Soroban metering) |
+|---|---|---|---|
+| 0 RS512 | Mexico, Banxico SPEI receipt (CEP) | RSA-2048 PKCS#1 v1.5 + SHA-512 in WASM | 25.4M |
+| 1 RS256 | India, IRP e-invoice JWT (also DKIM, CFDI) | RSA-2048 PKCS#1 v1.5 | 25.4M |
+| 2 PS256 | UK Open Banking `x-jws-signature` (FAPI) | RSA-2048 PSS, MGF1-SHA-256, salt 32 | 25.7M |
+| 3 ES256K | Saudi ZATCA-style e-invoice stamp | native `secp256k1_recover` | 2.4M (rid 0), about 4.7M (rid 1) |
+| 4 ES256 | P-256 JWS (FAPI / Open Finance profiles) | native `secp256r1_verify` | 3.1M |
+
+The transaction limit is 100M CPU, so even the RSA schemes leave room for the app's own logic.
+
+## API
+- `propose_key(scheme, issuer, material, r2) -> key_id`
+  - Admin only.
+  - `key_id = sha256(scheme_be32 || material)`. The id is derived, not chosen, and the same
+    modulus registered under two paddings gets two different ids.
+  - A key becomes usable only after `key_delay`.
+  - A live key cannot be re-proposed (`KeyExists`), so its label and activation time are fixed; revoke first.
+- `revoke_key(by, key_id)`: admin or guardian, and the caller must sign.
+- `verify(key_id, signed, sig) -> Proof { doc_hash, key_id, issuer, scheme }`: read-only.
+- `consume(app, key_id, signed, sig) -> Proof`
+  - The app must sign.
+  - It marks `doc_hash = sha256(signed)` as used for every app on the engine, so a SPEI
+    receipt used to release one escrow cannot also mint Proof-Mint pesos.
+- `used_by(doc_hash)`, `key(key_id)`.
+
+## How each scheme is checked
+- **UK.** The signed bytes are the JWS signing input. From v3.1.4 on that is
+  `b64url(header) . b64url(body)`. For v3.0 to v3.1.3 (`b64=false`) it is
+  `b64url(header) . body`. Either way the engine takes the bytes and hashes them itself.
+- **ECDSA.** `(r, s)` and `(r, n - s)` are both valid signatures. The host accepts only
+  low-S, and real issuers can emit either form, so the engine normalizes. The nullifier is
+  on the document, not on the signature, so the two forms cannot be used twice.
+- **ES256.** A bad P-256 signature traps in the host. The call fails as a whole rather than
+  returning `BadSignature`.
+
+## Evidence
+- `cargo test -p pow_engine`: 12 tests (k01 to k12).
+  - Covers all five schemes, tampering, the key delay, and revocation.
+  - Shows that scheme confusion is impossible and that a document can be consumed only once
+    across apps.
+  - Covers auth, which is checked with `MockAuth`, not `mock_all_auths`.
+  - Covers high-S signatures, recovery id 1, s just below n/2, and malformed or oversize input.
+- **Mutation testing.** 25 hand-written mutations of `lib.rs`; all 25 are caught.
+- **The RSA verifier (`verifier/cepverify256.c` / `.wasm`)** was checked against Google's Wycheproof
+  vectors (C2SP/wycheproof) inside the Soroban host:
+  - PSS-2048-SHA256-MGF1-32: 108 vectors.
+  - PKCS#1 v1.5 2048 SHA-256: 257 vectors.
+  - PKCS#1 v1.5 2048 SHA-512: 257 vectors.
+  - Result: all 622 pass, along with 13 targeted cases.
+  - 15 mutations of the PSS code: 14 caught. The one survivor (the digest-length guard) is
+    equivalent, because Soroban gives every call fresh linear memory and callers always pass
+    a 32-byte hash.
+
+## Honest limits
+- The UK and Saudi vectors are synthetic, made with real algorithms and fake keys. The Mexico
+  vector is a synthetic CEP. India uses a real public NIC test JWT.
+- Getting a signed UK payment response requires a licensed PISP partner. Real ZATCA
+  stamping uses certificates issued by ZATCA, and on-chain certificate-chain checks are not
+  implemented: the admin registers the leaf or issuer key, behind the delay and the guardian.
+- Only exactly 2048-bit RSA keys with e = 65537 are accepted.

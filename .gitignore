@@ -1,0 +1,9 @@
+target/
+test_snapshots/
+**/test_snapshots/
+vectors/wycheproof/
+.soroban/
+.stellar/
+*.pyc
+__pycache__/
+.bin/

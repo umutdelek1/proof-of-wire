@@ -1,0 +1,257 @@
+#![cfg(test)]
+extern crate std;
+use super::*;
+use soroban_sdk::testutils::{Address as _, Ledger, MockAuth, MockAuthInvoke};
+use std::string::String;
+
+const T0: u64 = 1_797_000_000;
+const DELAY: u64 = 2 * 86_400;
+
+fn hex(s: &str) -> std::vec::Vec<u8> {
+    if s == "-" { return std::vec::Vec::new(); }
+    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
+}
+struct V { scheme: u32, material: std::vec::Vec<u8>, r2: std::vec::Vec<u8>, sig: std::vec::Vec<u8>, msg: std::vec::Vec<u8> }
+fn vec_of(name: &str) -> V {
+    let t = std::fs::read_to_string("../../vectors/engine_vectors.txt").unwrap();
+    let l: std::vec::Vec<String> = t.lines().find(|l| l.split(' ').next() == Some(name)).unwrap().split(' ').map(String::from).collect();
+    V { scheme: l[1].parse().unwrap(), material: hex(&l[2]), r2: hex(&l[3]), sig: hex(&l[4]), msg: hex(&l[5]) }
+}
+struct W { env: Env, c: PowEngineClient<'static>, admin: Address, guardian: Address }
+fn setup() -> W {
+    let env = Env::default();
+    env.mock_all_auths();
+    env.ledger().set_timestamp(T0);
+    let verifier = env.register(std::fs::read("../../verifier/cepverify256.wasm").unwrap().as_slice(), ());
+    let admin = Address::generate(&env);
+    let guardian = Address::generate(&env);
+    let id = env.register(PowEngine, (admin.clone(), guardian.clone(), verifier, DELAY));
+    let c = PowEngineClient::new(&env, &id);
+    W { env, c, admin, guardian }
+}
+fn b(env: &Env, v: &[u8]) -> Bytes { Bytes::from_slice(env, v) }
+fn reg(w: &W, name: &str, label: &str) -> (BytesN<32>, V) {
+    let v = vec_of(name);
+    let id = w.c.propose_key(&v.scheme, &Symbol::new(&w.env, label), &b(&w.env, &v.material), &b(&w.env, &v.r2));
+    (id, v)
+}
+fn go_live(w: &W) { w.env.ledger().set_timestamp(T0 + DELAY); }
+
+#[test]
+fn k01_all_five_schemes_verify_and_cost() {
+    let w = setup();
+    let names = [("mx_cep", "MX_BANXICO"), ("in_irp", "IN_NIC_IRP"), ("uk_ob", "GB_BANK"), ("sa_zatca", "SA_ZATCA"), ("es256", "FAPI_ES256")];
+    let ids: std::vec::Vec<_> = names.iter().map(|(n, l)| reg(&w, n, l)).collect();
+    go_live(&w);
+    for ((n, l), (id, v)) in names.iter().zip(ids.iter()) {
+        w.env.cost_estimate().budget().reset_default();
+        let p = w.c.verify(id, &b(&w.env, &v.msg), &b(&w.env, &v.sig));
+        let cpu = w.env.cost_estimate().budget().cpu_instruction_cost();
+        std::println!("{n:9} scheme={} issuer={l:11} cpu_insns={cpu:>10}", v.scheme);
+        assert_eq!(p.issuer, Symbol::new(&w.env, l));
+        assert_eq!(p.scheme, v.scheme);
+        assert_eq!(p.doc_hash, w.env.crypto().sha256(&b(&w.env, &v.msg)).to_bytes());
+        assert!(cpu < 40_000_000);
+    }
+}
+
+#[test]
+fn k02_tampered_documents_rejected() {
+    let w = setup();
+    let ids: std::vec::Vec<_> = ["mx_cep", "in_irp", "uk_ob", "sa_zatca"].iter().map(|n| reg(&w, n, "X")).collect();
+    go_live(&w);
+    for (id, v) in &ids {
+        let mut m = v.msg.clone();
+        let i = m.len() / 2;
+        m[i] ^= 1;
+        assert_eq!(w.c.try_verify(id, &b(&w.env, &m), &b(&w.env, &v.sig)), Err(Ok(Error::BadSignature)));
+    }
+    // P-256: the host traps on a bad signature, so the call fails outright.
+    let (id, v) = reg(&w, "es256", "X");
+    w.env.ledger().set_timestamp(T0 + 2 * DELAY);
+    let mut m = v.msg.clone();
+    m[3] ^= 1;
+    assert!(w.c.try_verify(&id, &b(&w.env, &m), &b(&w.env, &v.sig)).is_err());
+}
+
+#[test]
+fn k03_key_delay_then_active() {
+    let w = setup();
+    let (id, v) = reg(&w, "uk_ob", "GB_BANK");
+    w.env.ledger().set_timestamp(T0 + DELAY - 1);
+    assert_eq!(w.c.try_verify(&id, &b(&w.env, &v.msg), &b(&w.env, &v.sig)), Err(Ok(Error::KeyNotActive)));
+    go_live(&w);
+    assert!(w.c.try_verify(&id, &b(&w.env, &v.msg), &b(&w.env, &v.sig)).is_ok());
+}
+
+#[test]
+fn k04_unknown_and_revoked_keys() {
+    let w = setup();
+    let (id, v) = reg(&w, "in_irp", "IN_NIC_IRP");
+    go_live(&w);
+    let bogus = BytesN::from_array(&w.env, &[9u8; 32]);
+    assert_eq!(w.c.try_verify(&bogus, &b(&w.env, &v.msg), &b(&w.env, &v.sig)), Err(Ok(Error::UnknownKey)));
+    let stranger = Address::generate(&w.env);
+    assert_eq!(w.c.try_revoke_key(&stranger, &id), Err(Ok(Error::NotAllowed)));
+    w.c.revoke_key(&w.guardian, &id);
+    assert_eq!(w.c.try_verify(&id, &b(&w.env, &v.msg), &b(&w.env, &v.sig)), Err(Ok(Error::UnknownKey)));
+    let (id2, _) = reg(&w, "in_irp", "IN_NIC_IRP");
+    assert_eq!(id, id2);
+    w.c.revoke_key(&w.admin, &id2);
+    assert!(w.c.key(&id2).is_none());
+}
+
+#[test]
+fn k05_scheme_confusion_impossible() {
+    // The same RSA modulus registered under another padding gets a different id and
+    // the signature does not verify under it.
+    let w = setup();
+    let uk = vec_of("uk_ob");
+    let inn = vec_of("in_irp");
+    let e = &w.env;
+    let uk_as_rs256 = w.c.propose_key(&RS256, &Symbol::new(e, "X"), &b(e, &uk.material), &b(e, &uk.r2));
+    let in_as_ps256 = w.c.propose_key(&PS256, &Symbol::new(e, "X"), &b(e, &inn.material), &b(e, &inn.r2));
+    let in_as_rs512 = w.c.propose_key(&RS512, &Symbol::new(e, "X"), &b(e, &inn.material), &b(e, &inn.r2));
+    let (uk_ps, _) = reg(&w, "uk_ob", "GB");
+    assert_ne!(uk_as_rs256, uk_ps);
+    go_live(&w);
+    assert_eq!(w.c.try_verify(&uk_as_rs256, &b(e, &uk.msg), &b(e, &uk.sig)), Err(Ok(Error::BadSignature)));
+    assert_eq!(w.c.try_verify(&in_as_ps256, &b(e, &inn.msg), &b(e, &inn.sig)), Err(Ok(Error::BadSignature)));
+    assert_eq!(w.c.try_verify(&in_as_rs512, &b(e, &inn.msg[..2048]), &b(e, &inn.sig)), Err(Ok(Error::BadSignature)));
+    // and a signature from one issuer does not pass under another issuer's key
+    let mx = vec_of("mx_cep");
+    assert_eq!(w.c.try_verify(&uk_ps, &b(e, &mx.msg), &b(e, &mx.sig)), Err(Ok(Error::BadSignature)));
+}
+
+#[test]
+fn k06_consume_once_across_all_apps() {
+    let w = setup();
+    let (id, v) = reg(&w, "mx_cep", "MX_BANXICO");
+    go_live(&w);
+    let escrow = Address::generate(&w.env);
+    let mint = Address::generate(&w.env);
+    let e = &w.env;
+    let p = w.c.consume(&escrow, &id, &b(e, &v.msg), &b(e, &v.sig));
+    assert_eq!(w.c.used_by(&p.doc_hash), Some(escrow.clone()));
+    assert_eq!(w.c.try_consume(&mint, &id, &b(e, &v.msg), &b(e, &v.sig)), Err(Ok(Error::AlreadyUsed)));
+    assert_eq!(w.c.try_consume(&escrow, &id, &b(e, &v.msg), &b(e, &v.sig)), Err(Ok(Error::AlreadyUsed)));
+    // read-only verify still answers, and does not consume anything
+    let (id2, v2) = reg(&w, "in_irp", "IN");
+    w.env.ledger().set_timestamp(T0 + 2 * DELAY);
+    let q = w.c.verify(&id2, &b(e, &v2.msg), &b(e, &v2.sig));
+    assert_eq!(w.c.used_by(&q.doc_hash), None);
+    // a failed proof consumes nothing
+    let mut m = v2.msg.clone();
+    m[100] ^= 1;
+    assert!(w.c.try_consume(&mint, &id2, &b(e, &m), &b(e, &v2.sig)).is_err());
+    assert_eq!(w.c.used_by(&e.crypto().sha256(&b(e, &m)).to_bytes()), None);
+    w.c.consume(&mint, &id2, &b(e, &v2.msg), &b(e, &v2.sig));
+    assert_eq!(w.c.used_by(&q.doc_hash), Some(mint));
+}
+
+#[test]
+fn k07_auth_is_required() {
+    let w = setup();
+    let e = &w.env;
+    let v = vec_of("uk_ob");
+    e.set_auths(&[]);
+    let r = w.c.try_propose_key(&PS256, &Symbol::new(e, "GB"), &b(e, &v.material), &b(e, &v.r2));
+    assert!(r.is_err(), "propose without admin auth must fail");
+    e.mock_all_auths();
+    let id = w.c.propose_key(&PS256, &Symbol::new(e, "GB"), &b(e, &v.material), &b(e, &v.r2));
+    go_live(&w);
+    let app = Address::generate(e);
+    let other = Address::generate(e);
+    let (msg, sig) = (b(e, &v.msg), b(e, &v.sig));
+    let inv = MockAuthInvoke { contract: &w.c.address, fn_name: "consume", args: (app.clone(), id.clone(), msg.clone(), sig.clone()).into_val(e), sub_invokes: &[] };
+    e.set_auths(&[]);
+    let r = w.c.mock_auths(&[MockAuth { address: &other, invoke: &inv }]).try_consume(&app, &id, &msg, &sig);
+    assert!(r.is_err(), "consume needs the app's own auth");
+    let r = w.c.mock_auths(&[MockAuth { address: &app, invoke: &inv }]).try_consume(&app, &id, &msg, &sig);
+    assert!(r.is_ok());
+    e.mock_all_auths();
+    let inv2 = MockAuthInvoke { contract: &w.c.address, fn_name: "revoke_key", args: (w.guardian.clone(), id.clone()).into_val(e), sub_invokes: &[] };
+    e.set_auths(&[]);
+    let r = w.c.mock_auths(&[MockAuth { address: &other, invoke: &inv2 }]).try_revoke_key(&w.guardian, &id);
+    assert!(r.is_err(), "naming the guardian is not enough, it must sign");
+}
+
+#[test]
+fn k08_high_s_ecdsa_accepted_after_normalization() {
+    let w = setup();
+    let (id, v) = reg(&w, "sa_zatca", "SA_ZATCA");
+    let (id2, v2) = reg(&w, "es256", "FAPI");
+    go_live(&w);
+    let e = &w.env;
+    let hi = vec_of("sa_zatca_highs");
+    let hi2 = vec_of("es256_highs");
+    assert_ne!(hi.sig, v.sig);
+    assert!(w.c.try_verify(&id, &b(e, &hi.msg), &b(e, &hi.sig)).is_ok());
+    assert!(w.c.try_verify(&id2, &b(e, &hi2.msg), &b(e, &hi2.sig)).is_ok());
+    // both forms name the same document: consuming one blocks the other
+    let app = Address::generate(e);
+    w.c.consume(&app, &id, &b(e, &v.msg), &b(e, &v.sig));
+    assert_eq!(w.c.try_consume(&app, &id, &b(e, &hi.msg), &b(e, &hi.sig)), Err(Ok(Error::AlreadyUsed)));
+    let _ = v2;
+}
+
+#[test]
+fn k09_bad_key_params_rejected() {
+    let w = setup();
+    let e = &w.env;
+    let uk = vec_of("uk_ob");
+    let sa = vec_of("sa_zatca");
+    let s = Symbol::new(e, "X");
+    assert_eq!(w.c.try_propose_key(&PS256, &s, &b(e, &uk.material[1..]), &b(e, &uk.r2)), Err(Ok(Error::InvalidParams)));
+    assert_eq!(w.c.try_propose_key(&PS256, &s, &b(e, &uk.material), &b(e, &uk.r2[1..])), Err(Ok(Error::InvalidParams)));
+    let mut small = uk.material.clone();
+    small[0] = 0x7f;
+    assert_eq!(w.c.try_propose_key(&RS256, &s, &b(e, &small), &b(e, &uk.r2)), Err(Ok(Error::InvalidParams)));
+    let mut comp = sa.material.clone();
+    comp[0] = 0x02;
+    assert_eq!(w.c.try_propose_key(&ES256K, &s, &b(e, &comp), &b(e, &[])), Err(Ok(Error::InvalidParams)));
+    assert_eq!(w.c.try_propose_key(&ES256K, &s, &b(e, &sa.material[..64]), &b(e, &[])), Err(Ok(Error::InvalidParams)));
+    assert_eq!(w.c.try_propose_key(&ES256K, &s, &b(e, &sa.material), &b(e, &uk.r2)), Err(Ok(Error::InvalidParams)));
+    assert_eq!(w.c.try_propose_key(&9, &s, &b(e, &sa.material), &b(e, &[])), Err(Ok(Error::InvalidParams)));
+}
+
+#[test]
+fn k10_malformed_signatures_and_oversize_documents() {
+    let w = setup();
+    let (mx, v) = reg(&w, "mx_cep", "MX");
+    let (sa, s) = reg(&w, "sa_zatca", "SA");
+    go_live(&w);
+    let e = &w.env;
+    assert_eq!(w.c.try_verify(&mx, &b(e, &v.msg), &b(e, &v.sig[1..])), Err(Ok(Error::Malformed)));
+    assert_eq!(w.c.try_verify(&sa, &b(e, &s.msg), &b(e, &s.sig[1..])), Err(Ok(Error::Malformed)));
+    let big = std::vec![b'|'; 2049];
+    assert_eq!(w.c.try_verify(&mx, &b(e, &big), &b(e, &v.sig)), Err(Ok(Error::Malformed)));
+    let ok = std::vec![b'|'; 2048];
+    assert_eq!(w.c.try_verify(&mx, &b(e, &ok), &b(e, &v.sig)), Err(Ok(Error::BadSignature)));
+}
+
+#[test]
+fn k11_ecdsa_k1_edge_cases() {
+    // recovery id 1 must be tried; s just under n/2 is already low and must stay as is.
+    let w = setup();
+    let (id, _) = reg(&w, "sa_rid1", "SA_ZATCA");
+    go_live(&w);
+    let e = &w.env;
+    for n in ["sa_rid1", "sa_near_half"] {
+        let v = vec_of(n);
+        assert!(w.c.try_verify(&id, &b(e, &v.msg), &b(e, &v.sig)).is_ok(), "{n}");
+    }
+}
+
+#[test]
+fn k12_registered_key_cannot_be_relabelled_or_reset() {
+    let w = setup();
+    let (id, v) = reg(&w, "mx_cep", "MX_BANXICO");
+    go_live(&w);
+    let e = &w.env;
+    assert_eq!(w.c.try_propose_key(&v.scheme, &Symbol::new(e, "GB_BANK"), &b(e, &v.material), &b(e, &v.r2)), Err(Ok(Error::KeyExists)));
+    let k = w.c.key(&id).unwrap();
+    assert_eq!(k.issuer, Symbol::new(e, "MX_BANXICO"));
+    assert_eq!(k.active_from, T0 + DELAY);
+    assert!(w.c.try_verify(&id, &b(e, &v.msg), &b(e, &v.sig)).is_ok());
+}

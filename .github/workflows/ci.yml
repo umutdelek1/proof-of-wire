@@ -1,0 +1,50 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: Rebuild verifier, regenerate vectors, run all tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install clang + wasm-ld and Python cryptography
+        run: |
+          sudo apt-get update && sudo apt-get install -y clang lld
+          pip install cryptography
+      - name: Rebuild the C RSA verifiers to raw Soroban WASM
+        run: verifier/build.sh
+      - name: Regenerate every vector (fresh synthetic keys + upstream Google Wycheproof)
+        run: vectors/generate.sh
+      - name: Test (engine, escrow, mint, verifier vs Wycheproof)
+        run: cargo test --release -- --nocapture
+
+  wasm:
+    name: Build the Soroban contracts to WASM
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32v1-none
+      - uses: Swatinem/rust-cache@v2
+      - name: Build
+        run: cargo build --release --target wasm32v1-none -p pow_engine -p pow_escrow -p pow_mint
+      - name: Collect
+        run: |
+          mkdir -p out
+          cp target/wasm32v1-none/release/pow_engine.wasm target/wasm32v1-none/release/pow_escrow.wasm \
+             target/wasm32v1-none/release/pow_mint.wasm verifier/cepverify256.wasm out/
+          ls -la out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: proof-of-wire-wasm
+          path: out/

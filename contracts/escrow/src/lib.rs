@@ -1,0 +1,587 @@
+//! Optimistic SPEI escrow: the bank receipt (CEP) goes on-chain only if there is a dispute.
+//!
+//! The seller locks tokens and wants pesos by SPEI. A buyer takes the order and posts a
+//! bond. After paying, the buyer *claims*, publishing only sha256(CEP) (no names, CLABEs
+//! or RFCs). Then:
+//! * the seller confirms -> instant release; or
+//! * nobody objects within `window` -> release (the optimistic path); or
+//! * the seller challenges (with a small bond) -> the buyer must reveal the CEP whose hash
+//!   was claimed, and the contract runs the full Banxico RSA check. If valid, the buyer
+//!   wins everything including the challenge bond. If not revealed in time, the seller
+//!   gets the tokens back plus the buyer's bond.
+//!
+//! Happy path: no personal data on-chain and no RSA cost. Disputes: the same checks as
+//! the proof-required escrow (beneficiary, payer, amount, reference, time, signature).
+#![no_std]
+use soroban_sdk::{
+    contract, contracterror, contractimpl, contracttype, token, xdr::ScErrorType, Address, Bytes, BytesN, Env,
+    IntoVal, Symbol, Val, Vec,
+};
+
+#[contracterror]
+#[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
+#[repr(u32)]
+pub enum Error {
+    NotFound = 1,
+    WrongState = 2,
+    UnknownBankKey = 3,
+    BankKeyNotActive = 4,
+    BadSignature = 5,
+    Malformed = 6,
+    WrongBeneficiary = 7,
+    WrongAmount = 8,
+    MissingReference = 9,
+    PaymentBeforeTake = 10,
+    PaymentTooLate = 11,
+    TooEarly = 12,
+    TooLate = 13,
+    HashMismatch = 14,
+    InvalidParams = 15,
+    WrongPayer = 16,
+    NotAllowed = 17,
+    /// UK: the bank-signed status is not a completed settlement.
+    NotSettled = 18,
+}
+
+/// Payment rail of an order.
+pub const RAIL_SPEI: u32 = 0; // Mexico: Banxico-signed CEP (RS512)
+pub const RAIL_FPS: u32 = 1; // UK: Open Banking bank-signed payment response (PS256)
+const SCHEME_PS256: u32 = 2;
+
+#[contracttype]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Status {
+    Open,
+    Taken,
+    Claimed,
+    Challenged,
+    Released,
+    Refunded,
+}
+
+#[contracttype]
+#[derive(Clone, Debug)]
+pub struct Params {
+    /// PoW Engine: verifies the Banxico signature and keeps the shared nullifier set.
+    pub engine: Address,
+    /// Issuer label the engine must report for SPEI receipts (e.g. MX_BANXICO).
+    pub issuer: Symbol,
+    /// Issuer label for UK Open Banking bank signing keys (e.g. GB_OB).
+    pub uk_issuer: Symbol,
+    /// Seconds the seller has to challenge a claim.
+    pub window: u64,
+    /// Seconds the buyer has to reveal the CEP once challenged.
+    pub reveal: u64,
+    /// Buyer bond and seller challenge bond, in basis points of the amount.
+    pub buyer_bond_bps: i128,
+    pub challenge_bond_bps: i128,
+}
+
+#[contracttype]
+#[derive(Clone, Debug)]
+pub struct Escrow {
+    pub seller: Address,
+    pub buyer: Option<Address>,
+    pub token: Address,
+    pub amount: i128,
+    /// Fiat expected, in minor units (centavos for SPEI, pence for FPS).
+    pub minor: i128,
+    /// RAIL_SPEI or RAIL_FPS.
+    pub rail: u32,
+    /// sha256(salt || seller CLABE) and sha256(salt || buyer CLABE).
+    pub payee_commit: BytesN<32>,
+    pub payer_commit: Option<BytesN<32>>,
+    pub deadline: u64,
+    pub taken_at: u64,
+    pub claim_hash: Option<BytesN<32>>,
+    pub claimed_at: u64,
+    pub reveal_by: u64,
+    /// Challenge bond actually posted (0 when strict mode forced the reveal).
+    pub cbond: i128,
+    /// Strict mode: if the seller stays silent through the window, the buyer must
+    /// still reveal the CEP (protects sellers who may be offline).
+    pub strict: bool,
+    pub status: Status,
+}
+
+/// Mirror of PoW Engine's `Proof`.
+#[contracttype]
+#[derive(Clone, Debug)]
+pub struct Proof {
+    pub doc_hash: BytesN<32>,
+    pub key_id: BytesN<32>,
+    pub issuer: Symbol,
+    pub scheme: u32,
+}
+const SCHEME_RS512: u32 = 0;
+
+#[contracttype]
+enum DataKey {
+    Params,
+    Next,
+    Esc(u64),
+}
+
+const MX_OFFSET: u64 = 6 * 3600;
+const SKEW: u64 = 600;
+const GRACE: u64 = 3600;
+const MAX_MSG: usize = 2048;
+const N_FIELDS: usize = 46;
+const F_FECHA: usize = 3;
+const F_HORA: usize = 5;
+const F_CLABE_ORD: usize = 10;
+const F_CLABE_BEN: usize = 15;
+const F_CONCEPTO: usize = 17;
+const F_MONTO: usize = 19;
+
+#[contract]
+pub struct PowEscrow;
+
+#[contractimpl]
+impl PowEscrow {
+    pub fn __constructor(env: Env, params: Params) {
+        if params.window == 0 || params.reveal == 0 || params.buyer_bond_bps <= 0 || params.challenge_bond_bps <= 0 {
+            panic!("bad params");
+        }
+        let s = env.storage().instance();
+        s.set(&DataKey::Params, &params);
+        s.set(&DataKey::Next, &1u64);
+    }
+
+    // ------------------------------------------------------------- lifecycle
+
+    /// `payee_commit` = sha256(salt || seller account): the CLABE for SPEI,
+    /// "SchemeName:Identification" (e.g. UK.OBIE.SortCodeAccountNumber:...) for FPS.
+    #[allow(clippy::too_many_arguments)]
+    pub fn open(env: Env, seller: Address, token: Address, amount: i128, minor: i128, rail: u32,
+                payee_commit: BytesN<32>, deadline: u64, strict: bool) -> Result<u64, Error> {
+        seller.require_auth();
+        if amount <= 0 || minor <= 0 || deadline <= env.ledger().timestamp() || rail > RAIL_FPS {
+            return Err(Error::InvalidParams);
+        }
+        token::TokenClient::new(&env, &token).transfer(&seller, &env.current_contract_address(), &amount);
+        let id: u64 = env.storage().instance().get(&DataKey::Next).unwrap();
+        env.storage().instance().set(&DataKey::Next, &(id + 1));
+        let e = Escrow {
+            seller, buyer: None, token, amount, minor, rail, payee_commit, payer_commit: None, deadline,
+            taken_at: 0, claim_hash: None, claimed_at: 0, reveal_by: 0, cbond: 0, strict, status: Status::Open,
+        };
+        Self::save(&env, id, &e);
+        env.storage().instance().extend_ttl(17_280 * 30, 17_280 * 60);
+        Ok(id)
+    }
+
+    /// The buyer commits to paying from their own account and posts a bond.
+    pub fn take(env: Env, id: u64, buyer: Address, payer_commit: BytesN<32>) -> Result<(), Error> {
+        buyer.require_auth();
+        let mut e = Self::load(&env, id)?;
+        if e.status != Status::Open {
+            return Err(Error::WrongState);
+        }
+        if env.ledger().timestamp() >= e.deadline {
+            return Err(Error::TooLate);
+        }
+        let bond = e.amount * Self::params(&env).buyer_bond_bps / 10_000;
+        token::TokenClient::new(&env, &e.token).transfer(&buyer, &env.current_contract_address(), &bond);
+        e.buyer = Some(buyer);
+        e.payer_commit = Some(payer_commit);
+        e.taken_at = env.ledger().timestamp();
+        e.status = Status::Taken;
+        Self::save(&env, id, &e);
+        Ok(())
+    }
+
+    /// "I paid": publishes only the hash of the CEP.
+    pub fn claim(env: Env, id: u64, cep_hash: BytesN<32>) -> Result<(), Error> {
+        let mut e = Self::load(&env, id)?;
+        e.buyer.clone().ok_or(Error::WrongState)?.require_auth();
+        if e.status != Status::Taken {
+            return Err(Error::WrongState);
+        }
+        let now = env.ledger().timestamp();
+        if now > e.deadline + GRACE {
+            return Err(Error::TooLate);
+        }
+        e.claim_hash = Some(cep_hash);
+        e.claimed_at = now;
+        e.status = Status::Claimed;
+        Self::save(&env, id, &e);
+        Ok(())
+    }
+
+    /// The seller saw the pesos arrive: release at once.
+    pub fn confirm(env: Env, id: u64) -> Result<(), Error> {
+        let mut e = Self::load(&env, id)?;
+        e.seller.require_auth();
+        let challenged = e.status == Status::Challenged;
+        if !(e.status == Status::Taken || e.status == Status::Claimed || challenged) {
+            return Err(Error::WrongState);
+        }
+        let p = Self::params(&env);
+        let t = token::TokenClient::new(&env, &e.token);
+        let me = env.current_contract_address();
+        let buyer = e.buyer.clone().unwrap();
+        t.transfer(&me, &buyer, &(e.amount + e.amount * p.buyer_bond_bps / 10_000));
+        if challenged && e.cbond > 0 {
+            t.transfer(&me, &e.seller, &e.cbond);
+        }
+        e.status = Status::Released;
+        Self::save(&env, id, &e);
+        Ok(())
+    }
+
+    /// The seller says the pesos never arrived; the buyer must now reveal the CEP.
+    pub fn challenge(env: Env, id: u64) -> Result<(), Error> {
+        let mut e = Self::load(&env, id)?;
+        e.seller.require_auth();
+        if e.status != Status::Claimed {
+            return Err(Error::WrongState);
+        }
+        let p = Self::params(&env);
+        let now = env.ledger().timestamp();
+        if now > e.claimed_at + p.window {
+            return Err(Error::TooLate);
+        }
+        let cbond = e.amount * p.challenge_bond_bps / 10_000;
+        token::TokenClient::new(&env, &e.token).transfer(&e.seller, &env.current_contract_address(), &cbond);
+        e.cbond = cbond;
+        e.reveal_by = now + p.reveal;
+        e.status = Status::Challenged;
+        Self::save(&env, id, &e);
+        Ok(())
+    }
+
+    /// Reveal the claimed CEP (anyone may submit it). Also usable before a challenge
+    /// for an immediate release.
+    pub fn prove(env: Env, id: u64, key_id: BytesN<32>, msg: Bytes, sig: Bytes, salt: BytesN<32>) -> Result<(), Error> {
+        let mut e = Self::load(&env, id)?;
+        let challenged = e.status == Status::Challenged;
+        if !(e.status == Status::Claimed || challenged) {
+            return Err(Error::WrongState);
+        }
+        let now = env.ledger().timestamp();
+        if challenged && now > e.reveal_by {
+            return Err(Error::TooLate);
+        }
+        let h: BytesN<32> = env.crypto().sha256(&msg).to_bytes();
+        if Some(h.clone()) != e.claim_hash {
+            return Err(Error::HashMismatch);
+        }
+        Self::check(&env, id, &e, &key_id, &msg, &sig, &salt, now)?;
+
+        let p = Self::params(&env);
+        let mut pay = e.amount + e.amount * p.buyer_bond_bps / 10_000;
+        if challenged {
+            pay += e.cbond;
+        }
+        token::TokenClient::new(&env, &e.token).transfer(&env.current_contract_address(), &e.buyer.clone().unwrap(), &pay);
+        e.status = Status::Released;
+        Self::save(&env, id, &e);
+        Ok(())
+    }
+
+    /// Anyone: settle an unchallenged claim after the window, or an unanswered challenge
+    /// after the reveal deadline.
+    pub fn finalize(env: Env, id: u64) -> Result<Status, Error> {
+        let mut e = Self::load(&env, id)?;
+        let p = Self::params(&env);
+        let now = env.ledger().timestamp();
+        let t = token::TokenClient::new(&env, &e.token);
+        let me = env.current_contract_address();
+        let bond = e.amount * p.buyer_bond_bps / 10_000;
+        match e.status {
+            Status::Claimed => {
+                if now <= e.claimed_at + p.window {
+                    return Err(Error::TooEarly);
+                }
+                if e.strict {
+                    // Silence counts as a challenge, with no challenge bond.
+                    e.reveal_by = now + p.reveal;
+                    e.status = Status::Challenged;
+                } else {
+                    t.transfer(&me, &e.buyer.clone().unwrap(), &(e.amount + bond));
+                    e.status = Status::Released;
+                }
+            }
+            Status::Challenged => {
+                if now <= e.reveal_by {
+                    return Err(Error::TooEarly);
+                }
+                t.transfer(&me, &e.seller, &(e.amount + bond + e.cbond));
+                e.status = Status::Refunded;
+            }
+            _ => return Err(Error::WrongState),
+        }
+        Self::save(&env, id, &e);
+        Ok(e.status)
+    }
+
+    /// Nobody took the order by the deadline, or the buyer never claimed (bond forfeited).
+    pub fn refund(env: Env, id: u64) -> Result<(), Error> {
+        let mut e = Self::load(&env, id)?;
+        let now = env.ledger().timestamp();
+        let t = token::TokenClient::new(&env, &e.token);
+        let me = env.current_contract_address();
+        match e.status {
+            Status::Open => {
+                if now < e.deadline {
+                    return Err(Error::TooEarly);
+                }
+                t.transfer(&me, &e.seller, &e.amount);
+            }
+            Status::Taken => {
+                if now <= e.deadline + GRACE {
+                    return Err(Error::TooEarly);
+                }
+                let bond = e.amount * Self::params(&env).buyer_bond_bps / 10_000;
+                t.transfer(&me, &e.seller, &(e.amount + bond));
+            }
+            _ => return Err(Error::WrongState),
+        }
+        e.status = Status::Refunded;
+        Self::save(&env, id, &e);
+        Ok(())
+    }
+
+    pub fn get(env: Env, id: u64) -> Result<Escrow, Error> {
+        Self::load(&env, id)
+    }
+
+    // -------------------------------------------------------------- internal
+
+    fn params(env: &Env) -> Params {
+        env.storage().instance().get(&DataKey::Params).unwrap()
+    }
+    fn load(env: &Env, id: u64) -> Result<Escrow, Error> {
+        env.storage().persistent().get(&DataKey::Esc(id)).ok_or(Error::NotFound)
+    }
+    fn save(env: &Env, id: u64, e: &Escrow) {
+        let k = DataKey::Esc(id);
+        env.storage().persistent().set(&k, e);
+        bump(env, &k);
+    }
+
+    /// Same checks as the proof-required escrow.
+    #[allow(clippy::too_many_arguments)]
+    fn check(env: &Env, id: u64, e: &Escrow, key_id: &BytesN<32>, msg: &Bytes, sig: &Bytes, salt: &BytesN<32>, now: u64) -> Result<(), Error> {
+        if e.rail == RAIL_FPS {
+            return Self::check_fps(env, id, e, key_id, msg, sig, salt, now);
+        }
+        let p = Parsed::new(msg)?;
+        if commit(env, salt, p.get(F_CLABE_BEN)) != e.payee_commit {
+            return Err(Error::WrongBeneficiary);
+        }
+        if Some(commit(env, salt, p.get(F_CLABE_ORD))) != e.payer_commit {
+            return Err(Error::WrongPayer);
+        }
+        if parse_minor(p.get(F_MONTO))? != e.minor {
+            return Err(Error::WrongAmount);
+        }
+        let mut rf = [0u8; 24];
+        let rl = fmt_ref(b"BYB", id, &mut rf);
+        if !contains_token(p.get(F_CONCEPTO), &rf[..rl]) {
+            return Err(Error::MissingReference);
+        }
+        let ts = cep_timestamp(p.get(F_FECHA), p.get(F_HORA))?;
+        if ts + SKEW < e.taken_at {
+            return Err(Error::PaymentBeforeTake);
+        }
+        if ts > e.deadline + SKEW || ts > now + SKEW {
+            return Err(Error::PaymentTooLate);
+        }
+        let p = Self::params(env);
+        Self::engine(env, &p.engine, key_id, msg, sig, &p.issuer, SCHEME_RS512)
+    }
+
+    /// UK Faster Payments via Open Banking: same rules as SPEI, read from the bank's
+    /// signed JSON (see `uk.rs`): settled status, GBP amount, the seller's account as
+    /// creditor, the buyer's committed account as debtor, the order reference, the time.
+    #[allow(clippy::too_many_arguments)]
+    fn check_fps(env: &Env, id: u64, e: &Escrow, key_id: &BytesN<32>, msg: &Bytes, sig: &Bytes, salt: &BytesN<32>, now: u64) -> Result<(), Error> {
+        let n = msg.len() as usize;
+        if n > uk::MAX_JWS {
+            return Err(Error::Malformed);
+        }
+        let mut buf = [0u8; uk::MAX_JWS];
+        msg.copy_into_slice(&mut buf[..n]);
+        let pay = uk::Payment::parse(&buf[..n])?;
+        let mut acc = [0u8; 128];
+        let k = pay.creditor(&mut acc)?;
+        if commit(env, salt, &acc[..k]) != e.payee_commit {
+            return Err(Error::WrongBeneficiary);
+        }
+        let k = pay.debtor(&mut acc)?;
+        if Some(commit(env, salt, &acc[..k])) != e.payer_commit {
+            return Err(Error::WrongPayer);
+        }
+        if pay.minor != e.minor {
+            return Err(Error::WrongAmount);
+        }
+        let mut rf = [0u8; 24];
+        let rl = fmt_ref(b"BYB", id, &mut rf);
+        if !pay.has_reference(&rf[..rl])? {
+            return Err(Error::MissingReference);
+        }
+        if pay.time + SKEW < e.taken_at {
+            return Err(Error::PaymentBeforeTake);
+        }
+        if pay.time > e.deadline + SKEW || pay.time > now + SKEW {
+            return Err(Error::PaymentTooLate);
+        }
+        let p = Self::params(env);
+        Self::engine(env, &p.engine, key_id, msg, sig, &p.uk_issuer, SCHEME_PS256)
+    }
+
+    /// Signature, issuer key and the shared one-use rule: all in the engine.
+    #[allow(clippy::too_many_arguments)]
+    fn engine(env: &Env, engine: &Address, key_id: &BytesN<32>, msg: &Bytes, sig: &Bytes, issuer: &Symbol, scheme: u32) -> Result<(), Error> {
+        let args: Vec<Val> = (env.current_contract_address(), key_id.clone(), msg.clone(), sig.clone()).into_val(env);
+        let proof = match env.try_invoke_contract::<Proof, soroban_sdk::Error>(engine, &Symbol::new(env, "consume"), args) {
+            Ok(Ok(proof)) => proof,
+            Err(Ok(err)) if err.is_type(ScErrorType::Contract) => {
+                return Err(match err.get_code() {
+                    1 => Error::UnknownBankKey,
+                    2 => Error::BankKeyNotActive,
+                    4 => Error::Malformed,
+                    5 => Error::WrongState, // this receipt was already used, here or by another app
+                    _ => Error::BadSignature,
+                })
+            }
+            _ => return Err(Error::BadSignature),
+        };
+        if proof.issuer != *issuer || proof.scheme != scheme {
+            return Err(Error::UnknownBankKey);
+        }
+        Ok(())
+    }
+}
+
+fn bump(env: &Env, k: &DataKey) {
+    let max = env.storage().max_ttl();
+    env.storage().persistent().extend_ttl(k, max / 2, max);
+}
+
+fn commit(env: &Env, salt: &BytesN<32>, clabe: &[u8]) -> BytesN<32> {
+    let mut pre = Bytes::from_array(env, &salt.to_array());
+    pre.extend_from_slice(clabe);
+    env.crypto().sha256(&pre).to_bytes()
+}
+
+struct Parsed {
+    buf: [u8; MAX_MSG],
+    s: [usize; N_FIELDS + 1],
+}
+
+impl Parsed {
+    fn new(msg: &Bytes) -> Result<Parsed, Error> {
+        let len = msg.len() as usize;
+        if len == 0 || len > MAX_MSG {
+            return Err(Error::Malformed);
+        }
+        let mut buf = [0u8; MAX_MSG];
+        msg.copy_into_slice(&mut buf[..len]);
+        let mut s = [0usize; N_FIELDS + 1];
+        let mut k = 1;
+        for i in 0..len {
+            if buf[i] == b'|' {
+                s[k] = i + 1;
+                k += 1;
+                if k > N_FIELDS {
+                    return Ok(Parsed { buf, s });
+                }
+            }
+        }
+        Err(Error::Malformed)
+    }
+    fn get(&self, i: usize) -> &[u8] {
+        &self.buf[self.s[i]..self.s[i + 1] - 1]
+    }
+}
+
+fn parse_minor(x: &[u8]) -> Result<i128, Error> {
+    let n = x.len();
+    if n < 4 || n > 16 || x[n - 3] != b'.' {
+        return Err(Error::Malformed);
+    }
+    let mut v: i128 = 0;
+    for (i, c) in x.iter().enumerate() {
+        if i == n - 3 {
+            continue;
+        }
+        if !c.is_ascii_digit() {
+            return Err(Error::Malformed);
+        }
+        v = v * 10 + (c - b'0') as i128;
+    }
+    Ok(v)
+}
+
+fn fmt_ref(prefix: &[u8; 3], id: u64, out: &mut [u8; 24]) -> usize {
+    out[..3].copy_from_slice(prefix);
+    let mut tmp = [0u8; 20];
+    let (mut v, mut n) = (id, 0);
+    loop {
+        tmp[n] = b'0' + (v % 10) as u8;
+        v /= 10;
+        n += 1;
+        if v == 0 {
+            break;
+        }
+    }
+    for i in 0..n {
+        out[3 + i] = tmp[n - 1 - i];
+    }
+    3 + n
+}
+
+fn contains_token(hay: &[u8], needle: &[u8]) -> bool {
+    if needle.len() > hay.len() {
+        return false;
+    }
+    let alnum = |c: u8| c.is_ascii_alphanumeric();
+    for i in 0..=hay.len() - needle.len() {
+        if &hay[i..i + needle.len()] == needle
+            && (i == 0 || !alnum(hay[i - 1]))
+            && (i + needle.len() == hay.len() || !alnum(hay[i + needle.len()]))
+        {
+            return true;
+        }
+    }
+    false
+}
+
+fn digits(x: &[u8]) -> Result<u64, Error> {
+    let mut v = 0u64;
+    for c in x {
+        if !c.is_ascii_digit() {
+            return Err(Error::Malformed);
+        }
+        v = v * 10 + (c - b'0') as u64;
+    }
+    Ok(v)
+}
+
+fn cep_timestamp(fecha: &[u8], hora: &[u8]) -> Result<u64, Error> {
+    if fecha.len() != 8 || hora.len() != 6 {
+        return Err(Error::Malformed);
+    }
+    let (d, m, y) = (digits(&fecha[0..2])?, digits(&fecha[2..4])?, digits(&fecha[4..8])?);
+    let (hh, mm, ss) = (digits(&hora[0..2])?, digits(&hora[2..4])?, digits(&hora[4..6])?);
+    if !(1..=12).contains(&m) || !(1..=31).contains(&d) || y < 2020 || hh > 23 || mm > 59 || ss > 59 {
+        return Err(Error::Malformed);
+    }
+    let (y, m) = (y as i64 - if m <= 2 { 1 } else { 0 }, m as i64);
+    let era = y / 400;
+    let yoe = y - era * 400;
+    let doy = (153 * ((m + 9) % 12) + 2) / 5 + d as i64 - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = (era * 146097 + doe - 719468) as u64;
+    Ok(days * 86400 + hh * 3600 + mm * 60 + ss + MX_OFFSET)
+}
+
+mod uk;
+
+#[cfg(test)]
+mod test;
+#[cfg(test)]
+mod test_uk;
