@@ -1,24 +1,24 @@
 {
   "network": "testnet",
   "rpc": "https://soroban-testnet.stellar.org",
-  "generated_at": "2026-12-16T07:13:55.298Z",
+  "generated_at": "2026-12-16T07:22:16.630Z",
   "note": "Demo deployment. The bank keys are synthetic test keys (deploy/demo-bank), not Banxico or a UK bank. key_delay is 0 here; production uses days.",
   "accounts": {
-    "pow-deployer": "GDF72REO6MA72D5RF4RHGSYGX2PQZYEKHAFAJLHKDPB7HDZX7MCGXW3F",
-    "pow-guardian": "GALCMT5XKNRZSMECQWUMRMSC225MKSG2S22FLMM2Q6CNBSFBC3ESTIS6",
-    "pow-seller": "GBECEUKCIZAV6FW7YAQC6NNWC6P65246I4NC3J6BLP6R5NBS5SJ26OHO",
-    "pow-buyer": "GCLPJEX7TEIXRUYP7NGLPLQJ63J743DVKIZI3AJ6RDNE7BGCDR5M5V6K",
-    "pow-user": "GCIATFTZJECGCQJ7LRFEZ23ZKIBUQS24DFYRTTTWOIGWGSGLHJJRLZIM",
-    "pow-usdc-issuer": "GCVTT4OCVNX2RXJR4S3VQZDVI2A424KLRUWXDLISYAP57A5DS6TAB7CT",
-    "pow-wmxn-issuer": "GD6LW2GM26NKKEJKBTKNFJXK6VII4BOMA32QVAXKIFAGDERXUNAAWCSH"
+    "pow-deployer": "GDWA724MNGHZRFEU2X35DYFYYFIR6ZH3N7GWVAB26YKWS6SOFITHT7EP",
+    "pow-guardian": "GBIQKVD7UVY4WAIX6QKH7OK37HMEDRV7EHBHWGABWZH6XPLGDAOJ345G",
+    "pow-seller": "GDF3BCCFNVFWMW46K7TFKOCR2XXNTF2WPQ63LERWC2KGPTJRNKCT5P3N",
+    "pow-buyer": "GDUZFOEPYSSCNOL37JL4JRKWUZAGYU6D7VWQBU67S4F6F7IRHKAFBOAF",
+    "pow-user": "GDHC7RBK5EFJKT2L6YEHQQRJ6ZSYEB3ABFNZF6K5TMU6WC7KUZQHERWN",
+    "pow-usdc-issuer": "GD2ANRQJOENJ6ND7K3I4C4IACOCULAKGGSSVVLNYNCVLSY7I2WK3VKMJ",
+    "pow-wmxn-issuer": "GBEDKBOSGIZDFD67VEBAVWQXLU3F4ZOJPKQTH5XHER7P4EHKZYE3DMZV"
   },
   "contracts": {
-    "usdc_sac": "CBC36LT75R7KFD2GL3S3RHQW6V42LDSIU3X6UEQBE4CSEHDAFFCNIMSJ",
-    "verifier": "CDHXWHN2S2ENHQS7A7QWMOUYD6GMTQ2INKM4RW5AJENCFVIGYD5L2CC3",
-    "engine": "CDBQ3JQID5AHBIL4VOI3S2SEQQY5UFQIUARU2QOWW2BD4XUFUKOZYF5I",
-    "escrow": "CDRD33G4CMPTXCXBGJEMRRVOBFFAALTHGDUKAQZT2OIJZRUMTEYQ4BPO",
-    "mint": "CBG5G6X6J3MX6FS5GPKMMSFH523HIUKX6GM6D22ZFCHYE6UEJ3HTVN2Y",
-    "wmxn_sac": "CBMVCGFU5EPZBFGR4CL6HQERI7RBDYXJGE3MMVMF3BZJD2VCTQXAYFMN"
+    "usdc_sac": "CCQZ43PYZRFUY7UHAO2PLKND6W75DRHK7MKXE543HQD5QIMCF6YOHPLK",
+    "verifier": "CA35O4B2CSU3EXVNCLTBF4SWVJDPEAPRLMGAAVPTXM6IEEU6IZTBKRYI",
+    "engine": "CBOL2HT5O2HBZW2QJMQDD3TGZYKDB5CKW77HUUIQ6G27FQWRXRHAIJRU",
+    "escrow": "CAKNZ53FFGM3B75O7RIQCUY5YU6ESFERKYQPNON4ZZGMQT6CQOF5JDRY",
+    "mint": "CDNN4HES3WO3QIG4DYTHFSAQO255JFVYCHGZVEYILXBFDSWTMOHJAJAN",
+    "wmxn_sac": "CAWUSZ7YNOBV3I5G23C6FXX6XFA2PG6ZPNUPJ5BUNTVU3CT7LUU5NCZN"
   },
   "keys": {
     "mx_demo_banxico": {
@@ -51,31 +51,31 @@
     {
       "document": "MX · SPEI CEP (RS512)",
       "verified": true,
-      "cpu_instructions": null,
+      "cpu_instructions": 27050697,
       "issuer": "MX_BANXICO"
     },
     {
       "document": "UK · Open Banking (PS256)",
       "verified": true,
-      "cpu_instructions": null,
+      "cpu_instructions": 27371418,
       "issuer": "GB_OB"
     },
     {
       "document": "IN_NIC_IRP (RS256)",
       "verified": true,
-      "cpu_instructions": null,
+      "cpu_instructions": 27086024,
       "issuer": "IN_NIC_IRP"
     },
     {
       "document": "SA_ZATCA (ES256K)",
       "verified": true,
-      "cpu_instructions": null,
+      "cpu_instructions": 5420805,
       "issuer": "SA_ZATCA"
     },
     {
       "document": "FAPI_ES256 (ES256)",
       "verified": true,
-      "cpu_instructions": null,
+      "cpu_instructions": 3725399,
       "issuer": "FAPI_ES256"
     }
   ],
@@ -87,41 +87,41 @@
           "fn": "propose_key",
           "ok": true,
           "result": "a636ad7160d1a8ee99281c01ad73d2e24c26fba219be706c49b4286b6ad9ed7b",
-          "cpu_instructions": null,
-          "tx": "32beeee55b3e8150e8c99f90ddd86a352cabab2caa28b620052b205f327774d4",
-          "link": "https://stellar.expert/explorer/testnet/tx/32beeee55b3e8150e8c99f90ddd86a352cabab2caa28b620052b205f327774d4"
+          "cpu_instructions": 720426,
+          "tx": "07e2b1dbc0bbbd9b07e822fa25126dfe0606b2ce14ea2988fc4a24c647cbbcf0",
+          "link": "https://stellar.expert/explorer/testnet/tx/07e2b1dbc0bbbd9b07e822fa25126dfe0606b2ce14ea2988fc4a24c647cbbcf0"
         },
         {
           "fn": "propose_key",
           "ok": true,
           "result": "4a81d3e90226e535c7aac3e2bd1be47d2eb67ff4d02bbc61895e440e0b998c6a",
-          "cpu_instructions": null,
-          "tx": "7b3a7c207531af7d91bf206646732a7cbb94c2a99c1b08498f4fd320268598b4",
-          "link": "https://stellar.expert/explorer/testnet/tx/7b3a7c207531af7d91bf206646732a7cbb94c2a99c1b08498f4fd320268598b4"
+          "cpu_instructions": 717145,
+          "tx": "0d5f4be9600facbd811105a26305a1d71e6d562a59f1339d767d4d2179137f39",
+          "link": "https://stellar.expert/explorer/testnet/tx/0d5f4be9600facbd811105a26305a1d71e6d562a59f1339d767d4d2179137f39"
         },
         {
           "fn": "propose_key",
           "ok": true,
           "result": "2a66627100c59f8bc52832d7ec2697e4e2bd0642810c03967bae44c12e3bbb28",
-          "cpu_instructions": null,
-          "tx": "6a9458201cb9756ce62f71f4ac57126642dbabff2aff189fcbe98f292b7e9775",
-          "link": "https://stellar.expert/explorer/testnet/tx/6a9458201cb9756ce62f71f4ac57126642dbabff2aff189fcbe98f292b7e9775"
+          "cpu_instructions": 720426,
+          "tx": "1239714487458fe684258c3aac9f750fc3f35e7b546d276c40948baa834abb1f",
+          "link": "https://stellar.expert/explorer/testnet/tx/1239714487458fe684258c3aac9f750fc3f35e7b546d276c40948baa834abb1f"
         },
         {
           "fn": "propose_key",
           "ok": true,
           "result": "381e35d1bacd478aa29ed6a151529a750626a0d04ec8724086f353474d90bc4a",
-          "cpu_instructions": null,
-          "tx": "70a7c3e019a548ccb9890be21576808a173d25622d82df779eed1e83857e66f1",
-          "link": "https://stellar.expert/explorer/testnet/tx/70a7c3e019a548ccb9890be21576808a173d25622d82df779eed1e83857e66f1"
+          "cpu_instructions": 675674,
+          "tx": "c7d938bf0f579bb6f9f778ec092f95bedfbcab83642a6ad610b0654a32f7f0e5",
+          "link": "https://stellar.expert/explorer/testnet/tx/c7d938bf0f579bb6f9f778ec092f95bedfbcab83642a6ad610b0654a32f7f0e5"
         },
         {
           "fn": "propose_key",
           "ok": true,
           "result": "79cfafb00535fa3c2ec6ce51651e499fdd1c8edc296e1ea2802990beb448d19f",
-          "cpu_instructions": null,
-          "tx": "2137969c01cd6a2fedb2f36b632856453e42407baf4b09a6d5d28514983f645d",
-          "link": "https://stellar.expert/explorer/testnet/tx/2137969c01cd6a2fedb2f36b632856453e42407baf4b09a6d5d28514983f645d"
+          "cpu_instructions": 679176,
+          "tx": "1117f8f72c500893fedfa69e854b2593dbd3441f57723b26a0b0a4c98e55ea2e",
+          "link": "https://stellar.expert/explorer/testnet/tx/1117f8f72c500893fedfa69e854b2593dbd3441f57723b26a0b0a4c98e55ea2e"
         }
       ]
     },
@@ -132,25 +132,25 @@
           "fn": "open",
           "ok": true,
           "result": "1",
-          "cpu_instructions": null,
-          "tx": "c93fd4da440e4d739856dbf84ed5637464e6b0cc935adfa170de48aa96aa44e2",
-          "link": "https://stellar.expert/explorer/testnet/tx/c93fd4da440e4d739856dbf84ed5637464e6b0cc935adfa170de48aa96aa44e2"
+          "cpu_instructions": 984579,
+          "tx": "6fa1193f95f09e8fbfb7edf8aad30afad494415cf3de69ad21e570715648216c",
+          "link": "https://stellar.expert/explorer/testnet/tx/6fa1193f95f09e8fbfb7edf8aad30afad494415cf3de69ad21e570715648216c"
         },
         {
           "fn": "take",
           "ok": true,
           "result": null,
-          "cpu_instructions": null,
-          "tx": "e15d8c17123f8790242424588ae8909064eb4c1a2e11faf15786cf3299dbf239",
-          "link": "https://stellar.expert/explorer/testnet/tx/e15d8c17123f8790242424588ae8909064eb4c1a2e11faf15786cf3299dbf239"
+          "cpu_instructions": 1015462,
+          "tx": "dc7194989c50e852b77bde7ed5a2a490fb1db592f6cda2dd6a3a292944556e5e",
+          "link": "https://stellar.expert/explorer/testnet/tx/dc7194989c50e852b77bde7ed5a2a490fb1db592f6cda2dd6a3a292944556e5e"
         },
         {
           "fn": "claim",
           "ok": true,
           "result": null,
-          "cpu_instructions": null,
-          "tx": "8fb824bdc106d49732d987565ebc474d0bebb1134469bbe28424a58e8d7b68e5",
-          "link": "https://stellar.expert/explorer/testnet/tx/8fb824bdc106d49732d987565ebc474d0bebb1134469bbe28424a58e8d7b68e5"
+          "cpu_instructions": 760804,
+          "tx": "4f45467b9dc59fb7dd34f86ae567fefee8075a28e4561d52f8f7557f8c7f84df",
+          "link": "https://stellar.expert/explorer/testnet/tx/4f45467b9dc59fb7dd34f86ae567fefee8075a28e4561d52f8f7557f8c7f84df"
         },
         {
           "fn": "finalize",
@@ -158,9 +158,9 @@
           "result": {
             "tag": "Released"
           },
-          "cpu_instructions": null,
-          "tx": "0fb09a356f41ce1e7d8a5b121b5a5016ea7053b814ee475c13cf05e36984d0fe",
-          "link": "https://stellar.expert/explorer/testnet/tx/0fb09a356f41ce1e7d8a5b121b5a5016ea7053b814ee475c13cf05e36984d0fe"
+          "cpu_instructions": 1010015,
+          "tx": "6df1329413dcb52d93df46147c55274537fffa9c50eddcd1955f3f00b35b5635",
+          "link": "https://stellar.expert/explorer/testnet/tx/6df1329413dcb52d93df46147c55274537fffa9c50eddcd1955f3f00b35b5635"
         }
       ],
       "order_id": 1,
@@ -173,41 +173,41 @@
           "fn": "open",
           "ok": true,
           "result": "2",
-          "cpu_instructions": null,
-          "tx": "3d183d047dc4e8a3f0313cd7142de3ebde6667eda8792e18cbfe50bacb39163c",
-          "link": "https://stellar.expert/explorer/testnet/tx/3d183d047dc4e8a3f0313cd7142de3ebde6667eda8792e18cbfe50bacb39163c"
+          "cpu_instructions": 986754,
+          "tx": "20012ecb1f99d961fdd3f1ff7403782c699d0b5de63ffe57f82dd798fde4d5f1",
+          "link": "https://stellar.expert/explorer/testnet/tx/20012ecb1f99d961fdd3f1ff7403782c699d0b5de63ffe57f82dd798fde4d5f1"
         },
         {
           "fn": "take",
           "ok": true,
           "result": null,
-          "cpu_instructions": null,
-          "tx": "84eabf27bf557fa2107b9ffa2b4605d0b5195eff6698b43dd1b80515713fa388",
-          "link": "https://stellar.expert/explorer/testnet/tx/84eabf27bf557fa2107b9ffa2b4605d0b5195eff6698b43dd1b80515713fa388"
+          "cpu_instructions": 1015462,
+          "tx": "353925d900d272b98bc7bfcec19c53b37c106845520477f9dcca3fd70fec859e",
+          "link": "https://stellar.expert/explorer/testnet/tx/353925d900d272b98bc7bfcec19c53b37c106845520477f9dcca3fd70fec859e"
         },
         {
           "fn": "claim",
           "ok": true,
           "result": null,
-          "cpu_instructions": null,
-          "tx": "eea1588366731acd9fb47e24cdb863d375e3f4f751f9f8bc471d7cb4cca3e969",
-          "link": "https://stellar.expert/explorer/testnet/tx/eea1588366731acd9fb47e24cdb863d375e3f4f751f9f8bc471d7cb4cca3e969"
+          "cpu_instructions": 760804,
+          "tx": "dfed20f618a57737d57ddfc7ed925a03cd852d2fcf7187aecebefb611bee218f",
+          "link": "https://stellar.expert/explorer/testnet/tx/dfed20f618a57737d57ddfc7ed925a03cd852d2fcf7187aecebefb611bee218f"
         },
         {
           "fn": "challenge",
           "ok": true,
           "result": null,
-          "cpu_instructions": null,
-          "tx": "b8ccc9b8d21f3541374917471831e0f044f8616784709d42ffc6143de9cdbc7c",
-          "link": "https://stellar.expert/explorer/testnet/tx/b8ccc9b8d21f3541374917471831e0f044f8616784709d42ffc6143de9cdbc7c"
+          "cpu_instructions": 1017300,
+          "tx": "36af47373485cbb94cb4b500aad3400c02cb4276c81c8552c8586648ea8cf2ed",
+          "link": "https://stellar.expert/explorer/testnet/tx/36af47373485cbb94cb4b500aad3400c02cb4276c81c8552c8586648ea8cf2ed"
         },
         {
           "fn": "prove",
           "ok": true,
           "result": null,
-          "cpu_instructions": null,
-          "tx": "e8b28569534236e8102ec9bfdece0bab263d334b5d0017472ceac7bf01ef46dc",
-          "link": "https://stellar.expert/explorer/testnet/tx/e8b28569534236e8102ec9bfdece0bab263d334b5d0017472ceac7bf01ef46dc"
+          "cpu_instructions": 28438719,
+          "tx": "efe051f9c20fc45317bba6095a8c92d66ef8e18b755f7d14eba40f9b64bd8d77",
+          "link": "https://stellar.expert/explorer/testnet/tx/efe051f9c20fc45317bba6095a8c92d66ef8e18b755f7d14eba40f9b64bd8d77"
         }
       ],
       "order_id": 2,
@@ -220,33 +220,33 @@
           "fn": "open",
           "ok": true,
           "result": "3",
-          "cpu_instructions": null,
-          "tx": "c0cbc443ded1d22ec82e8383e28dc4d596bf87932e1ee0aca69c48d2a5a87154",
-          "link": "https://stellar.expert/explorer/testnet/tx/c0cbc443ded1d22ec82e8383e28dc4d596bf87932e1ee0aca69c48d2a5a87154"
+          "cpu_instructions": 986754,
+          "tx": "98c102e54da746339de28e564af23aa30142fa5095d920ac18f04cba96b34dec",
+          "link": "https://stellar.expert/explorer/testnet/tx/98c102e54da746339de28e564af23aa30142fa5095d920ac18f04cba96b34dec"
         },
         {
           "fn": "take",
           "ok": true,
           "result": null,
-          "cpu_instructions": null,
-          "tx": "5150ad6cee36ddeee8322adae21eef04cc26d47d52866c844722d50110ef3fda",
-          "link": "https://stellar.expert/explorer/testnet/tx/5150ad6cee36ddeee8322adae21eef04cc26d47d52866c844722d50110ef3fda"
+          "cpu_instructions": 1015462,
+          "tx": "b15a8a8a01cd1deb180dbf63578a4c4656984fe12ce711814eed0d2a5b2d87d5",
+          "link": "https://stellar.expert/explorer/testnet/tx/b15a8a8a01cd1deb180dbf63578a4c4656984fe12ce711814eed0d2a5b2d87d5"
         },
         {
           "fn": "claim",
           "ok": true,
           "result": null,
-          "cpu_instructions": null,
-          "tx": "236fe9ef38102e3dca2923ef2b8d4f6baeb17e615d9d2c4d77966d5bdc02dde4",
-          "link": "https://stellar.expert/explorer/testnet/tx/236fe9ef38102e3dca2923ef2b8d4f6baeb17e615d9d2c4d77966d5bdc02dde4"
+          "cpu_instructions": 760804,
+          "tx": "97d071661369b40ccff30c814b78f1ec509f8a254118df268316ba5860eeffda",
+          "link": "https://stellar.expert/explorer/testnet/tx/97d071661369b40ccff30c814b78f1ec509f8a254118df268316ba5860eeffda"
         },
         {
           "fn": "challenge",
           "ok": true,
           "result": null,
-          "cpu_instructions": null,
-          "tx": "8eba843a28adcf82dbc77cd8a6debad7e6c0b16996c4d17fd78e5a7ce3af0178",
-          "link": "https://stellar.expert/explorer/testnet/tx/8eba843a28adcf82dbc77cd8a6debad7e6c0b16996c4d17fd78e5a7ce3af0178"
+          "cpu_instructions": 1017300,
+          "tx": "ee408b1b9ef0069df52edcea9f233ba6d2502e1c2a811a5f1668354293cbe8b6",
+          "link": "https://stellar.expert/explorer/testnet/tx/ee408b1b9ef0069df52edcea9f233ba6d2502e1c2a811a5f1668354293cbe8b6"
         },
         {
           "fn": "prove",
@@ -262,9 +262,9 @@
           "result": {
             "tag": "Refunded"
           },
-          "cpu_instructions": null,
-          "tx": "b82f47ec1b7e6b6cf812dc6ac0b1d5cfdbf21e9b74131f8cde0c94f3d3f79aa4",
-          "link": "https://stellar.expert/explorer/testnet/tx/b82f47ec1b7e6b6cf812dc6ac0b1d5cfdbf21e9b74131f8cde0c94f3d3f79aa4"
+          "cpu_instructions": 1011612,
+          "tx": "8b1dc4b0b1b9842de34c778ef5a0b12420014da53459459c38c1060d664e0466",
+          "link": "https://stellar.expert/explorer/testnet/tx/8b1dc4b0b1b9842de34c778ef5a0b12420014da53459459c38c1060d664e0466"
         }
       ],
       "order_id": 3,
@@ -277,41 +277,41 @@
           "fn": "open",
           "ok": true,
           "result": "4",
-          "cpu_instructions": null,
-          "tx": "c52cd1bf8413b3d4e7cbe7d9769a80c3b7517a5731fa8e0a56823fc7f1720275",
-          "link": "https://stellar.expert/explorer/testnet/tx/c52cd1bf8413b3d4e7cbe7d9769a80c3b7517a5731fa8e0a56823fc7f1720275"
+          "cpu_instructions": 986754,
+          "tx": "445a5fc469165a55c6ede2779402a657a664f87cc4654e3a53cb67344addffc4",
+          "link": "https://stellar.expert/explorer/testnet/tx/445a5fc469165a55c6ede2779402a657a664f87cc4654e3a53cb67344addffc4"
         },
         {
           "fn": "take",
           "ok": true,
           "result": null,
-          "cpu_instructions": null,
-          "tx": "8ed3552ce5f2b354f220cc9477d7b08310320fc5e013b6e5e0d80ab0fd62a483",
-          "link": "https://stellar.expert/explorer/testnet/tx/8ed3552ce5f2b354f220cc9477d7b08310320fc5e013b6e5e0d80ab0fd62a483"
+          "cpu_instructions": 1015462,
+          "tx": "9ea149bd01ea55a383ef18884694f77f1d28c2ea4a13a269edd4851d74c36d9d",
+          "link": "https://stellar.expert/explorer/testnet/tx/9ea149bd01ea55a383ef18884694f77f1d28c2ea4a13a269edd4851d74c36d9d"
         },
         {
           "fn": "claim",
           "ok": true,
           "result": null,
-          "cpu_instructions": null,
-          "tx": "7a8e9c0d695e5e7144a3558cf409b6d7323f8ba5b8412fa296265ce0451430b1",
-          "link": "https://stellar.expert/explorer/testnet/tx/7a8e9c0d695e5e7144a3558cf409b6d7323f8ba5b8412fa296265ce0451430b1"
+          "cpu_instructions": 760804,
+          "tx": "0365f767504b903a5502be84f461de1eb04ff0953329b1b19a3604aec51eedfc",
+          "link": "https://stellar.expert/explorer/testnet/tx/0365f767504b903a5502be84f461de1eb04ff0953329b1b19a3604aec51eedfc"
         },
         {
           "fn": "challenge",
           "ok": true,
           "result": null,
-          "cpu_instructions": null,
-          "tx": "26767874c17a546abab02a41ea4fb1c1d6a1708eb2882a6f5b2c4ed9f860fe6e",
-          "link": "https://stellar.expert/explorer/testnet/tx/26767874c17a546abab02a41ea4fb1c1d6a1708eb2882a6f5b2c4ed9f860fe6e"
+          "cpu_instructions": 1017300,
+          "tx": "da7fdd3374bc588fab2ad5dff8eda50c7da0aef38bf225849cbb2a907f071862",
+          "link": "https://stellar.expert/explorer/testnet/tx/da7fdd3374bc588fab2ad5dff8eda50c7da0aef38bf225849cbb2a907f071862"
         },
         {
           "fn": "prove",
           "ok": true,
           "result": null,
-          "cpu_instructions": null,
-          "tx": "a2298d9a7c68d39fb59e5dab37b81b77aefda2a09fa262b2d5df891c433881e5",
-          "link": "https://stellar.expert/explorer/testnet/tx/a2298d9a7c68d39fb59e5dab37b81b77aefda2a09fa262b2d5df891c433881e5"
+          "cpu_instructions": 46993322,
+          "tx": "5ce4ca2d1b4dc9100b879b09f5fd82af0ea02c55f060521356e01c323f99a96f",
+          "link": "https://stellar.expert/explorer/testnet/tx/5ce4ca2d1b4dc9100b879b09f5fd82af0ea02c55f060521356e01c323f99a96f"
         }
       ],
       "order_id": 4,
@@ -324,47 +324,47 @@
           "fn": "post_bond",
           "ok": true,
           "result": null,
-          "cpu_instructions": null,
-          "tx": "3ce52be83e3d4eeecca12b5811a534f247738709a9037b0ff7a10860e8af7d8e",
-          "link": "https://stellar.expert/explorer/testnet/tx/3ce52be83e3d4eeecca12b5811a534f247738709a9037b0ff7a10860e8af7d8e"
+          "cpu_instructions": 841615,
+          "tx": "991be7068b1ef11dde42d1aa6c095d2911452243dba7396445b4c91c3f105d16",
+          "link": "https://stellar.expert/explorer/testnet/tx/991be7068b1ef11dde42d1aa6c095d2911452243dba7396445b4c91c3f105d16"
         },
         {
           "fn": "open_account",
           "ok": true,
           "result": "1",
-          "cpu_instructions": null,
-          "tx": "f102e72f48878e02ec47d1ce838d2985e15e26d3f3a2bd04d1fac941dfc15b46",
-          "link": "https://stellar.expert/explorer/testnet/tx/f102e72f48878e02ec47d1ce838d2985e15e26d3f3a2bd04d1fac941dfc15b46"
+          "cpu_instructions": 1684101,
+          "tx": "87b17f9c62e0b1aad378db72a5b3445d849f7ad1f65d984aeb175220acdc6a72",
+          "link": "https://stellar.expert/explorer/testnet/tx/87b17f9c62e0b1aad378db72a5b3445d849f7ad1f65d984aeb175220acdc6a72"
         },
         {
           "fn": "mint",
           "ok": true,
           "result": "150000",
-          "cpu_instructions": null,
-          "tx": "ef242b8b919c684e74f4b6806e32434c4dffd6b40e02313124bd372e63882b5a",
-          "link": "https://stellar.expert/explorer/testnet/tx/ef242b8b919c684e74f4b6806e32434c4dffd6b40e02313124bd372e63882b5a"
+          "cpu_instructions": 28440972,
+          "tx": "6c62b804655df1f1660afc7ba5ab1eecc475e5b623a508e1d6ee1094a2f1f41c",
+          "link": "https://stellar.expert/explorer/testnet/tx/6c62b804655df1f1660afc7ba5ab1eecc475e5b623a508e1d6ee1094a2f1f41c"
         },
         {
           "fn": "redeem",
           "ok": true,
           "result": "1",
-          "cpu_instructions": null,
-          "tx": "f70fcfef699f1086eb50caba92e6fa84e9a7bc04903ed9aa966f60c34664cf62",
-          "link": "https://stellar.expert/explorer/testnet/tx/f70fcfef699f1086eb50caba92e6fa84e9a7bc04903ed9aa966f60c34664cf62"
+          "cpu_instructions": 1177470,
+          "tx": "644cd016d7ef497eb5556aeb721298633ecceb5db7bd516b80b618f91b97bffa",
+          "link": "https://stellar.expert/explorer/testnet/tx/644cd016d7ef497eb5556aeb721298633ecceb5db7bd516b80b618f91b97bffa"
         },
         {
           "fn": "prove_payout",
           "ok": true,
           "result": null,
-          "cpu_instructions": null,
-          "tx": "c61ed64dc4a1359cd00bfc4cb274f4015089f51c86c5c4b6cb51263cf33e7ab2",
-          "link": "https://stellar.expert/explorer/testnet/tx/c61ed64dc4a1359cd00bfc4cb274f4015089f51c86c5c4b6cb51263cf33e7ab2"
+          "cpu_instructions": 28318787,
+          "tx": "655110e12386d6e1fb8f33b10bcbfd2ff4efb21b50b87b0261cf7786ac530200",
+          "link": "https://stellar.expert/explorer/testnet/tx/655110e12386d6e1fb8f33b10bcbfd2ff4efb21b50b87b0261cf7786ac530200"
         }
       ]
     }
   ],
   "escrow_params": {
-    "engine": "CDBQ3JQID5AHBIL4VOI3S2SEQQY5UFQIUARU2QOWW2BD4XUFUKOZYF5I",
+    "engine": "CBOL2HT5O2HBZW2QJMQDD3TGZYKDB5CKW77HUUIQ6G27FQWRXRHAIJRU",
     "issuer": "MX_BANXICO",
     "uk_issuer": "GB_OB",
     "window": 60,
@@ -373,9 +373,9 @@
     "challenge_bond_bps": "200"
   },
   "mint_config": {
-    "sac": "CBMVCGFU5EPZBFGR4CL6HQERI7RBDYXJGE3MMVMF3BZJD2VCTQXAYFMN",
-    "bond_token": "CBC36LT75R7KFD2GL3S3RHQW6V42LDSIU3X6UEQBE4CSEHDAFFCNIMSJ",
-    "engine": "CDBQ3JQID5AHBIL4VOI3S2SEQQY5UFQIUARU2QOWW2BD4XUFUKOZYF5I",
+    "sac": "CAWUSZ7YNOBV3I5G23C6FXX6XFA2PG6ZPNUPJ5BUNTVU3CT7LUU5NCZN",
+    "bond_token": "CCQZ43PYZRFUY7UHAO2PLKND6W75DRHK7MKXE543HQD5QIMCF6YOHPLK",
+    "engine": "CBOL2HT5O2HBZW2QJMQDD3TGZYKDB5CKW77HUUIQ6G27FQWRXRHAIJRU",
     "issuer": "MX_BANXICO",
     "reserve_clabe": "363436313830303030303030303030313030",
     "sla": 600,
