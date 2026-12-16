@@ -9,14 +9,19 @@
 //!
 //! Redemption: the holder burns tokens; the issuer must pay the pesos by SPEI within
 //! the SLA and prove it with the payout CEP. If it does not, the holder is paid from
-//! the issuer's USDC bond and minting halts for good.
+//! the issuer's USDC bond and minting halts.
+//!
+//! The bond backs a part of the circulation, not all of it. Minting needs a tenth of the cover
+//! for every token in circulation. The admin can take out only what is above `floor` (that tenth
+//! plus full cover for open redemptions), and only after a public notice.
 //!
 //! What a stolen admin key can and cannot do is pinned down in `test.rs`.
 #![no_std]
 use soroban_sdk::{
     contract, contracterror, contractimpl, contracttype, token, xdr::ScErrorType, Address, Bytes, BytesN, Env,
-    IntoVal, Symbol, Val, Vec,
+    IntoVal, String, Symbol, Val, Vec,
 };
+use pow_reference::{names_only, Reference, DEPOSIT, PAYOUT};
 
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
@@ -42,6 +47,8 @@ pub enum Error {
     AlreadySettled = 19,
     NotAllowed = 20,
     CapExceeded = 21,
+    /// No matching withdrawal announcement, or its notice (or the halt) is not over.
+    NoticeNotOver = 22,
 }
 
 #[contracttype]
@@ -86,6 +93,9 @@ pub struct Account {
     /// sha256(salt || user's own CLABE): deposits must come from it, payouts go to it.
     pub payer_commit: BytesN<32>,
     pub opened_at: u64,
+    /// A redemption to this account has defaulted before. It is still paid from the bond, but
+    /// it cannot halt the mint a second time.
+    pub defaulted: bool,
 }
 
 #[contracttype]
@@ -112,14 +122,28 @@ pub struct Stats {
     pub defaulted: i128,
 }
 
+/// A bond withdrawal the admin has announced.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Exit {
+    pub amount: i128,
+    pub from: u64,
+    pub until: u64,
+}
+
 #[contracttype]
 enum DataKey {
     Admin,
     Cfg,
     NextAcc,
     NextRdm,
+    /// Time minting halted.
     Halted,
     Stats,
+    /// Announced bond withdrawal.
+    Exit,
+    /// Transfers already minted: hash of the CEP without its certificate number.
+    Paid(BytesN<32>),
     Acc(u64),
     Rdm(u64),
     Day(u64),
@@ -130,18 +154,25 @@ const SKEW: u64 = 600;
 const GRACE: u64 = 3600;
 const MAX_MSG: usize = 2048;
 const N_FIELDS: usize = 46;
-const F_FECHA: usize = 3;
+/// Calendar date of the credit. Field 3 is the SPEI *operation* date, which is already the
+/// next business day for a payment made in the evening.
+const F_FECHA: usize = 4;
 const F_HORA: usize = 5;
 const F_CLABE_ORD: usize = 10;
 const F_CLABE_BEN: usize = 15;
 const F_CONCEPTO: usize = 17;
 const F_MONTO: usize = 19;
+const F_CERT: usize = 44;
 /// SAC tokens have 7 decimals: 1 centavo = 10^5 units.
 const UNITS_PER_CENTAVO: i128 = 100_000;
 /// Redemptions must stay covered by the bond with this margin (percent).
 const COVER_PCT: i128 = 120;
 /// A defaulted holder receives the fair value plus this penalty (percent).
 const PAYOUT_PCT: i128 = 110;
+/// Share (percent) of the cover for the whole circulation that the bond must hold.
+const FLOOR_PCT: i128 = 10;
+/// Notice before a bond withdrawal, on top of the time one redemption takes to settle.
+const NOTICE: u64 = 7 * 86_400;
 const DAY: u32 = 17_280;
 
 #[contract]
@@ -164,15 +195,17 @@ impl PowMint {
     // ------------------------------------------------------------------ minting
 
     /// The issuer approves a KYC'd depositor (admin auth) and the depositor binds
-    /// their Stellar address and their own bank account (user auth). The returned
-    /// id is the reference `MNT<id>` the depositor writes in the SPEI concepto.
+    /// their Stellar address and their own bank account (user auth). Before signing, the
+    /// issuer must check off-chain that `payer_commit` opens to an account it can pay: a
+    /// redemption it cannot pay and prove is a default. The depositor writes
+    /// `deposit_reference(id)` in the SPEI concepto.
     pub fn open_account(env: Env, user: Address, payer_commit: BytesN<32>) -> u64 {
         Self::admin(&env).require_auth();
         user.require_auth();
         let id: u64 = env.storage().instance().get(&DataKey::NextAcc).unwrap();
         env.storage().instance().set(&DataKey::NextAcc, &(id + 1));
         let k = DataKey::Acc(id);
-        let acc = Account { user, payer_commit, opened_at: env.ledger().timestamp() };
+        let acc = Account { user, payer_commit, opened_at: env.ledger().timestamp(), defaulted: false };
         env.storage().persistent().set(&k, &acc);
         bump(&env, &k);
         env.storage().instance().extend_ttl(DAY * 30, DAY * 60);
@@ -195,9 +228,7 @@ impl PowMint {
         if commit(&env, &salt, p.get(F_CLABE_ORD)) != acc.payer_commit {
             return Err(Error::WrongPayer);
         }
-        let mut rf = [0u8; 24];
-        let rl = fmt_ref(b"MNT", account, &mut rf);
-        if !contains_token(p.get(F_CONCEPTO), &rf[..rl]) {
+        if !names_only(&[p.get(F_CONCEPTO)], &Self::want(&env, DEPOSIT, account)) {
             return Err(Error::MissingReference);
         }
         let ts = cep_timestamp(p.get(F_FECHA), p.get(F_HORA))?;
@@ -211,6 +242,14 @@ impl PowMint {
         // The amount comes from the signed CEP; nobody passes it in.
         let centavos = parse_centavos(p.get(F_MONTO))?;
         Self::verify(&env, &cfg, &key_id, &msg, &sig)?;
+        // One transfer mints once, even if Banxico signs its receipt again with a new certificate:
+        // everything before the certificate number identifies the transfer.
+        let paid = DataKey::Paid(env.crypto().sha256(&msg.slice(..p.s[F_CERT] as u32)).to_bytes());
+        if env.storage().persistent().has(&paid) {
+            return Err(Error::CepAlreadyUsed);
+        }
+        env.storage().persistent().set(&paid, &account);
+        bump(&env, &paid);
         let dk = DataKey::Day(now / 86_400);
         let today: i128 = env.storage().temporary().get(&dk).unwrap_or(0);
         if today + centavos > cfg.daily_cap {
@@ -221,6 +260,11 @@ impl PowMint {
 
         let mut st = Self::stats(env.clone());
         st.minted += centavos;
+        // No new tokens unless the bond already stands behind a tenth of the circulation. Open
+        // redemptions do not count here: a holder redeeming must not strand a deposit on its way.
+        if Self::bond(&env, &cfg) < backing(&cfg, &st) {
+            return Err(Error::BondTooSmall);
+        }
         env.storage().instance().set(&DataKey::Stats, &st);
         token::StellarAssetClient::new(&env, &cfg.sac).mint(&acc.user, &(centavos * UNITS_PER_CENTAVO));
         env.events().publish((Symbol::new(&env, "mint"), account), centavos);
@@ -240,7 +284,7 @@ impl PowMint {
         }
         let centavos = units / UNITS_PER_CENTAVO;
         let mut st = Self::stats(env.clone());
-        let bond = token::TokenClient::new(&env, &cfg.bond_token).balance(&env.current_contract_address());
+        let bond = Self::bond(&env, &cfg);
         if cover(&cfg, st.open + centavos) > bond {
             return Err(Error::BondTooSmall);
         }
@@ -260,7 +304,7 @@ impl PowMint {
     }
 
     /// The issuer (or anyone) proves the payout with the CEP of the SPEI transfer
-    /// from the reserve to the holder's account, reference `RDM<id>`.
+    /// from the reserve to the holder's account, reference `payout_reference(rid)`.
     pub fn prove_payout(env: Env, rid: u64, key_id: BytesN<32>, msg: Bytes, sig: Bytes, salt: BytesN<32>) -> Result<(), Error> {
         let cfg = Self::cfg(&env);
         let k = DataKey::Rdm(rid);
@@ -279,9 +323,7 @@ impl PowMint {
         if parse_centavos(p.get(F_MONTO))? != r.centavos {
             return Err(Error::WrongAmount);
         }
-        let mut rf = [0u8; 24];
-        let rl = fmt_ref(b"RDM", rid, &mut rf);
-        if !contains_token(p.get(F_CONCEPTO), &rf[..rl]) {
+        if !names_only(&[p.get(F_CONCEPTO)], &Self::want(&env, PAYOUT, rid)) {
             return Err(Error::MissingReference);
         }
         let ts = cep_timestamp(p.get(F_FECHA), p.get(F_HORA))?;
@@ -307,7 +349,7 @@ impl PowMint {
     }
 
     /// After SLA + grace with no payout proof, anyone can trigger this: the holder
-    /// is paid from the bond and minting halts permanently.
+    /// is paid from the bond and minting halts (see `resume`).
     pub fn claim_default(env: Env, rid: u64) -> Result<i128, Error> {
         let cfg = Self::cfg(&env);
         let k = DataKey::Rdm(rid);
@@ -318,7 +360,8 @@ impl PowMint {
         if env.ledger().timestamp() <= r.deadline + GRACE {
             return Err(Error::SlaNotOver);
         }
-        let acc: Account = env.storage().persistent().get(&DataKey::Acc(r.account)).unwrap();
+        let ka = DataKey::Acc(r.account);
+        let mut acc: Account = env.storage().persistent().get(&ka).unwrap();
         let bond = token::TokenClient::new(&env, &cfg.bond_token);
         let due = r.centavos * cfg.rate * PAYOUT_PCT / 100;
         let pay = core::cmp::min(due, bond.balance(&env.current_contract_address()));
@@ -331,7 +374,16 @@ impl PowMint {
         st.open -= r.centavos;
         st.defaulted += r.centavos;
         env.storage().instance().set(&DataKey::Stats, &st);
-        env.storage().instance().set(&DataKey::Halted, &true);
+        // An account's first default halts the mint. Later ones do not, or a holder the issuer
+        // cannot pay could keep it halted for a centavo at a time.
+        if !acc.defaulted {
+            acc.defaulted = true;
+            env.storage().persistent().set(&ka, &acc);
+            if !Self::halted(env.clone()) {
+                env.storage().instance().set(&DataKey::Halted, &env.ledger().timestamp());
+                env.storage().instance().remove(&DataKey::Exit);
+            }
+        }
         Ok(pay)
     }
 
@@ -343,23 +395,81 @@ impl PowMint {
         token::TokenClient::new(&env, &cfg.bond_token).transfer(&from, &env.current_contract_address(), &amount);
     }
 
-    /// Never after a default; never below what open redemptions need.
-    pub fn withdraw_bond(env: Env, to: Address, amount: i128) -> Result<(), Error> {
+    /// Admin: announce a withdrawal. It can be made only after the notice, which is longer than a
+    /// redemption takes, and only during the week after it.
+    pub fn announce_withdrawal(env: Env, amount: i128) -> Result<Exit, Error> {
         Self::admin(&env).require_auth();
+        if amount <= 0 {
+            return Err(Error::InvalidParams);
+        }
         if env.storage().instance().has(&DataKey::Halted) {
             return Err(Error::Halted);
         }
+        let from = env.ledger().timestamp() + Self::cfg(&env).sla + GRACE + NOTICE;
+        let x = Exit { amount, from, until: from + NOTICE };
+        env.storage().instance().set(&DataKey::Exit, &x);
+        env.events().publish((Symbol::new(&env, "bond_exit"),), x.clone());
+        Ok(x)
+    }
+
+    /// Admin: make the announced withdrawal, once. Never while halted, never below the floor.
+    pub fn withdraw_bond(env: Env, to: Address, amount: i128) -> Result<(), Error> {
+        Self::admin(&env).require_auth();
+        let s = env.storage().instance();
+        if s.has(&DataKey::Halted) {
+            return Err(Error::Halted);
+        }
+        if amount <= 0 {
+            return Err(Error::InvalidParams);
+        }
+        let x: Exit = s.get(&DataKey::Exit).ok_or(Error::NoticeNotOver)?;
+        let now = env.ledger().timestamp();
+        if now < x.from || now > x.until || amount > x.amount {
+            return Err(Error::NoticeNotOver);
+        }
         let cfg = Self::cfg(&env);
-        let bond = token::TokenClient::new(&env, &cfg.bond_token);
-        let left = bond.balance(&env.current_contract_address()) - amount;
-        if amount <= 0 || left < cover(&cfg, Self::stats(env.clone()).open) {
+        if Self::bond(&env, &cfg) - amount < floor(&cfg, &Self::stats(env.clone())) {
             return Err(Error::BondTooSmall);
         }
-        bond.transfer(&env.current_contract_address(), &to, &amount);
+        s.remove(&DataKey::Exit);
+        token::TokenClient::new(&env, &cfg.bond_token).transfer(&env.current_contract_address(), &to, &amount);
+        Ok(())
+    }
+
+    /// Admin: minting may restart a week after it halted, if the bond is at or above the floor
+    /// (which covers every open redemption in full). Minting still needs real deposits.
+    pub fn resume(env: Env) -> Result<(), Error> {
+        Self::admin(&env).require_auth();
+        let s = env.storage().instance();
+        let since: u64 = s.get(&DataKey::Halted).ok_or(Error::InvalidParams)?;
+        let (cfg, st) = (Self::cfg(&env), Self::stats(env.clone()));
+        if env.ledger().timestamp() < since + NOTICE {
+            return Err(Error::NoticeNotOver);
+        }
+        if Self::bond(&env, &cfg) < floor(&cfg, &st) {
+            return Err(Error::BondTooSmall);
+        }
+        s.remove(&DataKey::Halted);
         Ok(())
     }
 
     // ------------------------------------------------------------------- views
+
+    /// What a depositor writes in the SPEI concepto, and what the issuer writes in a payout.
+    pub fn deposit_reference(env: Env, account: u64) -> String {
+        String::from_bytes(&env, Self::want(&env, DEPOSIT, account).as_slice())
+    }
+    pub fn payout_reference(env: Env, rid: u64) -> String {
+        String::from_bytes(&env, Self::want(&env, PAYOUT, rid).as_slice())
+    }
+    /// The announced bond withdrawal, if any.
+    pub fn announced(env: Env) -> Option<Exit> {
+        env.storage().instance().get(&DataKey::Exit)
+    }
+    /// The least the bond may hold right now.
+    pub fn bond_floor(env: Env) -> i128 {
+        floor(&Self::cfg(&env), &Self::stats(env.clone()))
+    }
 
     pub fn stats(env: Env) -> Stats {
         env.storage().instance().get(&DataKey::Stats).unwrap()
@@ -379,6 +489,12 @@ impl PowMint {
     fn admin(env: &Env) -> Address {
         env.storage().instance().get(&DataKey::Admin).unwrap()
     }
+    fn want(env: &Env, prefix: &[u8; 3], id: u64) -> Reference {
+        Reference::new(env, &env.current_contract_address(), prefix, id)
+    }
+    fn bond(env: &Env, cfg: &Config) -> i128 {
+        token::TokenClient::new(env, &cfg.bond_token).balance(&env.current_contract_address())
+    }
     fn cfg(env: &Env) -> Config {
         env.storage().instance().get(&DataKey::Cfg).unwrap()
     }
@@ -393,7 +509,7 @@ impl PowMint {
                     1 => Error::UnknownBankKey,
                     2 => Error::BankKeyNotActive,
                     4 => Error::Malformed,
-                    5 => Error::CepAlreadyUsed, // here, or by any other app on the engine
+                    5 => Error::CepAlreadyUsed, // by this mint
                     _ => Error::BadSignature,
                 })
             }
@@ -428,6 +544,17 @@ fn cover(cfg: &Config, open: i128) -> i128 {
     open * cfg.rate * COVER_PCT / 100
 }
 
+/// `FLOOR_PCT` percent of the cover for the tokens in circulation.
+fn backing(cfg: &Config, st: &Stats) -> i128 {
+    let circulating = st.minted - st.paid_out - st.open - st.defaulted;
+    cover(cfg, circulating) * FLOOR_PCT / 100
+}
+
+/// What a withdrawal must leave behind: that share plus full cover for every open redemption.
+fn floor(cfg: &Config, st: &Stats) -> i128 {
+    cover(cfg, st.open) + backing(cfg, st)
+}
+
 struct Parsed {
     buf: [u8; MAX_MSG],
     s: [usize; N_FIELDS + 1],
@@ -441,18 +568,23 @@ impl Parsed {
         }
         let mut buf = [0u8; MAX_MSG];
         msg.copy_into_slice(&mut buf[..len]);
+        // Exactly 46 separators, the last one ending the string, as in the public sample CEPs we checked. A '|' typed
+        // into the payment concept would shift the fields after it, so extra ones are refused.
         let mut s = [0usize; N_FIELDS + 1];
-        let mut k = 1;
+        let mut k = 0;
         for i in 0..len {
             if buf[i] == b'|' {
-                s[k] = i + 1;
-                k += 1;
-                if k > N_FIELDS {
-                    return Ok(Parsed { buf, s });
+                if k == N_FIELDS {
+                    return Err(Error::Malformed);
                 }
+                k += 1;
+                s[k] = i + 1;
             }
         }
-        Err(Error::Malformed)
+        if k != N_FIELDS || s[k] != len {
+            return Err(Error::Malformed);
+        }
+        Ok(Parsed { buf, s })
     }
     fn get(&self, i: usize) -> &[u8] {
         &self.buf[self.s[i]..self.s[i + 1] - 1]
@@ -479,41 +611,6 @@ fn parse_centavos(x: &[u8]) -> Result<i128, Error> {
         return Err(Error::Malformed);
     }
     Ok(v)
-}
-
-fn fmt_ref(prefix: &[u8; 3], id: u64, out: &mut [u8; 24]) -> usize {
-    out[..3].copy_from_slice(prefix);
-    let mut tmp = [0u8; 20];
-    let (mut v, mut n) = (id, 0);
-    loop {
-        tmp[n] = b'0' + (v % 10) as u8;
-        v /= 10;
-        n += 1;
-        if v == 0 {
-            break;
-        }
-    }
-    for i in 0..n {
-        out[3 + i] = tmp[n - 1 - i];
-    }
-    3 + n
-}
-
-/// `needle` with no letter or digit directly before or after it (MNT1 ≠ MNT10).
-fn contains_token(hay: &[u8], needle: &[u8]) -> bool {
-    if needle.len() > hay.len() {
-        return false;
-    }
-    let alnum = |c: u8| c.is_ascii_alphanumeric();
-    for i in 0..=hay.len() - needle.len() {
-        if &hay[i..i + needle.len()] == needle
-            && (i == 0 || !alnum(hay[i - 1]))
-            && (i + needle.len() == hay.len() || !alnum(hay[i + needle.len()]))
-        {
-            return true;
-        }
-    }
-    false
 }
 
 fn digits(x: &[u8]) -> Result<u64, Error> {
@@ -549,3 +646,5 @@ fn cep_timestamp(fecha: &[u8], hora: &[u8]) -> Result<u64, Error> {
 
 #[cfg(test)]
 mod test;
+#[cfg(test)]
+mod attacks;

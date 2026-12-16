@@ -16,8 +16,27 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  # A push that changes the contracts too must wait: testnet.yml deploys them first, and its
+  # completion starts this workflow again. Until then the published site stays as it is.
+  ready:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    outputs:
+      ok: ${{ steps.match.outputs.ok }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && 'main' || github.ref }}
+      - id: match
+        run: |
+          deployed=$(jq -r .contracts_tree deploy/testnet.json); here=$(git rev-parse HEAD:contracts)
+          [ "$deployed" = "$here" ] && ok=true || ok=false
+          echo "ok=$ok" >> "$GITHUB_OUTPUT"
+          [ $ok = true ] || echo "::notice::testnet runs other contracts ($deployed) than this commit ($here); waiting for testnet.yml"
+
+  build:
+    needs: ready
+    if: needs.ready.outputs.ok == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:

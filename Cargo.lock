@@ -1318,6 +1318,8 @@ name = "pow_escrow"
 version = "0.1.0"
 dependencies = [
  "pow_engine",
+ "pow_reference",
+ "serde_json",
  "soroban-sdk",
 ]
 
@@ -1326,6 +1328,15 @@ name = "pow_mint"
 version = "0.1.0"
 dependencies = [
  "pow_engine",
+ "pow_escrow",
+ "pow_reference",
+ "soroban-sdk",
+]
+
+[[package]]
+name = "pow_reference"
+version = "0.1.0"
+dependencies = [
  "soroban-sdk",
 ]
 

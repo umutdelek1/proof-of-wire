@@ -3,7 +3,7 @@
 import type { Rail } from './config.ts';
 
 export type TxRecord = { fn: string; hash: string; cpu?: number };
-export type Scenario = 'exact' | 'short' | 'third' | 'pending';
+export type Scenario = 'exact' | 'short' | 'third' | 'double' | 'pending';
 export type Payment = {
   scenario: Scenario; time: number; to: string; from: string; amount: string; reference: string; status?: string;
   doc: string; sig: string; hash: string; // base64, base64, hex
@@ -13,20 +13,20 @@ export type ChainOrder = {
   status: string; taken_at: number; claimed_at: number; reveal_by: number; deadline: number; claim_hash?: string; challenged: boolean;
 };
 export type Order = {
-  id: string; escrow: string; rail: Rail; usdc: string; fiat: string; seller: string; buyer: string; salt: string; created: number;
+  id: string; reference: string; escrow: string; rail: Rail; usdc: string; fiat: string; seller: string; buyer: string; salt: string; created: number;
   txs: TxRecord[]; payment?: Payment; verdicts: Verdict[]; chain: ChainOrder;
 };
 export type Session = { stage: 0 | 1 | 2 | 3; issuer: string; seller: string; buyer: string; usdc?: string }; // secrets: test accounts
 export type Deposit = { amount: string; doc: string; sig: string; time: number; minted: boolean };
 export type Attempt = { label: string; ok: boolean; code?: number; name?: string };
-export type Redemption = { rid: string; amount: string; paid: boolean };
+export type Redemption = { rid: string; reference: string; amount: string; paid: boolean };
 export type Lab = {
   stage: number; admin: string; issuer: string; depositor: string; depositorSecret?: string; salt: string; sac?: string; mint?: string;
-  account?: string; deposit?: Deposit; lastMinted?: Deposit; attempts: Attempt[]; redemption?: Redemption; txs: TxRecord[];
+  account?: string; reference?: string; deposit?: Deposit; lastMinted?: Deposit; attempts: Attempt[]; redemption?: Redemption; txs: TxRecord[];
 };
 export type State = { session?: Session; orders: Order[]; lab?: Lab; theme: 'light' | 'dark' };
 
-const KEY = 'proof-of-wire/v1';
+const KEY = 'proof-of-wire/v2'; // v2: references carry the contract's tag
 export const state: State = load();
 
 function load(): State {

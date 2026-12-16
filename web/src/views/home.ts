@@ -14,7 +14,7 @@ const card = (href: string, o: { rail: 0 | 1; usdc: string; fiat: string; status
     <span class="row between"><span class="body-s muted">${o.foot}</span><span class="open">View order ${icon.arrow()}</span></span>
   </a>`;
 
-const mine = (o: Order) => card(`#/order/${o.id}`, { ...o, status: o.chain.status, steps: steps(o, true), foot: `Order BYB${o.id}${terminal(o) ? '' : ', in progress'}` });
+const mine = (o: Order) => card(`#/order/${o.id}`, { ...o, status: o.chain.status, steps: steps(o, true), foot: `Order ${o.id}${terminal(o) ? '' : ', in progress'}` });
 
 export function home() {
   const example = recorded.find((r) => r.rail === 0 && r.verdict?.ok)!;
@@ -27,7 +27,7 @@ export function home() {
         <p class="body-s muted">No wallet needed: this page makes two testnet accounts and you play both sides. Connect a wallet to play one side yourself.</p>
       </div>
       ${receipt({ issuer: 'Banxico', doc: RAILS[0].doc, code: 'MX', scheme: 'RS512', stamp: stamp({ ok: true }),
-        fields: fields(0, { to: RAILS[0].seller, from: RAILS[0].buyer, amount: '1500.00', reference: `BYB${example.id}`, hash: '' }),
+        fields: fields(0, { to: RAILS[0].seller, from: RAILS[0].buyer, amount: '1500.00', reference: example.reference, hash: '' }),
         note: `Synthetic bank key · testnet · recorded order ${example.id}` })}
     </div>
     ${state.orders.length ? html`<section><h2 class="heading">Your orders</h2><div class="cards">${state.orders.map(mine)}</div></section>` : ''}

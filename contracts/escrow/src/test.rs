@@ -14,6 +14,8 @@ const REVEAL: u64 = 3600;
 const AMT: i128 = 100_0000000; // 100 USDC
 const BOND: i128 = AMT * 2000 / 10_000; // 20 USDC
 const CBOND: i128 = AMT * 200 / 10_000; // 2 USDC
+/// Fixed, so that receipts naming it can be signed in advance (vectors/gen/powref.py).
+const HERE: &str = "CDPON5UQX6O6Y365VDW3JQVIQB3XDWJEUDKF4BDY74FFJ37VR57I2F4G";
 const SALT: [u8; 32] = [9u8; 32];
 
 fn hex(s: &str) -> std::vec::Vec<u8> {
@@ -65,7 +67,7 @@ fn setup_full(strict: bool, key_delay: u64) -> W {
                        &Bytes::from_slice(&env, &hex(&jstr(&j, 0, "n"))),
                        &Bytes::from_slice(&env, &hex(&jstr(&j, 0, "r2"))));
     let params = Params { engine: engine.address.clone(), issuer: Symbol::new(&env, "MX_BANXICO"), uk_issuer: Symbol::new(&env, "GB_OB"), window: WINDOW, reveal: REVEAL, buyer_bond_bps: 2000, challenge_bond_bps: 200 };
-    let c = PowEscrowClient::new(&env, &env.register(PowEscrow, (params,)));
+    let c = PowEscrowClient::new(&env, &env.register_at(&Address::from_str(&env, HERE), PowEscrow, (params,)));
     let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
     let t = TokenClient::new(&env, &sac.address());
     let (seller, buyer) = (Address::generate(&env), Address::generate(&env));
@@ -247,15 +249,15 @@ fn o11_no_double_settlement() {
 }
 
 #[test]
-fn o12_confirm_after_a_mistaken_challenge_returns_the_challenge_bond() {
+fn o12_confirm_after_a_challenge_pays_the_challenge_bond_to_the_buyer() {
     let w = setup();
     let before = w.t.balance(&w.seller);
     w.claim("valid");
     w.env.ledger().set_timestamp(T_CLAIM + 600);
     w.c.challenge(&w.id);
     w.c.confirm(&w.id); // "sorry, the pesos did arrive"
-    assert_eq!(w.t.balance(&w.seller), before);
-    assert_eq!(w.t.balance(&w.buyer), 2 * AMT);
+    assert_eq!(w.t.balance(&w.seller), before - CBOND);
+    assert_eq!(w.t.balance(&w.buyer), 2 * AMT + CBOND);
 }
 
 #[test]
@@ -371,7 +373,7 @@ fn o19_key_with_wrong_issuer_label_or_scheme_is_refused() {
     let salt = BytesN::from_array(e, &SALT);
     assert_eq!(w.c.try_prove(&w.id, &other_label, &m, &s, &salt), Err(Ok(Error::UnknownBankKey)));
     // the refused attempt consumed nothing in the engine
-    assert_eq!(w.engine.used_by(&w.hash("valid")), None);
+    assert!(!w.engine.used(&w.c.address, &w.hash("valid")));
     let rs256 = w.engine.propose_key(&pow_engine::RS256, &Symbol::new(e, "MX_BANXICO"), &n, &r2);
     assert_eq!(w.c.try_prove(&w.id, &rs256, &m, &s, &salt), Err(Ok(Error::BadSignature)));
     w.engine.revoke_key(&w.guardian, &other_label);
@@ -380,22 +382,16 @@ fn o19_key_with_wrong_issuer_label_or_scheme_is_refused() {
 }
 
 #[test]
-fn o20_one_receipt_one_use_across_every_app_on_the_engine() {
-    // Another app (say Proof-Mint) already used this CEP: the escrow cannot reuse it.
+fn o20_a_receipt_used_by_another_app_still_proves_this_order() {
+    // Nobody can spend this order's receipt in advance: another app's mark is its own.
     let w = setup();
     let (m, s) = w.case("valid");
     let other_app = Address::generate(&w.env);
     w.engine.consume(&other_app, &w.key, &m, &s);
     w.claim("valid");
-    assert_eq!(w.prove("valid"), Err(Error::WrongState));
-    // and the reverse: once the escrow used it, nobody else can
-    let w = setup();
-    w.claim("valid");
     assert_eq!(w.prove("valid"), Ok(()));
-    assert_eq!(w.engine.used_by(&w.hash("valid")), Some(w.c.address.clone()));
-    let (m, s) = w.case("valid");
-    let other_app = Address::generate(&w.env);
-    assert!(w.engine.try_consume(&other_app, &w.key, &m, &s).is_err());
+    assert!(w.engine.used(&w.c.address, &w.hash("valid")));
+    assert_eq!(w.prove("valid"), Err(Error::WrongState));
 }
 
 #[test]

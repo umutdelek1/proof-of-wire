@@ -15,8 +15,10 @@
 //! issuer key K?* Each app (SPEI escrow, Proof-Mint, invoice registry…) parses the
 //! fields it cares about. Issuer keys are registered by the admin with a delay, so a
 //! stolen admin key cannot add a fake "bank" and use it at once; the guardian can
-//! revoke. `consume` gives every app one shared nullifier set: a document used once,
-//! anywhere, cannot be used again by any app on the engine.
+//! revoke. `consume` keeps a one-use set for each app: an app cannot use a document twice,
+//! and nobody can use up a document in another app's name. Binding a payment to one app is
+//! the app's job: PoW Escrow and PoW Mint do it with the payment reference, which carries a
+//! tag of the contract it pays for (see contracts/reference).
 #![no_std]
 use soroban_sdk::{
     contract, contracterror, contractevent, contractimpl, contracttype, Address, Bytes, BytesN, Env,
@@ -59,7 +61,8 @@ pub struct IssuerKey {
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Proof {
-    /// sha256 of the signed bytes: the document's identity and nullifier.
+    /// sha256 of the signed bytes. It names these bytes, not the payment: a bank may sign
+    /// two documents about one payment.
     pub doc_hash: BytesN<32>,
     pub key_id: BytesN<32>,
     pub issuer: Symbol,
@@ -73,7 +76,8 @@ enum DataKey {
     Verifier,
     Delay,
     Key(BytesN<32>),
-    Used(BytesN<32>),
+    /// (app, document hash)
+    Used(Address, BytesN<32>),
 }
 
 #[contractevent]
@@ -148,24 +152,24 @@ impl PowEngine {
         Self::check(&env, &key_id, &signed, &sig)
     }
 
-    /// Verify and mark used, for `app` (which must authorize). One use per document,
-    /// across every app on this engine.
+    /// Verify and mark used for `app` (which must authorize). One use per document and app;
+    /// the mark has no effect on any other app.
     pub fn consume(env: Env, app: Address, key_id: BytesN<32>, signed: Bytes, sig: Bytes) -> Result<Proof, Error> {
         app.require_auth();
         let p = Self::check(&env, &key_id, &signed, &sig)?;
-        let k = DataKey::Used(p.doc_hash.clone());
+        let k = DataKey::Used(app.clone(), p.doc_hash.clone());
         if env.storage().persistent().has(&k) {
             return Err(Error::AlreadyUsed);
         }
-        env.storage().persistent().set(&k, &app);
+        env.storage().persistent().set(&k, &true);
         bump(&env, &k);
         Consumed { app, doc_hash: p.doc_hash.clone(), issuer: p.issuer.clone() }.publish(&env);
         Ok(p)
     }
 
-    /// Which app consumed a document, if any.
-    pub fn used_by(env: Env, doc_hash: BytesN<32>) -> Option<Address> {
-        env.storage().persistent().get(&DataKey::Used(doc_hash))
+    /// Has `app` already used this document?
+    pub fn used(env: Env, app: Address, doc_hash: BytesN<32>) -> bool {
+        env.storage().persistent().has(&DataKey::Used(app, doc_hash))
     }
 
     // ---------------------------------------------------------------- internal

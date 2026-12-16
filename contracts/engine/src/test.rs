@@ -124,29 +124,26 @@ fn k05_scheme_confusion_impossible() {
 }
 
 #[test]
-fn k06_consume_once_across_all_apps() {
+fn k06_consume_once_per_app_and_never_for_another_app() {
     let w = setup();
     let (id, v) = reg(&w, "mx_cep", "MX_BANXICO");
     go_live(&w);
-    let escrow = Address::generate(&w.env);
-    let mint = Address::generate(&w.env);
+    let (escrow, mint) = (Address::generate(&w.env), Address::generate(&w.env));
     let e = &w.env;
     let p = w.c.consume(&escrow, &id, &b(e, &v.msg), &b(e, &v.sig));
-    assert_eq!(w.c.used_by(&p.doc_hash), Some(escrow.clone()));
-    assert_eq!(w.c.try_consume(&mint, &id, &b(e, &v.msg), &b(e, &v.sig)), Err(Ok(Error::AlreadyUsed)));
+    assert!(w.c.used(&escrow, &p.doc_hash) && !w.c.used(&mint, &p.doc_hash));
     assert_eq!(w.c.try_consume(&escrow, &id, &b(e, &v.msg), &b(e, &v.sig)), Err(Ok(Error::AlreadyUsed)));
+    assert!(w.c.try_consume(&mint, &id, &b(e, &v.msg), &b(e, &v.sig)).is_ok());
     // read-only verify still answers, and does not consume anything
     let (id2, v2) = reg(&w, "in_irp", "IN");
     w.env.ledger().set_timestamp(T0 + 2 * DELAY);
     let q = w.c.verify(&id2, &b(e, &v2.msg), &b(e, &v2.sig));
-    assert_eq!(w.c.used_by(&q.doc_hash), None);
+    assert!(!w.c.used(&mint, &q.doc_hash));
     // a failed proof consumes nothing
     let mut m = v2.msg.clone();
     m[100] ^= 1;
     assert!(w.c.try_consume(&mint, &id2, &b(e, &m), &b(e, &v2.sig)).is_err());
-    assert_eq!(w.c.used_by(&e.crypto().sha256(&b(e, &m)).to_bytes()), None);
-    w.c.consume(&mint, &id2, &b(e, &v2.msg), &b(e, &v2.sig));
-    assert_eq!(w.c.used_by(&q.doc_hash), Some(mint));
+    assert!(!w.c.used(&mint, &e.crypto().sha256(&b(e, &m)).to_bytes()));
 }
 
 #[test]

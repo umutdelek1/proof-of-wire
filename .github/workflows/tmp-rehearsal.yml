@@ -1,0 +1,37 @@
+name: tmp-rehearsal
+on:
+  push:
+    branches: [web-demo]
+permissions:
+  contents: write
+jobs:
+  all:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: wasm32v1-none }
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - shell: bash
+        run: |
+          set -o pipefail; mkdir -p /tmp/r/contracts
+          { V=30.1.0
+          curl -fsSL "https://github.com/stellar/stellar-cli/releases/download/v$V/stellar-cli-$V-x86_64-unknown-linux-gnu.tar.gz" | sudo tar -xz -C /usr/local/bin stellar
+          mkdir -p ~/.config/stellar && printf '[settings]\ndotenv_parent_resolution = false\n' > ~/.config/stellar/config.toml
+          for p in engine escrow mint; do
+            stellar contract build --package pow_$p || exit 1
+            stellar contract bindings typescript --wasm target/wasm32v1-none/release/pow_$p.wasm --output-dir /tmp/b/$p --overwrite || exit 1
+            cp /tmp/b/$p/src/index.ts web/src/contracts/$p/index.ts; cp /tmp/b/$p/src/index.ts /tmp/r/contracts/$p.ts
+          done
+          ls -l target/wasm32v1-none/release/*.wasm
+          npm ci --prefix deploy && node deploy/run.mjs && node deploy/report.mjs || exit 1
+          cd web && npm ci --ignore-scripts && npm test && npm run build && npx playwright install --with-deps chromium && npm run e2e; } 2>&1 | tee /tmp/r/log.txt
+      - if: always()
+        run: |
+          cp -r web/test-results /tmp/r/ || true; cp deploy/testnet.json deploy/TESTNET.md /tmp/r/ || true
+          cd /tmp/r && git init -q -b e2e-results && git add -A
+          git -c user.name=ci -c user.email=ci@localhost commit -qm results
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" e2e-results

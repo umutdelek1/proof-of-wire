@@ -3,7 +3,9 @@
 **One line:** the token is minted only when Mexico's central bank (Banxico) signs a
 receipt (CEP) showing that pesos arrived in the issuer's reserve account. The minted
 amount is read from that receipt. If the issuer does not pay a redemption by
-SPEI within the deadline, the holder is paid from the issuer's USDC bond.
+SPEI within the deadline, the holder is paid from the issuer's USDC bond. The bond backs about a
+tenth of the tokens in circulation, not all of them, and the admin can withdraw only what is above
+that floor, after more than a week's notice.
 
 ## Why
 
@@ -33,17 +35,19 @@ administered through the contract. No other path to minting exists.
 
 | Step | Function | What it checks / does |
 |---|---|---|
-| Open account | `open_account(user, commit(own CLABE))` | Needs the issuer's KYC approval **and** the user's signature. Returns reference `MNT<id>`. |
-| Deposit | (off-chain) | The user sends pesos by SPEI from their own account to the reserve CLABE, writing `MNT<id>` in the concepto. |
-| Mint | `mint(id, key_id, cep, sig, salt)` | Anyone can submit. The CEP must show: into the reserve, from the user's own account, the right reference, after the account was opened. The PoW Engine then checks the Banxico RSA signature under an active key labelled `MX_BANXICO` and marks the CEP used for **every** app on the engine. Tokens equal to the CEP amount go to the account owner. |
+| Open account | `open_account(user, commit(own CLABE))` | Needs the issuer's KYC approval **and** the user's signature. The issuer must check that the commitment opens to an account it can pay. `deposit_reference(id)` is what the depositor writes. |
+| Deposit | (off-chain) | The user sends pesos by SPEI from their own account to the reserve CLABE, writing that reference in the concepto, and no other. |
+| Mint | `mint(id, key_id, cep, sig, salt)` | Anyone can submit. The CEP must show: into the reserve, from the user's own account, the right reference, after the account was opened. The PoW Engine then checks the Banxico RSA signature under an active key labelled `MX_BANXICO` and marks the CEP used. Refused above the daily cap, or if the bond does not back a tenth of the circulation. Tokens equal to the CEP amount go to the account owner. |
 | Redeem | `redeem(id, units)` | The holder burns tokens. Refused if the bond would not cover all open redemptions (120%). |
-| Payout | `prove_payout(rid, key_id, cep, sig, salt)` | CEP of a transfer from the reserve to the holder's account, exact amount, reference `RDM<rid>`, within the SLA. |
-| Default | `claim_default(rid)` | Anyone can call after SLA + 1 h. Pays the holder 110% of fair value from the bond and halts minting permanently. |
-| Bank keys | in the PoW Engine (`propose_key` / `revoke_key`) | The stablecoin issuer cannot add a "bank" at all. A new engine key only works after its delay (e.g. 7 days), and the engine guardian can revoke it within that time. |
+| Payout | `prove_payout(rid, key_id, cep, sig, salt)` | CEP of a transfer from the reserve to the holder's account, exact amount, reference `payout_reference(rid)`, within the SLA. |
+| Default | `claim_default(rid)` | Anyone can call after SLA + 1 h. Pays the holder 110% of fair value from the bond. An account's first default halts minting. |
+| Resume | `resume()` | Admin, at least 7 days after the halt, with the bond at or above its floor, which covers every open redemption in full. Minting still needs real deposits. |
+| Bond | `announce_withdrawal(amount)`, then `withdraw_bond(to, amount)` | Admin. Notice = SLA + 1 h + 7 days, valid for one week, one use. Never below `bond_floor()`: full cover (120%) for open redemptions plus 10% of the cover for the tokens in circulation. |
+| Bank keys | in the PoW Engine (`propose_key` / `revoke_key`) | The stablecoin issuer cannot add a "bank", as long as someone else runs the engine it was deployed with. A new engine key only works after its delay (e.g. 7 days), and the engine guardian can revoke it within that time. |
 
 ## Tests (synthetic keys and accounts; no real personal data)
 
-- **24 tests**, including a random-history invariant: 40 seeds × 12 steps. Two properties hold throughout:
+- **39 tests**: 28 in `test.rs` and 11 in `attacks.rs` from the independent review ([`SECURITY.md`](../../SECURITY.md)), including a random-history invariant: 40 seeds × 12 steps. Two properties hold throughout:
   - Supply equals proven deposits minus burns.
   - Until a default, the bond covers every open redemption.
 - **Mutation testing:** 34 deliberate bugs, all 34 caught, including the PoW Engine wiring. Each survivor of an earlier round pointed to a missing test, which was then added (forged payout signature, payout already used elsewhere).
@@ -56,7 +60,10 @@ Key results:
 | m01 | Minting works with **no mocked signatures at all**. |
 | m03 | The issuer's key, the admin's key and the guardian's key cannot mint or change the SAC admin. |
 | m10 | Even a stolen **engine** admin key that registers a fake "bank" key is stopped: the key is not active for 7 days, and the guardian revokes it. |
-| m22 | A CEP already used by another app (e.g. the escrow) cannot mint. |
+| m22, b02 | One receipt mints once, and nobody else can use it up first. |
+| b03, m17 | A stolen admin key cannot empty the bond: notice first, and the floor stays. |
+| b05 | A holder the issuer cannot pay can halt the mint once, not for ever. |
+| b10 | A receipt that Banxico signs again with a new certificate does not mint again. |
 | m23 | Only RS512 proofs from keys labelled `MX_BANXICO` mint; a valid signature under another label or scheme is refused. |
 | m04 | A payout from the reserve cannot be passed off as a deposit. |
 | m14 | A deposit cannot be passed off as a payout. |
@@ -70,4 +77,8 @@ Run from the repo root: `cargo test --release -p pow_mint` (vectors: `vectors/ge
 - **Privacy.** The CEP put on-chain contains names, CLABE and RFC. The path forward is a zero-knowledge proof of the RSA signature, using Stellar Protocol 25's BN254 functions. That is not built here.
 - **Mexico only for minting.** The engine already verifies UK Open Banking (PS256) signatures and the escrow accepts UK payments; a GBP mint would reuse that rail.
 - **Bond rate.** The bond rate is a fixed constructor value. A real system needs a time-locked update or a live MXN feed (Reflector's testnet MXN feed has been stale).
+- **The bond is a deterrent, not full cover.** At its floor it is worth about a tenth of the circulation. An issuer who announces, withdraws the rest and then stops paying leaves holders with roughly 12% (test l10). If every holder redeems at once, they are served in turns as the bond frees up.
+- **One mint per reserve account.** Two mints that share a reserve CLABE could be deployed with the same reference tag, and one deposit would then count in both. Holders should check.
+- **Two identical deposits in the same second count once.** The CEP string has no field that tells them apart.
+- **One deposit above the daily cap can never mint.** Publish the cap as the largest deposit.
 - **Bank key rotation.** When Banxico rotates its certificate, minting pauses for `key_delay` unless the new key is proposed in advance.

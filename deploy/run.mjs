@@ -19,7 +19,9 @@ const WASM = {
   mint: ROOT + 'target/wasm32v1-none/release/pow_mint.wasm',
 };
 const EXPLORER = 'https://stellar.expert/explorer/testnet';
-const out = { network: 'testnet', rpc: RPC, generated_at: new Date().toISOString(), note:
+const out = { network: 'testnet', rpc: RPC, generated_at: new Date().toISOString(),
+  // Which contract sources are deployed: the web build refuses to publish against another version.
+  contracts_tree: execFileSync('git', ['rev-parse', 'HEAD:contracts'], { cwd: ROOT, encoding: 'utf8' }).trim(), note:
   'Demo deployment. The bank keys are synthetic test keys (deploy/demo-bank), not Banxico or a UK bank. key_delay is 0 here; production uses days.',
   accounts: {}, contracts: {}, keys: {}, engine_showcase: [], flows: [] };
 const save = () => fs.writeFileSync(new URL('./testnet.json', import.meta.url), JSON.stringify(out, null, 2) + '\n');
@@ -183,19 +185,21 @@ async function main() {
     await call(steps, esB, 'take', { id, buyer: B, payer_commit: commit(salt, payer) });
     return id;
   };
+  // The contract says what to write in the transfer: prefix + its own tag + order number.
+  const orderRef = (id) => readCall(esD, 'reference', { id });
   const status = async (id) => { const st = show(await readCall(esD, 'get', { id })).status; return st?.tag ?? st; };
   const flow = (name) => { const f = { name, steps: [] }; out.flows.push(f); return f; };
 
   // 6a. SPEI, optimistic: claim with the receipt's hash only; nobody challenges; released.
   const fA = flow('Escrow · MX SPEI · optimistic release (receipt never revealed)');
   const idA = await order(fA.steps, 0, 150000n, SELLER_MX, BUYER_MX);
-  const docA = cep({ time: now(), beneficiary: SELLER_MX, payer: BUYER_MX, concepto: `PAGO BYB${idA}`, monto: '1500.00' });
+  const docA = cep({ time: now(), beneficiary: SELLER_MX, payer: BUYER_MX, concepto: `PAGO ${await orderRef(idA)}`, monto: '1500.00' });
   await call(fA.steps, esB, 'claim', { id: idA, cep_hash: sha256(docA) });
 
   // 6b. SPEI, disputed, valid Banxico-signed receipt revealed: released to the buyer.
   const fB = flow('Escrow · MX SPEI · seller disputes, valid receipt revealed, released');
   const idB = await order(fB.steps, 0, 150000n, SELLER_MX, BUYER_MX);
-  const docB = cep({ time: now(), beneficiary: SELLER_MX, payer: BUYER_MX, concepto: `PAGO BYB${idB}`, monto: '1500.00' });
+  const docB = cep({ time: now(), beneficiary: SELLER_MX, payer: BUYER_MX, concepto: `PAGO ${await orderRef(idB)}`, monto: '1500.00' });
   await call(fB.steps, esB, 'claim', { id: idB, cep_hash: sha256(docB) });
   await call(fB.steps, esS, 'challenge', { id: idB });
   await call(fB.steps, esB, 'prove', { id: idB, key_id: MXKEY, msg: docB, sig: signCep(mxBank, docB), salt });
@@ -203,7 +207,7 @@ async function main() {
   // 6c. SPEI, disputed, receipt signed by an unregistered key: refused, then refunded to the seller.
   const fC = flow('Escrow · MX SPEI · forged receipt refused, refunded to seller');
   const idC = await order(fC.steps, 0, 150000n, SELLER_MX, BUYER_MX);
-  const docC = cep({ time: now(), beneficiary: SELLER_MX, payer: BUYER_MX, concepto: `PAGO BYB${idC}`, monto: '1500.00' });
+  const docC = cep({ time: now(), beneficiary: SELLER_MX, payer: BUYER_MX, concepto: `PAGO ${await orderRef(idC)}`, monto: '1500.00' });
   await call(fC.steps, esB, 'claim', { id: idC, cep_hash: sha256(docC) });
   await call(fC.steps, esS, 'challenge', { id: idC });
   await call(fC.steps, esB, 'prove', { id: idC, key_id: MXKEY, msg: docC, sig: signCep(rogue, docC), salt }, { expectError: true });
@@ -211,7 +215,7 @@ async function main() {
   // 6d. UK Faster Payments, disputed, bank-signed Open Banking response revealed: released.
   const fD = flow('Escrow · UK Faster Payments · seller disputes, bank-signed response revealed, released');
   const idD = await order(fD.steps, 1, 25000n, SELLER_UK.join(':'), BUYER_UK.join(':'));
-  const docD = ukPayment({ time: now(), creditor: SELLER_UK, debtor: BUYER_UK, amount: '250.00', reference: `BYB${idD}` });
+  const docD = ukPayment({ time: now(), creditor: SELLER_UK, debtor: BUYER_UK, amount: '250.00', reference: await orderRef(idD) });
   await call(fD.steps, esB, 'claim', { id: idD, cep_hash: sha256(docD) });
   await call(fD.steps, esS, 'challenge', { id: idD });
   await call(fD.steps, esB, 'prove', { id: idD, key_id: UKKEY, msg: docD, sig: signPs256(ukBank, docD), salt });
@@ -237,10 +241,10 @@ async function main() {
   const mD = await client(MINT, 'pow-deployer'), mU = await client(MINT, 'pow-user');
   await call(fM.steps, mD, 'post_bond', { from: D, amount: 1000000000n }); // 100.00 USDC
   const acc = await call(fM.steps, mD, 'open_account', { user: U, payer_commit: commit(salt, USER_MX) }, { cosigners: ['pow-user'] });
-  const dep = cep({ time: now(), beneficiary: RESERVE, payer: USER_MX, concepto: `DEPOSITO MNT${acc}`, monto: '1500.00' });
+  const dep = cep({ time: now(), beneficiary: RESERVE, payer: USER_MX, concepto: `DEPOSITO ${await readCall(mD, 'deposit_reference', { account: acc })}`, monto: '1500.00' });
   await call(fM.steps, mD, 'mint', { account: acc, key_id: MXKEY, msg: dep, sig: signCep(mxBank, dep), salt });
   const rid = await call(fM.steps, mU, 'redeem', { account: acc, units: 5000000000n }); // 500.00 wMXN
-  const pay = cep({ time: now(), beneficiary: USER_MX, payer: RESERVE, concepto: `RETIRO RDM${rid}`, monto: '500.00' });
+  const pay = cep({ time: now(), beneficiary: USER_MX, payer: RESERVE, concepto: `RETIRO ${await readCall(mD, 'payout_reference', { rid })}`, monto: '500.00' });
   await call(fM.steps, mD, 'prove_payout', { rid, key_id: MXKEY, msg: pay, sig: signCep(mxBank, pay), salt });
   out.mint_stats = show(await readCall(mD, 'stats', {}));
   save();
@@ -252,6 +256,7 @@ async function main() {
   await call(fC.steps, esD, 'finalize', { id: idC });
   for (const [f, id] of [[fA, idA], [fB, idB], [fC, idC], [fD, idD]]) {
     f.order_id = Number(id);
+    f.reference = await orderRef(id);
     f.final_status = await status(id);
   }
   save();

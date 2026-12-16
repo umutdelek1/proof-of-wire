@@ -1,5 +1,7 @@
 # Synthetic CEP cases for the optimistic SPEI escrow. Fresh RSA key, invented accounts.
 import json, sys
+import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from powref import BYB, MNT, RDM, ESCROW2
 from cryptography.hazmat.primitives.asymmetric import rsa, padding
 from cryptography.hazmat.primitives import hashes
 
@@ -9,7 +11,7 @@ BUYER_CLABE = '646180000000000222'   # must send them from their own account
 OTHER_CLABE = '072180000000000333'
 
 def cep(fecha='14122026', hora='113000', ben=SELLER_CLABE, ord_=BUYER_CLABE,
-        concepto='PAGO BYB1', monto='1500.00', cert=CERT):
+        concepto='PAGO ' + BYB(1), monto='1500.00', cert=CERT):
     f = [''] * 45
     f[2] = '30'; f[3] = fecha; f[4] = fecha; f[5] = hora; f[6] = '40012'
     f[7] = 'BANCOA'; f[8] = 'ORDENANTE SINTETICO'; f[9] = '40'; f[10] = ord_
@@ -32,7 +34,7 @@ add('other_ben', cep(ben=OTHER_CLABE))
 add('third_party', cep(ord_=OTHER_CLABE))
 add('forged', cep(), key=other)
 add('short_amount', cep(monto='1400.00'))
-add('wrong_ref', cep(concepto='PAGO BYB2'))
+add('wrong_ref', cep(concepto='PAGO ' + BYB(2)))
 add('late', cep(hora='120500'))          # after a 12:00 deadline (+10 min skew)
 add('before_take', cep(fecha='13122026'))
 
