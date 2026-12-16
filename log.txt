@@ -1,0 +1,983 @@
+ℹ️  CARGO_BUILD_RUSTFLAGS=--remap-path-prefix=/home/runner/.cargo/registry/src= SOROBAN_SDK_BUILD_SYSTEM_SUPPORTS_SPEC_SHAKING_V2=1 STELLAR_CLI_VERSION=30.1.0 cargo rustc --manifest-path=contracts/engine/Cargo.toml --crate-type=cdylib --target=wasm32v1-none --release
+[1m[92m    Updating[0m crates.io index
+[1m[92m Downloading[0m crates ...
+[1m[92m  Downloaded[0m ark-bn254 v0.5.0
+[1m[92m  Downloaded[0m allocator-api2 v0.2.22
+[1m[92m  Downloaded[0m arbitrary v1.3.2
+[1m[92m  Downloaded[0m ark-ff-macros v0.5.0
+[1m[92m  Downloaded[0m ark-serialize-derive v0.5.0
+[1m[92m  Downloaded[0m curve25519-dalek-derive v0.1.1
+[1m[92m  Downloaded[0m cpufeatures v0.2.17
+[1m[92m  Downloaded[0m ctor v0.5.0
+[1m[92m  Downloaded[0m heck v0.5.0
+[1m[92m  Downloaded[0m equivalent v1.0.3
+[1m[92m  Downloaded[0m dtor v0.1.1
+[1m[92m  Downloaded[0m hash32 v0.3.1
+[1m[92m  Downloaded[0m crypto-common v0.2.2
+[1m[92m  Downloaded[0m cfg-if v1.0.5
+[1m[92m  Downloaded[0m cmov v0.5.4
+[1m[92m  Downloaded[0m darling_macro v0.24.1
+[1m[92m  Downloaded[0m base16ct v0.2.0
+[1m[92m  Downloaded[0m ctor-proc-macro v0.0.6
+[1m[92m  Downloaded[0m jiff-tzdb-platform v1.0.0
+[1m[92m  Downloaded[0m ark-serialize v0.5.0
+[1m[92m  Downloaded[0m bytes-lit v0.0.6
+[1m[92m  Downloaded[0m crypto-common v0.1.6
+[1m[92m  Downloaded[0m fnv v1.0.7
+[1m[92m  Downloaded[0m block-buffer v0.10.4
+[1m[92m  Downloaded[0m darling_macro v0.20.11
+[1m[92m  Downloaded[0m derive_arbitrary v1.3.2
+[1m[92m  Downloaded[0m dyn-clone v1.0.20
+[1m[92m  Downloaded[0m escape-bytes v0.1.1
+[1m[92m  Downloaded[0m block-buffer v0.12.2
+[1m[92m  Downloaded[0m enum-ordinalize v4.4.2
+[1m[92m  Downloaded[0m hex-literal v0.4.1
+[1m[92m  Downloaded[0m crate-git-revision v0.0.9
+[1m[92m  Downloaded[0m ark-ff-asm v0.5.0
+[1m[92m  Downloaded[0m hex v0.4.3
+[1m[92m  Downloaded[0m autocfg v1.5.1
+[1m[92m  Downloaded[0m ff v0.13.1
+[1m[92m  Downloaded[0m ecdsa v0.16.9
+[1m[92m  Downloaded[0m enum-ordinalize-derive v4.4.2
+[1m[92m  Downloaded[0m ident_case v1.0.1
+[1m[92m  Downloaded[0m itoa v1.0.19
+[1m[92m  Downloaded[0m downcast-rs v1.2.1
+[1m[92m  Downloaded[0m cfg_eval v0.1.2
+[1m[92m  Downloaded[0m digest v0.10.7
+[1m[92m  Downloaded[0m base64ct v1.8.3
+[1m[92m  Downloaded[0m cpufeatures v0.3.2
+[1m[92m  Downloaded[0m data-encoding v2.11.1
+[1m[92m  Downloaded[0m digest v0.11.3
+[1m[92m  Downloaded[0m dtor-proc-macro v0.0.6
+[1m[92m  Downloaded[0m ark-std v0.5.0
+[1m[92m  Downloaded[0m bs58 v0.5.1
+[1m[92m  Downloaded[0m ed25519 v2.2.3
+[1m[92m  Downloaded[0m generic-array v0.14.9
+[1m[92m  Downloaded[0m indexmap-nostd v0.4.0
+[1m[92m  Downloaded[0m num-conv v0.2.2
+[1m[92m  Downloaded[0m num-derive v0.4.2
+[1m[92m  Downloaded[0m getrandom v0.2.17
+[1m[92m  Downloaded[0m group v0.13.0
+[1m[92m  Downloaded[0m ahash v0.8.17
+[1m[92m  Downloaded[0m arrayvec v0.7.9
+[1m[92m  Downloaded[0m hmac v0.12.1
+[1m[92m  Downloaded[0m deranged v0.5.9
+[1m[92m  Downloaded[0m either v1.19.0
+[1m[92m  Downloaded[0m rand_chacha v0.3.1
+[1m[92m  Downloaded[0m byteorder v1.5.1
+[1m[92m  Downloaded[0m darling v0.20.11
+[1m[92m  Downloaded[0m iana-time-zone v0.1.65
+[1m[92m  Downloaded[0m rfc6979 v0.4.0
+[1m[92m  Downloaded[0m ark-ec v0.5.0
+[1m[92m  Downloaded[0m ctutils v0.4.9
+[1m[92m  Downloaded[0m soroban-builtin-sdk-macros v30.0.1
+[1m[92m  Downloaded[0m ark-poly v0.5.0
+[1m[92m  Downloaded[0m hybrid-array v0.4.16
+[1m[92m  Downloaded[0m educe v0.6.0
+[1m[92m  Downloaded[0m jiff-tzdb v0.1.10
+[1m[92m  Downloaded[0m const-oid v0.9.6
+[1m[92m  Downloaded[0m ethnum v1.5.3
+[1m[92m  Downloaded[0m jiff-tzdb v1.0.0
+[1m[92m  Downloaded[0m pkcs8 v0.11.0
+[1m[92m  Downloaded[0m primeorder v0.13.6
+[1m[92m  Downloaded[0m darling_core v0.20.11
+[1m[92m  Downloaded[0m darling v0.24.1
+[1m[92m  Downloaded[0m elliptic-curve v0.13.8
+[1m[92m  Downloaded[0m getrandom v0.4.4
+[1m[92m  Downloaded[0m const-oid v0.10.3
+[1m[92m  Downloaded[0m base64 v0.22.1
+[1m[92m  Downloaded[0m version_check v0.9.5
+[1m[92m  Downloaded[0m crypto-bigint v0.5.5
+[1m[92m  Downloaded[0m semver v1.0.28
+[1m[92m  Downloaded[0m indexmap v1.9.3
+[1m[92m  Downloaded[0m soroban-env-macros v30.0.1
+[1m[92m  Downloaded[0m zeroize_derive v1.5.0
+[1m[92m  Downloaded[0m visibility v0.1.1
+[1m[92m  Downloaded[0m ark-ff v0.5.0
+[1m[92m  Downloaded[0m darling_core v0.24.1
+[1m[92m  Downloaded[0m bumpalo v3.20.4
+[1m[92m  Downloaded[0m ed25519-dalek v2.2.0
+[1m[92m  Downloaded[0m thiserror-impl v1.0.69
+[1m[92m  Downloaded[0m sponge-cursor v0.1.0
+[1m[92m  Downloaded[0m base64 v0.23.1
+[1m[92m  Downloaded[0m soroban-sdk-macros v30.0.0
+[1m[92m  Downloaded[0m spin v0.9.9
+[1m[92m  Downloaded[0m schemars v0.9.0
+[1m[92m  Downloaded[0m stellar-strkey v1.0.0
+[1m[92m  Downloaded[0m thiserror v1.0.69
+[1m[92m  Downloaded[0m der v0.7.10
+[1m[92m  Downloaded[0m memchr v2.8.4
+[1m[92m  Downloaded[0m ppv-lite86 v0.2.21
+[1m[92m  Downloaded[0m indexmap v2.14.2
+[1m[92m  Downloaded[0m der v0.8.3
+[1m[92m  Downloaded[0m ml-dsa v0.1.3
+[1m[92m  Downloaded[0m module-lattice v0.2.6
+[1m[92m  Downloaded[0m jiff-core v0.1.8
+[1m[92m  Downloaded[0m hashbrown v0.12.3
+[1m[92m  Downloaded[0m jiff-core v1.1.1
+[1m[92m  Downloaded[0m keccak v0.2.3
+[1m[92m  Downloaded[0m heapless v0.9.4
+[1m[92m  Downloaded[0m hashbrown v0.17.2
+[1m[92m  Downloaded[0m itertools v0.13.0
+[1m[92m  Downloaded[0m hashbrown v0.15.5
+[1m[92m  Downloaded[0m powerfmt v0.2.1
+[1m[92m  Downloaded[0m serde_core v1.0.230
+[1m[92m  Downloaded[0m sha2 v0.10.9
+[1m[92m  Downloaded[0m soroban-ledger-snapshot v30.0.0
+[1m[92m  Downloaded[0m pkcs8 v0.10.2
+[1m[92m  Downloaded[0m smallvec v1.16.6
+[1m[92m  Downloaded[0m soroban-wasmi v29.0.0
+[1m[92m  Downloaded[0m schemars v0.8.22
+[1m[92m  Downloaded[0m wasmparser v0.116.1
+[1m[92m  Downloaded[0m chrono v0.4.46
+[1m[92m  Downloaded[0m serde_with v3.25.0
+[1m[92m  Downloaded[0m soroban-spec v30.0.0
+[1m[92m  Downloaded[0m curve25519-dalek v4.1.3
+[1m[92m  Downloaded[0m curve25519-dalek v5.1.0
+[1m[92m  Downloaded[0m ark-bls12-381 v0.5.0
+[1m[92m  Downloaded[0m jiff v0.2.46
+[1m[92m  Downloaded[0m jiff v1.1.1
+[1m[92m  Downloaded[0m spki v0.7.3
+[1m[92m  Downloaded[0m soroban-spec-rust v30.0.0
+[1m[92m  Downloaded[0m spki v0.8.1
+[1m[92m  Downloaded[0m jiff-tzdb-platform v0.1.3
+[1m[92m  Downloaded[0m sha3 v0.10.9
+[1m[92m  Downloaded[0m libc v0.2.191
+[1m[92m  Downloaded[0m ref-cast v1.0.27
+[1m[92m  Downloaded[0m signature v2.2.0
+[1m[92m  Downloaded[0m time-core v0.1.9
+[1m[92m  Downloaded[0m subtle v2.6.1
+[1m[92m  Downloaded[0m strsim v0.11.1
+[1m[92m  Downloaded[0m stable_deref_trait v1.2.1
+[1m[92m  Downloaded[0m ref-cast-impl v1.0.27
+[1m[92m  Downloaded[0m keccak v0.1.6
+[1m[92m  Downloaded[0m wasmi_arena v0.4.1
+[1m[92m  Downloaded[0m macro-string v0.1.4
+[1m[92m  Downloaded[0m signature v3.0.0
+[1m[92m  Downloaded[0m wasm-bindgen-shared v0.2.130
+[1m[92m  Downloaded[0m soroban-meta v30.0.0
+[1m[92m  Downloaded[0m wasm-bindgen-macro v0.2.130
+[1m[92m  Downloaded[0m paste v1.0.15
+[1m[92m  Downloaded[0m quote v1.0.47
+[1m[92m  Downloaded[0m rustversion v1.0.23
+[1m[92m  Downloaded[0m static_assertions v1.1.0
+[1m[92m  Downloaded[0m soroban-env-guest v30.0.1
+[1m[92m  Downloaded[0m zmij v1.0.23
+[1m[92m  Downloaded[0m rustc_version v0.4.1
+[1m[92m  Downloaded[0m num-integer v0.1.47
+[1m[92m  Downloaded[0m wasmi_core v0.13.0
+[1m[92m  Downloaded[0m sec1 v0.7.3
+[1m[92m  Downloaded[0m rand_core v0.6.4
+[1m[92m  Downloaded[0m time-macros v0.2.32
+[1m[92m  Downloaded[0m unicode-ident v1.0.27
+[1m[92m  Downloaded[0m zeroize v1.9.2
+[1m[92m  Downloaded[0m serde_with_macros v3.25.0
+[1m[92m  Downloaded[0m log v0.4.35
+[1m[92m  Downloaded[0m serde_derive v1.0.230
+[1m[92m  Downloaded[0m num-traits v0.2.19
+[1m[92m  Downloaded[0m once_cell v1.21.4
+[1m[92m  Downloaded[0m soroban-env-common v30.0.1
+[1m[92m  Downloaded[0m wasm-bindgen v0.2.130
+[1m[92m  Downloaded[0m tinyvec v1.13.3
+[1m[92m  Downloaded[0m proc-macro2 v1.0.107
+[1m[92m  Downloaded[0m p256 v0.13.2
+[1m[92m  Downloaded[0m prettyplease v0.2.37
+[1m[92m  Downloaded[0m rand v0.8.8
+[1m[92m  Downloaded[0m serde v1.0.230
+[1m[92m  Downloaded[0m schemars v1.2.3
+[1m[92m  Downloaded[0m k256 v0.13.4
+[1m[92m  Downloaded[0m typenum v1.20.1
+[1m[92m  Downloaded[0m num-bigint v0.4.8
+[1m[92m  Downloaded[0m wasmparser-nostd v0.100.2
+[1m[92m  Downloaded[0m wasm-bindgen-macro-support v0.2.130
+[1m[92m  Downloaded[0m libm v0.2.16
+[1m[92m  Downloaded[0m serde_json v1.0.157
+[1m[92m  Downloaded[0m soroban-sdk v30.0.0
+[1m[92m  Downloaded[0m time v0.3.55
+[1m[92m  Downloaded[0m syn v2.0.119
+[1m[92m  Downloaded[0m syn v3.0.10
+[1m[92m  Downloaded[0m zerocopy v0.8.66
+[1m[92m  Downloaded[0m shake v0.1.0
+[1m[92m  Downloaded[0m soroban-env-host v30.0.1
+[1m[92m  Downloaded[0m stellar-xdr v30.0.0
+[1m[92m   Compiling[0m proc-macro2 v1.0.107
+[1m[92m   Compiling[0m quote v1.0.47
+[1m[92m   Compiling[0m unicode-ident v1.0.27
+[1m[92m   Compiling[0m serde_core v1.0.230
+[1m[92m   Compiling[0m zmij v1.0.23
+[1m[92m   Compiling[0m serde v1.0.230
+[1m[92m   Compiling[0m serde_json v1.0.157
+[1m[92m   Compiling[0m itoa v1.0.19
+[1m[92m   Compiling[0m memchr v2.8.4
+[1m[92m   Compiling[0m ident_case v1.0.1
+[1m[92m   Compiling[0m syn v3.0.10
+[1m[92m   Compiling[0m syn v2.0.119
+[1m[92m   Compiling[0m strsim v0.11.1
+[1m[92m   Compiling[0m version_check v0.9.5
+[1m[92m   Compiling[0m generic-array v0.14.9
+[1m[92m   Compiling[0m heapless v0.9.4
+[1m[92m   Compiling[0m typenum v1.20.1
+[1m[92m   Compiling[0m autocfg v1.5.1
+[1m[92m   Compiling[0m byteorder v1.5.1
+[1m[92m   Compiling[0m schemars v0.8.22
+[1m[92m   Compiling[0m hash32 v0.3.1
+[1m[92m   Compiling[0m block-buffer v0.10.4
+[1m[92m   Compiling[0m crypto-common v0.1.6
+[1m[92m   Compiling[0m dyn-clone v1.0.20
+[1m[92m   Compiling[0m stable_deref_trait v1.2.1
+[1m[92m   Compiling[0m digest v0.10.7
+[1m[92m   Compiling[0m data-encoding v2.11.1
+[1m[92m   Compiling[0m darling_core v0.24.1
+[1m[92m   Compiling[0m cfg-if v1.0.5
+[1m[92m   Compiling[0m cpufeatures v0.2.17
+[1m[92m   Compiling[0m sha2 v0.10.9
+[1m[92m   Compiling[0m ethnum v1.5.3
+[1m[92m   Compiling[0m zeroize_derive v1.5.0
+[1m[92m   Compiling[0m serde_derive v1.0.230
+[1m[92m   Compiling[0m cfg_eval v0.1.2
+[1m[92m   Compiling[0m escape-bytes v0.1.1
+[1m[92m   Compiling[0m zeroize v1.9.2
+[1m[92m   Compiling[0m semver v1.0.28
+[1m[92m   Compiling[0m num-traits v0.2.19
+[1m[92m   Compiling[0m equivalent v1.0.3
+[1m[92m   Compiling[0m either v1.19.0
+[1m[92m   Compiling[0m hashbrown v0.17.2
+[1m[92m   Compiling[0m darling_macro v0.24.1
+[1m[92m   Compiling[0m thiserror v1.0.69
+[1m[92m   Compiling[0m darling v0.24.1
+[1m[92m   Compiling[0m serde_with_macros v3.25.0
+[1m[92m   Compiling[0m indexmap v2.14.2
+[1m[92m   Compiling[0m itertools v0.13.0
+[1m[92m   Compiling[0m thiserror-impl v1.0.69
+[1m[92m   Compiling[0m wasmparser v0.116.1
+[1m[92m   Compiling[0m num-derive v0.4.2
+[1m[92m   Compiling[0m crate-git-revision v0.0.9
+[1m[92m   Compiling[0m stellar-strkey v1.0.0
+[1m[92m   Compiling[0m stellar-xdr v30.0.0
+[1m[92m   Compiling[0m hex v0.4.3
+[1m[92m   Compiling[0m soroban-env-common v30.0.1
+[1m[92m   Compiling[0m serde_with v3.25.0
+[1m[92m   Compiling[0m fnv v1.0.7
+[1m[92m   Compiling[0m prettyplease v0.2.37
+[1m[92m   Compiling[0m darling_core v0.20.11
+[1m[92m   Compiling[0m base64 v0.22.1
+[1m[92m   Compiling[0m darling_macro v0.20.11
+[1m[92m   Compiling[0m num-integer v0.1.47
+[1m[92m   Compiling[0m rustc_version v0.4.1
+[1m[92m   Compiling[0m static_assertions v1.1.0
+[1m[92m   Compiling[0m soroban-sdk v30.0.0
+[1m[92m   Compiling[0m num-bigint v0.4.8
+[1m[92m   Compiling[0m darling v0.20.11
+[1m[92m   Compiling[0m macro-string v0.1.4
+[1m[92m   Compiling[0m heck v0.5.0
+[1m[92m   Compiling[0m bytes-lit v0.0.6
+[1m[92m   Compiling[0m visibility v0.1.1
+[1m[92m   Compiling[0m soroban-spec v30.0.0
+[1m[92m   Compiling[0m soroban-meta v30.0.0
+[1m[92m   Compiling[0m soroban-spec-rust v30.0.0
+[1m[92m   Compiling[0m soroban-env-macros v30.0.1
+[1m[92m   Compiling[0m soroban-env-guest v30.0.1
+[1m[92m   Compiling[0m soroban-sdk-macros v30.0.0
+[1m[92m   Compiling[0m pow_engine v0.1.0 (/home/runner/work/proof-of-wire/proof-of-wire/contracts/engine)
+[1m[92m    Finished[0m `release` profile [optimized] target(s) in 26.89s
+ℹ️  Build Summary:
+    Wasm File: target/wasm32v1-none/release/pow_engine.wasm (7833 bytes optimized (original size was 9115 bytes))
+    Wasm Hash: c9ece0ef2425094097a5469ba8237b7ff64e9f6dffd158f81bffb7b20ff8083d
+    Wasm Size: 7833 bytes optimized (original size was 9115 bytes)
+    Exported Functions: 7 found
+      • __constructor
+      • consume
+      • key
+      • propose_key
+      • revoke_key
+      • used
+      • verify
+✅ Build Complete
+
+⚠️  `stellar contract bindings typescript` is deprecated. Use the JavaScript Stellar SDK instead: https://github.com/stellar/js-stellar-sdk#cli
+ℹ️  Loading contract spec from file...
+✅ Generated!
+ℹ️  Run "npm install && npm run build" in "/tmp/b/engine" to build the JavaScript NPM package.
+ℹ️  CARGO_BUILD_RUSTFLAGS=--remap-path-prefix=/home/runner/.cargo/registry/src= SOROBAN_SDK_BUILD_SYSTEM_SUPPORTS_SPEC_SHAKING_V2=1 STELLAR_CLI_VERSION=30.1.0 cargo rustc --manifest-path=contracts/escrow/Cargo.toml --crate-type=cdylib --target=wasm32v1-none --release
+[1m[92m   Compiling[0m pow_reference v0.1.0 (/home/runner/work/proof-of-wire/proof-of-wire/contracts/reference)
+[1m[92m   Compiling[0m pow_escrow v0.1.0 (/home/runner/work/proof-of-wire/proof-of-wire/contracts/escrow)
+[1m[92m    Finished[0m `release` profile [optimized] target(s) in 0.72s
+ℹ️  Build Summary:
+    Wasm File: target/wasm32v1-none/release/pow_escrow.wasm (27128 bytes optimized (original size was 32003 bytes))
+    Wasm Hash: 5292ca22ca8f79b69a3e6bee61b3212fc8fb0a590eccb15f37ff07ee3655eca3
+    Wasm Size: 27128 bytes optimized (original size was 32003 bytes)
+    Exported Functions: 11 found
+      • __constructor
+      • challenge
+      • claim
+      • confirm
+      • finalize
+      • get
+      • open
+      • prove
+      • reference
+      • refund
+      • take
+✅ Build Complete
+
+⚠️  `stellar contract bindings typescript` is deprecated. Use the JavaScript Stellar SDK instead: https://github.com/stellar/js-stellar-sdk#cli
+ℹ️  Loading contract spec from file...
+✅ Generated!
+ℹ️  Run "npm install && npm run build" in "/tmp/b/escrow" to build the JavaScript NPM package.
+ℹ️  CARGO_BUILD_RUSTFLAGS=--remap-path-prefix=/home/runner/.cargo/registry/src= SOROBAN_SDK_BUILD_SYSTEM_SUPPORTS_SPEC_SHAKING_V2=1 STELLAR_CLI_VERSION=30.1.0 cargo rustc --manifest-path=contracts/mint/Cargo.toml --crate-type=cdylib --target=wasm32v1-none --release
+[1m[92m   Compiling[0m pow_mint v0.1.0 (/home/runner/work/proof-of-wire/proof-of-wire/contracts/mint)
+[1m[33mwarning[0m[1m: use of deprecated method `soroban_sdk::events::Events::publish`: use the #[contractevent] macro on a contract event type[0m
+   [1m[94m--> [0mcontracts/mint/src/lib.rs:270:22
+    [1m[94m|[0m
+[1m[94m270[0m [1m[94m|[0m         env.events().publish((Symbol::new(&env, "mint"), account), centavos);
+    [1m[94m|[0m                      [1m[33m^^^^^^^[0m
+    [1m[94m|[0m
+    [1m[94m= [0m[1mnote[0m: `#[warn(deprecated)]` on by default
+
+[1m[33mwarning[0m[1m: use of deprecated method `soroban_sdk::events::Events::publish`: use the #[contractevent] macro on a contract event type[0m
+   [1m[94m--> [0mcontracts/mint/src/lib.rs:411:22
+    [1m[94m|[0m
+[1m[94m411[0m [1m[94m|[0m         env.events().publish((Symbol::new(&env, "bond_exit"),), x.clone());
+    [1m[94m|[0m                      [1m[33m^^^^^^^[0m
+
+[1m[33mwarning[0m: `pow_mint` (lib) generated 2 warnings
+[1m[92m    Finished[0m `release` profile [optimized] target(s) in 0.62s
+ℹ️  Build Summary:
+    Wasm File: target/wasm32v1-none/release/pow_mint.wasm (25083 bytes optimized (original size was 29339 bytes))
+    Wasm Hash: 6b4172bfe56e8404a2453098b8ac9002132b40c83f98698109aafb21f1fe658d
+    Wasm Size: 25083 bytes optimized (original size was 29339 bytes)
+    Exported Functions: 18 found
+      • __constructor
+      • account
+      • announce_withdrawal
+      • announced
+      • bond_floor
+      • claim_default
+      • deposit_reference
+      • halted
+      • mint
+      • open_account
+      • payout_reference
+      • post_bond
+      • prove_payout
+      • redeem
+      • redemption
+      • resume
+      • stats
+      • withdraw_bond
+✅ Build Complete
+
+⚠️  `stellar contract bindings typescript` is deprecated. Use the JavaScript Stellar SDK instead: https://github.com/stellar/js-stellar-sdk#cli
+ℹ️  Loading contract spec from file...
+✅ Generated!
+ℹ️  Run "npm install && npm run build" in "/tmp/b/mint" to build the JavaScript NPM package.
+-rw-r--r-- 1 runner runner  7833 Dec 16 13:42 target/wasm32v1-none/release/pow_engine.wasm
+-rw-r--r-- 1 runner runner 27128 Dec 16 13:42 target/wasm32v1-none/release/pow_escrow.wasm
+-rw-r--r-- 1 runner runner 25083 Dec 16 13:42 target/wasm32v1-none/release/pow_mint.wasm
+
+added 41 packages, and audited 42 packages in 2s
+
+11 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+$ stellar keys generate pow-deployer --network testnet --fund --overwrite
+⚠️  Updated config directory permissions to 0700.
+⚠️  Updated config file permissions to 0600.
+✅ Key saved with alias pow-deployer in "/home/runner/.config/stellar/identity/pow-deployer.toml"
+✅ Account pow-deployer funded on "Test SDF Network ; September 2015"
+$ stellar keys address pow-deployer
+$ stellar keys secret pow-deployer
+$ stellar keys generate pow-guardian --network testnet --fund --overwrite
+✅ Key saved with alias pow-guardian in "/home/runner/.config/stellar/identity/pow-guardian.toml"
+✅ Account pow-guardian funded on "Test SDF Network ; September 2015"
+$ stellar keys address pow-guardian
+$ stellar keys secret pow-guardian
+$ stellar keys generate pow-seller --network testnet --fund --overwrite
+✅ Key saved with alias pow-seller in "/home/runner/.config/stellar/identity/pow-seller.toml"
+✅ Account pow-seller funded on "Test SDF Network ; September 2015"
+$ stellar keys address pow-seller
+$ stellar keys secret pow-seller
+$ stellar keys generate pow-buyer --network testnet --fund --overwrite
+✅ Key saved with alias pow-buyer in "/home/runner/.config/stellar/identity/pow-buyer.toml"
+✅ Account pow-buyer funded on "Test SDF Network ; September 2015"
+$ stellar keys address pow-buyer
+$ stellar keys secret pow-buyer
+$ stellar keys generate pow-user --network testnet --fund --overwrite
+✅ Key saved with alias pow-user in "/home/runner/.config/stellar/identity/pow-user.toml"
+✅ Account pow-user funded on "Test SDF Network ; September 2015"
+$ stellar keys address pow-user
+$ stellar keys secret pow-user
+$ stellar keys generate pow-usdc-issuer --network testnet --fund --overwrite
+✅ Key saved with alias pow-usdc-issuer in "/home/runner/.config/stellar/identity/pow-usdc-issuer.toml"
+✅ Account pow-usdc-issuer funded on "Test SDF Network ; September 2015"
+$ stellar keys address pow-usdc-issuer
+$ stellar keys secret pow-usdc-issuer
+$ stellar keys generate pow-wmxn-issuer --network testnet --fund --overwrite
+✅ Key saved with alias pow-wmxn-issuer in "/home/runner/.config/stellar/identity/pow-wmxn-issuer.toml"
+✅ Account pow-wmxn-issuer funded on "Test SDF Network ; September 2015"
+$ stellar keys address pow-wmxn-issuer
+$ stellar keys secret pow-wmxn-issuer
+$ stellar contract asset deploy --asset USDC:GCSJ2PNNVBGB2MEX5Q4JDLIEJBRHTQUUI7MG3NLOXKEMVFYUPUODHI6S --source pow-usdc-issuer --network testnet
+ℹ️  Simulating transaction…
+ℹ️  Signing transaction: bcc7b26bbf2ffb459f690a5bcf89abad2a2694079d7b3d4565bab7175d0e35ef
+🌎 Sending transaction…
+✅ Transaction submitted successfully!
+🔗 https://stellar.expert/explorer/testnet/tx/bcc7b26bbf2ffb459f690a5bcf89abad2a2694079d7b3d4565bab7175d0e35ef
+🔗 https://lab.stellar.org/r/testnet/contract/CD5QUOOVXEW2RJ5TCAUJISPNFEEQIJGNXGOF5GBKSAMXUANF3SSRRLQK
+✅ Deployed!
+$ stellar tx new change-trust --source pow-seller --line USDC:GCSJ2PNNVBGB2MEX5Q4JDLIEJBRHTQUUI7MG3NLOXKEMVFYUPUODHI6S --network testnet
+ℹ️  Signing transaction: e452a5ebe48344aae5bc801bae2d8ff4669ae283de628760dfcad47465a0789f
+$ stellar contract invoke --id CD5QUOOVXEW2RJ5TCAUJISPNFEEQIJGNXGOF5GBKSAMXUANF3SSRRLQK --source pow-usdc-issuer --network testnet -- mint --to GBH2U2IVPSPZ4ESJIWJZLGZDSJXN7GUXRFH5CODU5APXCJE6J37UYYKX --amount 20000000000
+ℹ️  Simulating transaction…
+ℹ️  Signing transaction: df45dfb84f7359f6969a22f476c9fdaf5a9707a417ffbec5b9dd5c846f4cd022
+🌎 Sending transaction…
+✅ Transaction submitted successfully!
+🔗 https://stellar.expert/explorer/testnet/tx/df45dfb84f7359f6969a22f476c9fdaf5a9707a417ffbec5b9dd5c846f4cd022
+📅 CD5QUOOVXEW2RJ5TCAUJISPNFEEQIJGNXGOF5GBKSAMXUANF3SSRRLQK - Success - Event: MintWithAmountOnly (mint), to: "GBH2U2IVPSPZ4ESJIWJZLGZDSJXN7GUXRFH5CODU5APXCJE6J37UYYKX", sep0011_asset: "USDC:GCSJ2PNNVBGB2MEX5Q4JDLIEJBRHTQUUI7MG3NLOXKEMVFYUPUODHI6S", amount: "20000000000"
+$ stellar tx new change-trust --source pow-buyer --line USDC:GCSJ2PNNVBGB2MEX5Q4JDLIEJBRHTQUUI7MG3NLOXKEMVFYUPUODHI6S --network testnet
+ℹ️  Signing transaction: dc67d63a3cf17296f863d0f2b863e61f3da5cf767cc0b0df1157061a3dee7e83
+$ stellar contract invoke --id CD5QUOOVXEW2RJ5TCAUJISPNFEEQIJGNXGOF5GBKSAMXUANF3SSRRLQK --source pow-usdc-issuer --network testnet -- mint --to GAALRCVHDTQQ3KTW4TLKJZL5P52MWUQU4RBQZRHT4A6BRL7C4L7IIIRG --amount 5000000000
+ℹ️  Simulating transaction…
+ℹ️  Signing transaction: c289398ce1be6bc74883e882d4f5b31c8a76e31a57d6038fce3678849baca0b3
+🌎 Sending transaction…
+✅ Transaction submitted successfully!
+🔗 https://stellar.expert/explorer/testnet/tx/c289398ce1be6bc74883e882d4f5b31c8a76e31a57d6038fce3678849baca0b3
+📅 CD5QUOOVXEW2RJ5TCAUJISPNFEEQIJGNXGOF5GBKSAMXUANF3SSRRLQK - Success - Event: MintWithAmountOnly (mint), to: "GAALRCVHDTQQ3KTW4TLKJZL5P52MWUQU4RBQZRHT4A6BRL7C4L7IIIRG", sep0011_asset: "USDC:GCSJ2PNNVBGB2MEX5Q4JDLIEJBRHTQUUI7MG3NLOXKEMVFYUPUODHI6S", amount: "5000000000"
+$ stellar tx new change-trust --source pow-deployer --line USDC:GCSJ2PNNVBGB2MEX5Q4JDLIEJBRHTQUUI7MG3NLOXKEMVFYUPUODHI6S --network testnet
+ℹ️  Signing transaction: 62c9f91c7d3789ec33bc48bf4b552fd8d7be4d7a3306f5ee390747ed4cc2d70a
+$ stellar contract invoke --id CD5QUOOVXEW2RJ5TCAUJISPNFEEQIJGNXGOF5GBKSAMXUANF3SSRRLQK --source pow-usdc-issuer --network testnet -- mint --to GDM6IX6A7AHHCPZSGJ6DPHWP6UC2JLRDFLVULC4VVGPGJKM5KLSCN6VD --amount 2000000000
+ℹ️  Simulating transaction…
+ℹ️  Signing transaction: b8841316cca8dccc5341f8a489c5fdff099fb74e70725b04f11e22cec0519290
+🌎 Sending transaction…
+✅ Transaction submitted successfully!
+🔗 https://stellar.expert/explorer/testnet/tx/b8841316cca8dccc5341f8a489c5fdff099fb74e70725b04f11e22cec0519290
+📅 CD5QUOOVXEW2RJ5TCAUJISPNFEEQIJGNXGOF5GBKSAMXUANF3SSRRLQK - Success - Event: MintWithAmountOnly (mint), to: "GDM6IX6A7AHHCPZSGJ6DPHWP6UC2JLRDFLVULC4VVGPGJKM5KLSCN6VD", sep0011_asset: "USDC:GCSJ2PNNVBGB2MEX5Q4JDLIEJBRHTQUUI7MG3NLOXKEMVFYUPUODHI6S", amount: "2000000000"
+$ stellar contract deploy --wasm /home/runner/work/proof-of-wire/proof-of-wire/verifier/cepverify256.wasm --source pow-deployer --network testnet
+ℹ️  Uploading contract WASM…
+ℹ️  Skipping install because wasm already installed
+ℹ️  Deploying contract using wasm hash f3a0a26b6e91fa8f11e6c53d05fa878442a5712731ddae30d038e75216e91611
+ℹ️  Simulating transaction…
+ℹ️  Signing transaction: a05bf5080626afae4c08b753d21926e8f84897de5dc9e87be8bfdf0f2e03da74
+🌎 Sending transaction…
+✅ Transaction submitted successfully!
+🔗 https://stellar.expert/explorer/testnet/tx/a05bf5080626afae4c08b753d21926e8f84897de5dc9e87be8bfdf0f2e03da74
+🔗 https://lab.stellar.org/r/testnet/contract/CAOCJBPZEKGI7ZDDH3RZW6OLAMGCMTZSTRKIZUOEW7CKZ3VQOKHMDC2R
+✅ Deployed!
+$ stellar contract deploy --wasm /home/runner/work/proof-of-wire/proof-of-wire/target/wasm32v1-none/release/po... --source pow-deployer --network testnet -- --admin GDM6IX6A7AHHCPZSGJ6DPHWP6UC2JLRDFLVULC4VVGPGJKM5KLSCN6VD --guardian GCIFHWHDGQFYI5WQOU5PXH46XAKIVTOLS7IWWKXDSJ42FFFFUJKZESGZ --verifier CAOCJBPZEKGI7ZDDH3RZW6OLAMGCMTZSTRKIZUOEW7CKZ3VQOKHMDC2R --key_delay 0
+ℹ️  Uploading contract WASM…
+ℹ️  Simulating transaction…
+ℹ️  Signing transaction: b8ea78141133f1516d4fd825888ef36881760a333920e8c4961d00beb50ad920
+🌎 Sending transaction…
+✅ Transaction submitted successfully!
+🔗 https://stellar.expert/explorer/testnet/tx/b8ea78141133f1516d4fd825888ef36881760a333920e8c4961d00beb50ad920
+ℹ️  Deploying contract using wasm hash c9ece0ef2425094097a5469ba8237b7ff64e9f6dffd158f81bffb7b20ff8083d
+ℹ️  Simulating transaction…
+ℹ️  Signing transaction: 68a7f6a5f8df09850ba3b0f78d6d24afd833834df800757f7cc99506a93cd19f
+🌎 Sending transaction…
+✅ Transaction submitted successfully!
+🔗 https://stellar.expert/explorer/testnet/tx/68a7f6a5f8df09850ba3b0f78d6d24afd833834df800757f7cc99506a93cd19f
+🔗 https://lab.stellar.org/r/testnet/contract/CBJ45CYEYEHDEAS7PZG2TIK72PS7E2C2GGKUBVLNQGC6QZ3F7QG5JOXO
+✅ Deployed!
+$ stellar contract deploy --wasm /home/runner/work/proof-of-wire/proof-of-wire/target/wasm32v1-none/release/po... --source pow-deployer --network testnet -- --params {"engine":"CBJ45CYEYEHDEAS7PZG2TIK72PS7E2C2GGKUBVLNQGC6QZ3F7QG5JOXO","issuer"...
+ℹ️  Uploading contract WASM…
+ℹ️  Simulating transaction…
+ℹ️  Signing transaction: c57ee51d8b4dd6c4bbbea019ad443cad4a046e0dc83001cf7f486651ad9c1942
+🌎 Sending transaction…
+✅ Transaction submitted successfully!
+🔗 https://stellar.expert/explorer/testnet/tx/c57ee51d8b4dd6c4bbbea019ad443cad4a046e0dc83001cf7f486651ad9c1942
+ℹ️  Deploying contract using wasm hash 5292ca22ca8f79b69a3e6bee61b3212fc8fb0a590eccb15f37ff07ee3655eca3
+ℹ️  Simulating transaction…
+ℹ️  Signing transaction: 7f222bc550dcd22f18598528d900da63d07ab7055a68e0312a8ee5d081a32ec9
+🌎 Sending transaction…
+✅ Transaction submitted successfully!
+🔗 https://stellar.expert/explorer/testnet/tx/7f222bc550dcd22f18598528d900da63d07ab7055a68e0312a8ee5d081a32ec9
+🔗 https://lab.stellar.org/r/testnet/contract/CBUYRT2TH2SHYNTJZZ3ARETNC7W3UBNJGJN6SSN2O6VSZW7Z3LNKONQ6
+✅ Deployed!
+  ok   propose_key -> "a636ad7160d1a8ee99281c01ad73d2e24c26fba219be706c49b4286b6ad9ed7b" cpu=715891 2fadd0393ad89f142983679cef321d85c732be594432549dbb43dd3e38957ebd
+  ok   propose_key -> "4a81d3e90226e535c7aac3e2bd1be47d2eb67ff4d02bbc61895e440e0b998c6a" cpu=712610 5ba29c2d2b58bd824597fe04feec59d481f43fef72403d5d719c3b9bfa3c6768
+  ok   propose_key -> "2a66627100c59f8bc52832d7ec2697e4e2bd0642810c03967bae44c12e3bbb28" cpu=715891 b67728c7bbaca772c8899cee5c25a4f3b13536f062a02adda7c2fcecbcbf1ca4
+  ok   propose_key -> "381e35d1bacd478aa29ed6a151529a750626a0d04ec8724086f353474d90bc4a" cpu=671139 de51145e4d1a7bf889039902082815dd360c2acc2134b0f39a2699593d56c51c
+  ok   propose_key -> "79cfafb00535fa3c2ec6ce51651e499fdd1c8edc296e1ea2802990beb448d19f" cpu=674641 58a6e98f6b31150f3600e70783f914404580e8787cc4a096a139209ec44b421e
+  verify MX · SPEI CEP (RS512): true cpu=27023646
+  verify UK · Open Banking (PS256): true cpu=27389141
+  verify IN_NIC_IRP (RS256): true cpu=27084473
+  verify SA_ZATCA (ES256K): true cpu=5420286
+  verify FAPI_ES256 (ES256): true cpu=3724880
+  ok   open -> "1" cpu=1041285 2c6b9f81cd61d198b4f92843e3ac39be4af489b4c46c1e2f16da5860cb306093
+  ok   take -> null cpu=1052208 90142b3a12253e5ee3cfbcf4a87001d0e2f268dc1217d003e173ee249a2e0f67
+  ok   claim -> null cpu=797550 d0730ba8a2404a1b735ee492e33701135f3885646c4a51a2c5107b961179984c
+  ok   open -> "2" cpu=1042396 80fde29edb21e5777e6a4587dceb951ddb5b7993270dc47f51ffdb93b9f02908
+  ok   take -> null cpu=1052208 76673c7eeaf42176418204936a9400bbdfa18bf6a04611d2f75b54791b93661b
+  ok   claim -> null cpu=797550 458af9e81f3d5ba983f6bbf07a95ccb6aeaadabb55f8577b5fbafd2ccb321d9f
+  ok   challenge -> null cpu=1054046 f6d05ae662efc0802e7d88b5d9f25c0c6700dc76a0bb893cea6a1e1a72e352d3
+  ok   prove -> null cpu=28535070 ff8f45c80962dfcc05aa8882e074e417083a7edec14f1ef9d9d45776cfd20822
+  ok   open -> "3" cpu=1042396 9ac4e0c9f5a47ba11490c49794e3e4bc5e4d2053cfb6201c9fe926f4ba89e181
+  ok   take -> null cpu=1052208 f5c0c0be48effa84220d97e36cb0c107e49ab5f8f30effee1e1b19ecb4130328
+  ok   claim -> null cpu=797550 2548ba6928001243e66d965c686ca57a2e3cf8f467441ae0e2b705f8be0e6566
+  ok   challenge -> null cpu=1054046 7912fd2b5a22e12be46ea4ffb28a3eca07dde03df391d39945c0680953bd74e5
+  fail prove (expected) -> BadSignature #5
+  ok   open -> "4" cpu=1042396 358eef496d9fcfd12b53a141bbddd3cd48b772248e57c9bab36840e69488944b
+  ok   take -> null cpu=1052208 662e050edd8d8f6dd43b05a4636cdb47bb323240d3317e7856587dfcb40b10d7
+  ok   claim -> null cpu=797550 f7721fef1b7b2280d1d765fa789c11686c53dc4a1fb1a2e2e23c7f01cd7f7b80
+  ok   challenge -> null cpu=1054046 46ad459b074fa648956de7d65def9051b4e4db6e1aa7c21519bd09f4fbdbbfb8
+  ok   prove -> null cpu=50402333 722ccd496024579d927ab2899adfed287a493763d05b76d94ba639ba583685c3
+$ stellar contract asset deploy --asset WMXN:GBDG6Y4NWODHVUH5NRGWLIJVUEWND3JC2WBMRZOD27D5LW5PBLIKHU2L --source pow-wmxn-issuer --network testnet
+ℹ️  Simulating transaction…
+ℹ️  Signing transaction: e119e348ed5a944ea42cb15a143f4a5484d5d9a589ab86030386e72befecc502
+🌎 Sending transaction…
+✅ Transaction submitted successfully!
+🔗 https://stellar.expert/explorer/testnet/tx/e119e348ed5a944ea42cb15a143f4a5484d5d9a589ab86030386e72befecc502
+🔗 https://lab.stellar.org/r/testnet/contract/CD2CO4FOLMGBHJIXM6SCPECMYWNXTGECMQA5VD7SYOZKLLVMU4ICWPLW
+✅ Deployed!
+$ stellar tx new change-trust --source pow-user --line WMXN:GBDG6Y4NWODHVUH5NRGWLIJVUEWND3JC2WBMRZOD27D5LW5PBLIKHU2L --network testnet
+ℹ️  Signing transaction: 846cb8087caa3e9c07a9b0cd69d8ea052109a641489142b249a857af511919dc
+$ stellar contract deploy --wasm /home/runner/work/proof-of-wire/proof-of-wire/target/wasm32v1-none/release/po... --source pow-deployer --network testnet -- --admin GDM6IX6A7AHHCPZSGJ6DPHWP6UC2JLRDFLVULC4VVGPGJKM5KLSCN6VD --cfg {"sac":"CD2CO4FOLMGBHJIXM6SCPECMYWNXTGECMQA5VD7SYOZKLLVMU4ICWPLW","bond_token...
+ℹ️  Uploading contract WASM…
+ℹ️  Simulating transaction…
+ℹ️  Signing transaction: ff9e0e6c4004a4441f9e07f0ad37d432295a13c24c08cf60ce64ca396854c1f1
+🌎 Sending transaction…
+✅ Transaction submitted successfully!
+🔗 https://stellar.expert/explorer/testnet/tx/ff9e0e6c4004a4441f9e07f0ad37d432295a13c24c08cf60ce64ca396854c1f1
+ℹ️  Deploying contract using wasm hash 6b4172bfe56e8404a2453098b8ac9002132b40c83f98698109aafb21f1fe658d
+ℹ️  Simulating transaction…
+ℹ️  Signing transaction: e75a2f1c82eee5ee342975002da0eedd7df124ccb33fb052dd02af896cd4e443
+🌎 Sending transaction…
+✅ Transaction submitted successfully!
+🔗 https://stellar.expert/explorer/testnet/tx/e75a2f1c82eee5ee342975002da0eedd7df124ccb33fb052dd02af896cd4e443
+🔗 https://lab.stellar.org/r/testnet/contract/CCAKEEK4HINAGKDKJEPX4KB3H66LQGPNHT32D5ZVJGZJYFQTR7N7LAD7
+✅ Deployed!
+$ stellar contract invoke --id CD2CO4FOLMGBHJIXM6SCPECMYWNXTGECMQA5VD7SYOZKLLVMU4ICWPLW --source pow-wmxn-issuer --network testnet -- set_admin --new_admin CCAKEEK4HINAGKDKJEPX4KB3H66LQGPNHT32D5ZVJGZJYFQTR7N7LAD7
+ℹ️  Simulating transaction…
+ℹ️  Signing transaction: 3d14b8d5378907f1e088986f221afcab2a910973284eafbde7a062e733eb6e92
+🌎 Sending transaction…
+✅ Transaction submitted successfully!
+🔗 https://stellar.expert/explorer/testnet/tx/3d14b8d5378907f1e088986f221afcab2a910973284eafbde7a062e733eb6e92
+📅 CD2CO4FOLMGBHJIXM6SCPECMYWNXTGECMQA5VD7SYOZKLLVMU4ICWPLW - Success - Event: SetAdmin (set_admin), admin: "GBDG6Y4NWODHVUH5NRGWLIJVUEWND3JC2WBMRZOD27D5LW5PBLIKHU2L", sep0011_asset: "WMXN:GBDG6Y4NWODHVUH5NRGWLIJVUEWND3JC2WBMRZOD27D5LW5PBLIKHU2L", new_admin: "CCAKEEK4HINAGKDKJEPX4KB3H66LQGPNHT32D5ZVJGZJYFQTR7N7LAD7"
+$ stellar tx new set-options --source pow-wmxn-issuer --master-weight 0 --network testnet
+ℹ️  Signing transaction: ed88da7ea0704ae2603f0463ec419123dfa5684812ed9a633969de79a7038fd7
+  ok   post_bond -> null cpu=896011 b09a255db4a81e1c8ced1cedabcd7d14dd8a2632108ad00b751c75a7f24ac00a
+  ok   open_account -> "1" cpu=1750569 2e4f868a64e3a4b33a25ec24c6beccc0865e2e54d5b06df5c2a2496dad8aa21e
+  ok   mint -> "150000" cpu=29120484 249c6cf000f0cc27af2fd6f2bc123b3c4eb7d6ba69143f639c2b53a1c1cb7fc0
+  ok   redeem -> "1" cpu=1239097 de3fd7f551f33bf3e53b2f9c35e5692319855e025763a9ebf887381a1eddacd9
+  ok   prove_payout -> null cpu=28683210 79ce82a072509a103390a77ed4aeb78195c5b1c41977a5ad2dca998075087d32
+waiting for the claim window (60 s) and the reveal window (90 s)...
+  ok   finalize -> {"tag":"Released"} cpu=1046761 0c49546d1af6f68d844e2ebef5f709ed450ed0098195035671a99ec267dde47b
+  ok   finalize -> {"tag":"Refunded"} cpu=1048358 03d0155c37697d7242b88e8e07634b986e791b7ea62f022cbb9bb45fe4d9ca9a
+[
+ [
+  "Register issuer keys in PoW Engine",
+  ""
+ ],
+ [
+  "Escrow · MX SPEI · optimistic release (receipt never revealed)",
+  "Released"
+ ],
+ [
+  "Escrow · MX SPEI · seller disputes, valid receipt revealed, released",
+  "Released"
+ ],
+ [
+  "Escrow · MX SPEI · forged receipt refused, refunded to seller",
+  "Refunded"
+ ],
+ [
+  "Escrow · UK Faster Payments · seller disputes, bank-signed response revealed, released",
+  "Released"
+ ],
+ [
+  "Mint · deposit proven, wMXN minted, redeemed, payout proven",
+  ""
+ ]
+]
+npm warn deprecated axios-retry@4.5.0: axios-retry is no longer maintained. See https://github.com/softonic/axios-retry for alternatives.
+npm warn deprecated @ledgerhq/hw-transport-webusb@6.29.12: This package is no longer maintained. Use @ledgerhq/device-transport-kit-web-hid instead.
+npm warn deprecated uuid@8.3.2: uuid@10 and below is no longer supported.  For ESM codebases, update to uuid@latest.  For CommonJS codebases, use uuid@11 (but be aware this version will likely be deprecated in 2028).
+npm warn deprecated @ledgerhq/errors@6.37.0: This package is no longer maintained and will not receive updates. Published versions remain available.
+npm warn deprecated @safe-global/safe-gateway-typescript-sdk@3.23.1: Package no longer supported. Contact Support at https://www.npmjs.com/support for more info.
+
+added 468 packages, and audited 469 packages in 9s
+
+69 packages are looking for funding
+  run `npm fund` for details
+
+29 vulnerabilities (12 low, 9 moderate, 8 high)
+
+To address issues that do not require attention, run:
+  npm audit fix
+
+To address all issues (including breaking changes), run:
+  npm audit fix --force
+
+Run `npm audit` for details.
+
+> test
+> node --test --experimental-strip-types test/*.test.ts
+
+TAP version 13
+# Subtest: documents are byte-identical to deploy/bank.mjs
+ok 1 - documents are byte-identical to deploy/bank.mjs
+  ---
+  duration_ms: 1.976677
+  type: 'test'
+  ...
+# Subtest: CEP signature (RS512) equals the reference, which is deterministic
+ok 2 - CEP signature (RS512) equals the reference, which is deterministic
+  ---
+  duration_ms: 6.273742
+  type: 'test'
+  ...
+# Subtest: UK signature (PS256, 32-byte salt) verifies; the rogue key does not
+ok 3 - UK signature (PS256, 32-byte salt) verifies; the rogue key does not
+  ---
+  duration_ms: 3.417637
+  type: 'test'
+  ...
+# Subtest: commitments match
+ok 4 - commitments match
+  ---
+  duration_ms: 1.003721
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 80.133469
+
+> build
+> tsc --noEmit && vite build
+
+[36mvite v8.4.0 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 962 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                          0.93 kB │ gzip:   0.51 kB
+dist/assets/index-CKgKBoAv.css          17.45 kB │ gzip:   4.03 kB
+dist/assets/types-Cs8x3zt-.js            2.47 kB │ gzip:   0.98 kB
+dist/assets/sac-spec-B3J1ifeu.js         9.79 kB │ gzip:   3.02 kB
+dist/assets/varial.module-CMujPsni.js   15.51 kB │ gzip:   4.26 kB
+dist/assets/albedo.module-CWhM2dxf.js   20.20 kB │ gzip:   5.19 kB
+dist/assets/utils-84QY1ijj.js           22.54 kB │ gzip:   8.88 kB
+dist/assets/xbull.module-BqS_ywY4.js    67.05 kB │ gzip:  20.44 kB
+dist/assets/sdk-CtA0usj2.js             73.06 kB │ gzip:  25.32 kB
+dist/assets/index-C68xHXfr.js          762.20 kB │ gzip: 181.18 kB
+
+[32m✓ built in 180ms[39m
+Installing dependencies...
+Switching to root user to install dependencies...
+Get:1 file:/etc/apt/apt-mirrors.txt Mirrorlist [144 B]
+Hit:2 http://azure.archive.ubuntu.com/ubuntu resolute InRelease
+Get:6 https://packages.microsoft.com/ubuntu/26.04/prod resolute InRelease [3964 B]
+Get:3 http://azure.archive.ubuntu.com/ubuntu resolute-updates InRelease [137 kB]
+Get:4 http://azure.archive.ubuntu.com/ubuntu resolute-backports InRelease [137 kB]
+Get:5 http://azure.archive.ubuntu.com/ubuntu resolute-security InRelease [137 kB]
+Get:7 https://packages.microsoft.com/ubuntu/26.04/prod resolute/main armhf Packages [1186 B]
+Get:8 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 Packages [992 kB]
+Get:16 https://packages.microsoft.com/ubuntu/26.04/prod resolute/main amd64 Packages [225 kB]
+Get:9 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main Translation-en [220 kB]
+Get:10 http://azure.archive.ubuntu.com/ubuntu resolute-updates/universe amd64v3 Packages [488 kB]
+Get:11 http://azure.archive.ubuntu.com/ubuntu resolute-updates/universe Translation-en [164 kB]
+Get:12 http://azure.archive.ubuntu.com/ubuntu resolute-updates/restricted amd64v3 Packages [708 kB]
+Get:13 http://azure.archive.ubuntu.com/ubuntu resolute-updates/restricted Translation-en [145 kB]
+Get:14 http://azure.archive.ubuntu.com/ubuntu resolute-updates/multiverse amd64v3 Packages [34.5 kB]
+Get:15 http://azure.archive.ubuntu.com/ubuntu resolute-updates/multiverse Translation-en [6780 B]
+Get:17 http://azure.archive.ubuntu.com/ubuntu resolute-backports/universe amd64v3 Packages [3144 B]
+Get:18 https://packages.microsoft.com/ubuntu/26.04/prod resolute/main arm64 Packages [211 kB]
+Get:19 http://azure.archive.ubuntu.com/ubuntu resolute-security/main amd64v3 Packages [861 kB]
+Get:20 http://azure.archive.ubuntu.com/ubuntu resolute-security/main Translation-en [187 kB]
+Get:21 http://azure.archive.ubuntu.com/ubuntu resolute-security/universe amd64v3 Packages [626 kB]
+Get:22 http://azure.archive.ubuntu.com/ubuntu resolute-security/universe Translation-en [126 kB]
+Get:23 http://azure.archive.ubuntu.com/ubuntu resolute-security/restricted amd64v3 Packages [684 kB]
+Get:24 http://azure.archive.ubuntu.com/ubuntu resolute-security/restricted Translation-en [142 kB]
+Get:25 http://azure.archive.ubuntu.com/ubuntu resolute-security/multiverse amd64v3 Packages [44.6 kB]
+Get:26 http://azure.archive.ubuntu.com/ubuntu resolute-security/multiverse Translation-en [8320 B]
+Fetched 6294 kB in 1s (9648 kB/s)
+Reading package lists...
+Reading package lists...
+Building dependency tree...
+Reading state information...
+libatk-bridge2.0-0t64 is already the newest version (2.60.4-0ubuntu0.1).
+libatk-bridge2.0-0t64 set to manually installed.
+libatk1.0-0t64 is already the newest version (2.60.4-0ubuntu0.1).
+libatk1.0-0t64 set to manually installed.
+libatspi2.0-0t64 is already the newest version (2.60.4-0ubuntu0.1).
+libatspi2.0-0t64 set to manually installed.
+libcairo2 is already the newest version (1.18.4-3).
+libcairo2 set to manually installed.
+libglib2.0-0t64 is already the newest version (2.88.0-1ubuntu0.1).
+libglib2.0-0t64 set to manually installed.
+libnspr4 is already the newest version (2:4.38.2-1ubuntu1).
+libnspr4 set to manually installed.
+libnss3 is already the newest version (2:3.120-1ubuntu2.2).
+libnss3 set to manually installed.
+libx11-6 is already the newest version (2:1.8.13-1ubuntu0.1).
+libx11-6 set to manually installed.
+libxcb1 is already the newest version (1.17.0-2ubuntu1).
+libxcb1 set to manually installed.
+libxcomposite1 is already the newest version (1:0.4.6-1build1).
+libxcomposite1 set to manually installed.
+libxdamage1 is already the newest version (1:1.1.7-1).
+libxdamage1 set to manually installed.
+libxext6 is already the newest version (2:1.3.4-1build3).
+libxext6 set to manually installed.
+libxfixes3 is already the newest version (1:6.0.0-2build2).
+libxfixes3 set to manually installed.
+libxkbcommon0 is already the newest version (1.13.1-1).
+libxkbcommon0 set to manually installed.
+libxrandr2 is already the newest version (2:1.5.4-1build1).
+libxrandr2 set to manually installed.
+xvfb is already the newest version (2:21.1.22-1ubuntu1.3).
+fonts-noto-color-emoji is already the newest version (2.051-1build1).
+libfontconfig1 is already the newest version (2.17.1-3ubuntu1).
+libfontconfig1 set to manually installed.
+libfreetype6 is already the newest version (2.14.2+dfsg-1ubuntu0.2).
+libfreetype6 set to manually installed.
+fonts-liberation is already the newest version (1:2.1.5-3build1).
+fonts-liberation set to manually installed.
+Solving dependencies...
+The following additional packages will be installed:
+  dbus dbus-bin dbus-broker dbus-daemon dbus-session-bus-common
+  dbus-system-bus-common libasound2-data libdrm-amdgpu1 libdrm-common
+  libdrm-intel1 libgl1-mesa-dri libglx-mesa0 libpangocairo-1.0-0
+  libpangoft2-1.0-0 mesa-libgallium xfonts-encodings xfonts-utils
+Recommended packages:
+  fonts-ipafont-mincho fonts-tlwg-loma
+The following NEW packages will be installed:
+  dbus-broker fonts-freefont-ttf fonts-ipafont-gothic fonts-tlwg-loma-otf
+  fonts-unifont fonts-wqy-zenhei xfonts-cyrillic xfonts-encodings
+  xfonts-scalable xfonts-utils
+The following packages will be upgraded:
+  dbus dbus-bin dbus-daemon dbus-session-bus-common dbus-system-bus-common
+  libasound2-data libasound2t64 libcups2t64 libdbus-1-3 libdrm-amdgpu1
+  libdrm-common libdrm-intel1 libdrm2 libgbm1 libgl1-mesa-dri libglx-mesa0
+  libpango-1.0-0 libpangocairo-1.0-0 libpangoft2-1.0-0 mesa-libgallium
+20 upgraded, 10 newly installed, 0 to remove and 206 not upgraded.
+Need to get 36.3 MB of archives.
+After this operation, 84.9 MB of additional disk space will be used.
+Get:1 file:/etc/apt/apt-mirrors.txt Mirrorlist [144 B]
+Get:2 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 fonts-ipafont-gothic all 00303-23ubuntu1 [3703 kB]
+Get:3 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 dbus-session-bus-common all 1.16.2-2ubuntu4.1 [49.7 kB]
+Get:4 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 dbus-daemon amd64 1.16.2-2ubuntu4.1 [120 kB]
+Get:5 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 dbus-bin amd64 1.16.2-2ubuntu4.1 [40.1 kB]
+Get:6 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 dbus-system-bus-common all 1.16.2-2ubuntu4.1 [51.1 kB]
+Get:7 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 dbus amd64 1.16.2-2ubuntu4.1 [24.2 kB]
+Get:8 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libdbus-1-3 amd64 1.16.2-2ubuntu4.1 [181 kB]
+Get:9 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libdrm-common all 2.4.134-3~ubuntu0.26.04.1 [8438 B]
+Get:10 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libdrm2 amd64 2.4.134-3~ubuntu0.26.04.1 [41.1 kB]
+Get:11 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 dbus-broker amd64 37-5 [155 kB]
+Get:12 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 fonts-freefont-ttf all 20211204+svn4273-4build1 [5656 kB]
+Get:13 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 fonts-tlwg-loma-otf all 1:0.7.3-1build1 [106 kB]
+Get:14 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 fonts-unifont all 1:16.0.04-1build1 [3169 kB]
+Get:15 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 fonts-wqy-zenhei all 0.9.45-8build1 [7863 kB]
+Get:16 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libasound2t64 amd64 1.2.15.3-1ubuntu1.3 [418 kB]
+Get:17 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libasound2-data all 1.2.15.3-1ubuntu1.3 [19.9 kB]
+Get:18 http://azure.archive.ubuntu.com/ubuntu resolute-security/main amd64v3 libcups2t64 amd64 2.4.16-1ubuntu1.6 [272 kB]
+Get:19 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libdrm-amdgpu1 amd64 2.4.134-3~ubuntu0.26.04.1 [23.6 kB]
+Get:20 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libdrm-intel1 amd64 2.4.134-3~ubuntu0.26.04.1 [67.5 kB]
+Get:21 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libgl1-mesa-dri amd64 26.2.4-1ubuntu1~26.04.1 [31.5 kB]
+Get:22 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libglx-mesa0 amd64 26.2.4-1ubuntu1~26.04.1 [127 kB]
+Get:23 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 libgbm1 amd64 26.2.4-1ubuntu1~26.04.1 [50.4 kB]
+Get:24 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 mesa-libgallium amd64 26.2.4-1ubuntu1~26.04.1 [12.4 MB]
+Get:25 http://azure.archive.ubuntu.com/ubuntu resolute-security/main amd64v3 libpangocairo-1.0-0 amd64 1.57.0-1ubuntu0.1 [29.3 kB]
+Get:26 http://azure.archive.ubuntu.com/ubuntu resolute-security/main amd64v3 libpangoft2-1.0-0 amd64 1.57.0-1ubuntu0.1 [52.9 kB]
+Get:27 http://azure.archive.ubuntu.com/ubuntu resolute-security/main amd64v3 libpango-1.0-0 amd64 1.57.0-1ubuntu0.1 [236 kB]
+Get:28 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 xfonts-encodings all 1:1.0.5-0ubuntu3 [576 kB]
+Get:29 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 xfonts-utils amd64 1:7.7+7build1 [97.3 kB]
+Get:30 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 xfonts-cyrillic all 1:1.0.5+nmu1build1 [384 kB]
+Get:31 http://azure.archive.ubuntu.com/ubuntu resolute/universe amd64v3 xfonts-scalable all 1:1.0.3-1.3build1 [304 kB]
+Fetched 36.3 MB in 9s (3916 kB/s)
+Selecting previously unselected package fonts-ipafont-gothic.
+(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 214387 files and directories currently installed.)
+Preparing to unpack .../00-fonts-ipafont-gothic_00303-23ubuntu1_all.deb ...
+Unpacking fonts-ipafont-gothic (00303-23ubuntu1) ...
+Preparing to unpack .../01-dbus-session-bus-common_1.16.2-2ubuntu4.1_all.deb ...
+Unpacking dbus-session-bus-common (1.16.2-2ubuntu4.1) over (1.16.2-2ubuntu4) ...
+Preparing to unpack .../02-dbus-daemon_1.16.2-2ubuntu4.1_amd64v3.deb ...
+Unpacking dbus-daemon (1.16.2-2ubuntu4.1) over (1.16.2-2ubuntu4) ...
+Preparing to unpack .../03-dbus-bin_1.16.2-2ubuntu4.1_amd64v3.deb ...
+Unpacking dbus-bin (1.16.2-2ubuntu4.1) over (1.16.2-2ubuntu4) ...
+Preparing to unpack .../04-dbus-system-bus-common_1.16.2-2ubuntu4.1_all.deb ...
+Unpacking dbus-system-bus-common (1.16.2-2ubuntu4.1) over (1.16.2-2ubuntu4) ...
+Preparing to unpack .../05-dbus_1.16.2-2ubuntu4.1_amd64v3.deb ...
+Unpacking dbus (1.16.2-2ubuntu4.1) over (1.16.2-2ubuntu4) ...
+Preparing to unpack .../06-libdbus-1-3_1.16.2-2ubuntu4.1_amd64v3.deb ...
+Unpacking libdbus-1-3:amd64 (1.16.2-2ubuntu4.1) over (1.16.2-2ubuntu4) ...
+Preparing to unpack .../07-libdrm-common_2.4.134-3~ubuntu0.26.04.1_all.deb ...
+Unpacking libdrm-common (2.4.134-3~ubuntu0.26.04.1) over (2.4.131-1) ...
+Preparing to unpack .../08-libdrm2_2.4.134-3~ubuntu0.26.04.1_amd64v3.deb ...
+Unpacking libdrm2:amd64 (2.4.134-3~ubuntu0.26.04.1) over (2.4.131-1) ...
+Selecting previously unselected package dbus-broker.
+Preparing to unpack .../09-dbus-broker_37-5_amd64v3.deb ...
+Unpacking dbus-broker (37-5) ...
+Selecting previously unselected package fonts-freefont-ttf.
+Preparing to unpack .../10-fonts-freefont-ttf_20211204+svn4273-4build1_all.deb ...
+Unpacking fonts-freefont-ttf (20211204+svn4273-4build1) ...
+Selecting previously unselected package fonts-tlwg-loma-otf.
+Preparing to unpack .../11-fonts-tlwg-loma-otf_1%3a0.7.3-1build1_all.deb ...
+Unpacking fonts-tlwg-loma-otf (1:0.7.3-1build1) ...
+Selecting previously unselected package fonts-unifont.
+Preparing to unpack .../12-fonts-unifont_1%3a16.0.04-1build1_all.deb ...
+Unpacking fonts-unifont (1:16.0.04-1build1) ...
+Selecting previously unselected package fonts-wqy-zenhei.
+Preparing to unpack .../13-fonts-wqy-zenhei_0.9.45-8build1_all.deb ...
+Unpacking fonts-wqy-zenhei (0.9.45-8build1) ...
+Preparing to unpack .../14-libasound2t64_1.2.15.3-1ubuntu1.3_amd64v3.deb ...
+Unpacking libasound2t64:amd64 (1.2.15.3-1ubuntu1.3) over (1.2.15.3-1ubuntu1.2) ...
+Preparing to unpack .../15-libasound2-data_1.2.15.3-1ubuntu1.3_all.deb ...
+Unpacking libasound2-data (1.2.15.3-1ubuntu1.3) over (1.2.15.3-1ubuntu1.2) ...
+Preparing to unpack .../16-libcups2t64_2.4.16-1ubuntu1.6_amd64v3.deb ...
+Unpacking libcups2t64:amd64 (2.4.16-1ubuntu1.6) over (2.4.16-1ubuntu1.3) ...
+Preparing to unpack .../17-libdrm-amdgpu1_2.4.134-3~ubuntu0.26.04.1_amd64v3.deb ...
+Unpacking libdrm-amdgpu1:amd64 (2.4.134-3~ubuntu0.26.04.1) over (2.4.131-1) ...
+Preparing to unpack .../18-libdrm-intel1_2.4.134-3~ubuntu0.26.04.1_amd64v3.deb ...
+Unpacking libdrm-intel1:amd64 (2.4.134-3~ubuntu0.26.04.1) over (2.4.131-1) ...
+Preparing to unpack .../19-libgl1-mesa-dri_26.2.4-1ubuntu1~26.04.1_amd64v3.deb ...
+Unpacking libgl1-mesa-dri:amd64 (26.2.4-1ubuntu1~26.04.1) over (26.0.8-1ubuntu0.3) ...
+Preparing to unpack .../20-libglx-mesa0_26.2.4-1ubuntu1~26.04.1_amd64v3.deb ...
+Unpacking libglx-mesa0:amd64 (26.2.4-1ubuntu1~26.04.1) over (26.0.8-1ubuntu0.3) ...
+Preparing to unpack .../21-libgbm1_26.2.4-1ubuntu1~26.04.1_amd64v3.deb ...
+Unpacking libgbm1:amd64 (26.2.4-1ubuntu1~26.04.1) over (26.0.8-1ubuntu0.3) ...
+Preparing to unpack .../22-mesa-libgallium_26.2.4-1ubuntu1~26.04.1_amd64v3.deb ...
+Unpacking mesa-libgallium:amd64 (26.2.4-1ubuntu1~26.04.1) over (26.0.8-1ubuntu0.3) ...
+Preparing to unpack .../23-libpangocairo-1.0-0_1.57.0-1ubuntu0.1_amd64v3.deb ...
+Unpacking libpangocairo-1.0-0:amd64 (1.57.0-1ubuntu0.1) over (1.57.0-1) ...
+Preparing to unpack .../24-libpangoft2-1.0-0_1.57.0-1ubuntu0.1_amd64v3.deb ...
+Unpacking libpangoft2-1.0-0:amd64 (1.57.0-1ubuntu0.1) over (1.57.0-1) ...
+Preparing to unpack .../25-libpango-1.0-0_1.57.0-1ubuntu0.1_amd64v3.deb ...
+Unpacking libpango-1.0-0:amd64 (1.57.0-1ubuntu0.1) over (1.57.0-1) ...
+Selecting previously unselected package xfonts-encodings.
+Preparing to unpack .../26-xfonts-encodings_1%3a1.0.5-0ubuntu3_all.deb ...
+Unpacking xfonts-encodings (1:1.0.5-0ubuntu3) ...
+Selecting previously unselected package xfonts-utils.
+Preparing to unpack .../27-xfonts-utils_1%3a7.7+7build1_amd64v3.deb ...
+Unpacking xfonts-utils (1:7.7+7build1) ...
+Selecting previously unselected package xfonts-cyrillic.
+Preparing to unpack .../28-xfonts-cyrillic_1%3a1.0.5+nmu1build1_all.deb ...
+Unpacking xfonts-cyrillic (1:1.0.5+nmu1build1) ...
+Selecting previously unselected package xfonts-scalable.
+Preparing to unpack .../29-xfonts-scalable_1%3a1.0.3-1.3build1_all.deb ...
+Unpacking xfonts-scalable (1:1.0.3-1.3build1) ...
+Setting up libpango-1.0-0:amd64 (1.57.0-1ubuntu0.1) ...
+Setting up fonts-wqy-zenhei (0.9.45-8build1) ...
+Setting up fonts-freefont-ttf (20211204+svn4273-4build1) ...
+Setting up libasound2-data (1.2.15.3-1ubuntu1.3) ...
+Setting up libasound2t64:amd64 (1.2.15.3-1ubuntu1.3) ...
+Setting up fonts-tlwg-loma-otf (1:0.7.3-1build1) ...
+Setting up libdbus-1-3:amd64 (1.16.2-2ubuntu4.1) ...
+Setting up xfonts-encodings (1:1.0.5-0ubuntu3) ...
+Setting up fonts-ipafont-gothic (00303-23ubuntu1) ...
+update-alternatives: using /usr/share/fonts/opentype/ipafont-gothic/ipag.ttf to provide /usr/share/fonts/truetype/fonts-japanese-gothic.ttf (fonts-japanese-gothic.ttf) in auto mode
+Setting up dbus-session-bus-common (1.16.2-2ubuntu4.1) ...
+Setting up libpangoft2-1.0-0:amd64 (1.57.0-1ubuntu0.1) ...
+Setting up dbus-system-bus-common (1.16.2-2ubuntu4.1) ...
+Setting up libdrm-common (2.4.134-3~ubuntu0.26.04.1) ...
+Setting up libcups2t64:amd64 (2.4.16-1ubuntu1.6) ...
+Setting up dbus-bin (1.16.2-2ubuntu4.1) ...
+Setting up libpangocairo-1.0-0:amd64 (1.57.0-1ubuntu0.1) ...
+Setting up fonts-unifont (1:16.0.04-1build1) ...
+Setting up dbus-daemon (1.16.2-2ubuntu4.1) ...
+Setting up xfonts-utils (1:7.7+7build1) ...
+Setting up dbus (1.16.2-2ubuntu4.1) ...
+A reboot is required to replace the running dbus-daemon.
+Please reboot the system when convenient.
+Setting up libdrm2:amd64 (2.4.134-3~ubuntu0.26.04.1) ...
+Setting up xfonts-cyrillic (1:1.0.5+nmu1build1) ...
+Setting up dbus-broker (37-5) ...
+Replacing the running dbus-daemon with dbus-broker requires a reboot:
+please reboot the system when convenient.
+Created symlink '/etc/systemd/user/dbus.service' → '/usr/lib/systemd/user/dbus-broker.service'.
+Created symlink '/etc/systemd/system/dbus.service' → '/usr/lib/systemd/system/dbus-broker.service'.
+Setting up xfonts-scalable (1:1.0.3-1.3build1) ...
+Setting up libdrm-amdgpu1:amd64 (2.4.134-3~ubuntu0.26.04.1) ...
+Setting up libdrm-intel1:amd64 (2.4.134-3~ubuntu0.26.04.1) ...
+Setting up mesa-libgallium:amd64 (26.2.4-1ubuntu1~26.04.1) ...
+Setting up libgbm1:amd64 (26.2.4-1ubuntu1~26.04.1) ...
+Setting up libgl1-mesa-dri:amd64 (26.2.4-1ubuntu1~26.04.1) ...
+Setting up libglx-mesa0:amd64 (26.2.4-1ubuntu1~26.04.1) ...
+Processing triggers for systemd (259.9-0ubuntu0.1) ...
+Processing triggers for man-db (2.13.1-1build1) ...
+Not building database; man-db/auto-update is not 'true'.
+Processing triggers for fontconfig (2.17.1-3ubuntu1) ...
+Processing triggers for libc-bin (2.43-2ubuntu2.7) ...
+
+Running kernel seems to be up-to-date.
+
+Restarting services...
+
+Service restarts being deferred:
+ /etc/needrestart/restart.d/dbus.service
+ systemctl restart hosted-compute-agent.service
+ systemctl restart networkd-dispatcher.service
+
+No containers need to be restarted.
+
+No user sessions are running outdated binaries.
+
+No VM guests are running outdated hypervisor (qemu) binaries on this host.
+Downloading Chrome for Testing 159.0.8154.6 (playwright chromium v1255) from https://cdn.playwright.dev/builds/cft/159.0.8154.6/linux64/chrome-linux64.zip
+|                                                                                |   0% of 199.3 MiB
+|■■■■■■■■                                                                        |  10% of 199.3 MiB
+|■■■■■■■■■■■■■■■■                                                                |  20% of 199.3 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■                                                        |  30% of 199.3 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                                |  40% of 199.3 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                        |  50% of 199.3 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                |  60% of 199.3 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                        |  70% of 199.3 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                |  80% of 199.3 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■        |  90% of 199.3 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■| 100% of 199.3 MiB
+Chrome for Testing 159.0.8154.6 (playwright chromium v1255) downloaded to /home/runner/.cache/ms-playwright/chromium-1255
+Downloading FFmpeg (playwright ffmpeg v1013) from https://cdn.playwright.dev/dbazure/download/playwright/builds/ffmpeg/1013/ffmpeg-linux.zip
+|                                                                                |   0% of 2.2 MiB
+|■■■■■■■■                                                                        |  10% of 2.2 MiB
+|■■■■■■■■■■■■■■■■                                                                |  20% of 2.2 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■                                                        |  30% of 2.2 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                                |  40% of 2.2 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                        |  50% of 2.2 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                |  60% of 2.2 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                        |  70% of 2.2 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                |  80% of 2.2 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■        |  90% of 2.2 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■| 100% of 2.2 MiB
+FFmpeg (playwright ffmpeg v1013) downloaded to /home/runner/.cache/ms-playwright/ffmpeg-1013
+Downloading Chrome Headless Shell 159.0.8154.6 (playwright chromium-headless-shell v1255) from https://cdn.playwright.dev/builds/cft/159.0.8154.6/linux64/chrome-headless-shell-linux64.zip
+|                                                                                |   0% of 125.7 MiB
+|■■■■■■■■                                                                        |  10% of 125.7 MiB
+|■■■■■■■■■■■■■■■■                                                                |  20% of 125.7 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■                                                        |  30% of 125.7 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                                |  40% of 125.7 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                        |  50% of 125.7 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                                |  60% of 125.7 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                        |  70% of 125.7 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■                |  80% of 125.7 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■        |  90% of 125.7 MiB
+|■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■■| 100% of 125.7 MiB
+Chrome Headless Shell 159.0.8154.6 (playwright chromium-headless-shell v1255) downloaded to /home/runner/.cache/ms-playwright/chromium_headless_shell-1255
+
+> e2e
+> playwright test
+
+
+Running 11 tests using 1 worker
+
+  ✓   1 e2e/offline.spec.ts:6:3 › no sideways scroll at 360px (676ms)
+  ✓   2 e2e/offline.spec.ts:6:3 › no sideways scroll at 1280px (649ms)
+  ✓   3 e2e/offline.spec.ts:17:1 › connects Varial through Stellar Wallets Kit (531ms)
+  ✓   4 e2e/offline.spec.ts:25:1 › refuses a wallet that is not on testnet (505ms)
+  ✓   5 e2e/testnet.spec.ts:21:1 › SPEI: forged receipt refused, then the signed one releases (49.0s)
+  ✓   6 e2e/testnet.spec.ts:39:1 › UK: a pending payment is refused as NotSettled and refunded; a settled one releases (2.7m)
+  ✓   7 e2e/testnet.spec.ts:58:1 › SPEI: one transfer that names two orders pays for neither (38.4s)
+  ✓   8 e2e/testnet.spec.ts:67:1 › SPEI with a wallet as the buyer: nobody challenges, released, receipt never shown (1.8m)
+  ✓   9 e2e/testnet.spec.ts:81:1 › Mint: launch, deposit, four failed attacks, redeem, payout (1.2m)
+  ✓  10 e2e/testnet.spec.ts:101:1 › Mint with a wallet as the depositor (1.3m)
+  ✓  11 e2e/testnet.spec.ts:117:1 › Engine: five schemes verify, altered documents do not; recorded order reads live (2.2s)
+
+  Slow test file: e2e/testnet.spec.ts (8.5m)
+  Consider running tests from slow files in parallel. See: https://playwright.dev/docs/test-parallel
+  11 passed (8.6m)

@@ -1,0 +1,397 @@
+{
+  "network": "testnet",
+  "rpc": "https://soroban-testnet.stellar.org",
+  "generated_at": "2026-12-16T13:42:38.581Z",
+  "contracts_tree": "5203701d6ab55a76e65933b928239389e4574ea2",
+  "note": "Demo deployment. The bank keys are synthetic test keys (deploy/demo-bank), not Banxico or a UK bank. key_delay is 0 here; production uses days.",
+  "accounts": {
+    "pow-deployer": "GDM6IX6A7AHHCPZSGJ6DPHWP6UC2JLRDFLVULC4VVGPGJKM5KLSCN6VD",
+    "pow-guardian": "GCIFHWHDGQFYI5WQOU5PXH46XAKIVTOLS7IWWKXDSJ42FFFFUJKZESGZ",
+    "pow-seller": "GBH2U2IVPSPZ4ESJIWJZLGZDSJXN7GUXRFH5CODU5APXCJE6J37UYYKX",
+    "pow-buyer": "GAALRCVHDTQQ3KTW4TLKJZL5P52MWUQU4RBQZRHT4A6BRL7C4L7IIIRG",
+    "pow-user": "GCXLH4TJMQ4WAURGC2KYI3S2N5TAXT3ANUW2WTF2SRMMPDVSFMAT4EYC",
+    "pow-usdc-issuer": "GCSJ2PNNVBGB2MEX5Q4JDLIEJBRHTQUUI7MG3NLOXKEMVFYUPUODHI6S",
+    "pow-wmxn-issuer": "GBDG6Y4NWODHVUH5NRGWLIJVUEWND3JC2WBMRZOD27D5LW5PBLIKHU2L"
+  },
+  "contracts": {
+    "usdc_sac": "CD5QUOOVXEW2RJ5TCAUJISPNFEEQIJGNXGOF5GBKSAMXUANF3SSRRLQK",
+    "verifier": "CAOCJBPZEKGI7ZDDH3RZW6OLAMGCMTZSTRKIZUOEW7CKZ3VQOKHMDC2R",
+    "engine": "CBJ45CYEYEHDEAS7PZG2TIK72PS7E2C2GGKUBVLNQGC6QZ3F7QG5JOXO",
+    "escrow": "CBUYRT2TH2SHYNTJZZ3ARETNC7W3UBNJGJN6SSN2O6VSZW7Z3LNKONQ6",
+    "mint": "CCAKEEK4HINAGKDKJEPX4KB3H66LQGPNHT32D5ZVJGZJYFQTR7N7LAD7",
+    "wmxn_sac": "CD2CO4FOLMGBHJIXM6SCPECMYWNXTGECMQA5VD7SYOZKLLVMU4ICWPLW"
+  },
+  "keys": {
+    "mx_demo_banxico": {
+      "scheme": 0,
+      "issuer": "MX_BANXICO",
+      "key_id": "a636ad7160d1a8ee99281c01ad73d2e24c26fba219be706c49b4286b6ad9ed7b"
+    },
+    "gb_demo_bank": {
+      "scheme": 2,
+      "issuer": "GB_OB",
+      "key_id": "4a81d3e90226e535c7aac3e2bd1be47d2eb67ff4d02bbc61895e440e0b998c6a"
+    },
+    "in_irp": {
+      "scheme": 1,
+      "issuer": "IN_NIC_IRP",
+      "key_id": "2a66627100c59f8bc52832d7ec2697e4e2bd0642810c03967bae44c12e3bbb28"
+    },
+    "sa_zatca": {
+      "scheme": 3,
+      "issuer": "SA_ZATCA",
+      "key_id": "381e35d1bacd478aa29ed6a151529a750626a0d04ec8724086f353474d90bc4a"
+    },
+    "es256": {
+      "scheme": 4,
+      "issuer": "FAPI_ES256",
+      "key_id": "79cfafb00535fa3c2ec6ce51651e499fdd1c8edc296e1ea2802990beb448d19f"
+    }
+  },
+  "engine_showcase": [
+    {
+      "document": "MX · SPEI CEP (RS512)",
+      "verified": true,
+      "cpu_instructions": 27023646,
+      "issuer": "MX_BANXICO"
+    },
+    {
+      "document": "UK · Open Banking (PS256)",
+      "verified": true,
+      "cpu_instructions": 27389141,
+      "issuer": "GB_OB"
+    },
+    {
+      "document": "IN_NIC_IRP (RS256)",
+      "verified": true,
+      "cpu_instructions": 27084473,
+      "issuer": "IN_NIC_IRP"
+    },
+    {
+      "document": "SA_ZATCA (ES256K)",
+      "verified": true,
+      "cpu_instructions": 5420286,
+      "issuer": "SA_ZATCA"
+    },
+    {
+      "document": "FAPI_ES256 (ES256)",
+      "verified": true,
+      "cpu_instructions": 3724880,
+      "issuer": "FAPI_ES256"
+    }
+  ],
+  "flows": [
+    {
+      "name": "Register issuer keys in PoW Engine",
+      "steps": [
+        {
+          "fn": "propose_key",
+          "ok": true,
+          "result": "a636ad7160d1a8ee99281c01ad73d2e24c26fba219be706c49b4286b6ad9ed7b",
+          "cpu_instructions": 715891,
+          "tx": "2fadd0393ad89f142983679cef321d85c732be594432549dbb43dd3e38957ebd",
+          "link": "https://stellar.expert/explorer/testnet/tx/2fadd0393ad89f142983679cef321d85c732be594432549dbb43dd3e38957ebd"
+        },
+        {
+          "fn": "propose_key",
+          "ok": true,
+          "result": "4a81d3e90226e535c7aac3e2bd1be47d2eb67ff4d02bbc61895e440e0b998c6a",
+          "cpu_instructions": 712610,
+          "tx": "5ba29c2d2b58bd824597fe04feec59d481f43fef72403d5d719c3b9bfa3c6768",
+          "link": "https://stellar.expert/explorer/testnet/tx/5ba29c2d2b58bd824597fe04feec59d481f43fef72403d5d719c3b9bfa3c6768"
+        },
+        {
+          "fn": "propose_key",
+          "ok": true,
+          "result": "2a66627100c59f8bc52832d7ec2697e4e2bd0642810c03967bae44c12e3bbb28",
+          "cpu_instructions": 715891,
+          "tx": "b67728c7bbaca772c8899cee5c25a4f3b13536f062a02adda7c2fcecbcbf1ca4",
+          "link": "https://stellar.expert/explorer/testnet/tx/b67728c7bbaca772c8899cee5c25a4f3b13536f062a02adda7c2fcecbcbf1ca4"
+        },
+        {
+          "fn": "propose_key",
+          "ok": true,
+          "result": "381e35d1bacd478aa29ed6a151529a750626a0d04ec8724086f353474d90bc4a",
+          "cpu_instructions": 671139,
+          "tx": "de51145e4d1a7bf889039902082815dd360c2acc2134b0f39a2699593d56c51c",
+          "link": "https://stellar.expert/explorer/testnet/tx/de51145e4d1a7bf889039902082815dd360c2acc2134b0f39a2699593d56c51c"
+        },
+        {
+          "fn": "propose_key",
+          "ok": true,
+          "result": "79cfafb00535fa3c2ec6ce51651e499fdd1c8edc296e1ea2802990beb448d19f",
+          "cpu_instructions": 674641,
+          "tx": "58a6e98f6b31150f3600e70783f914404580e8787cc4a096a139209ec44b421e",
+          "link": "https://stellar.expert/explorer/testnet/tx/58a6e98f6b31150f3600e70783f914404580e8787cc4a096a139209ec44b421e"
+        }
+      ]
+    },
+    {
+      "name": "Escrow · MX SPEI · optimistic release (receipt never revealed)",
+      "steps": [
+        {
+          "fn": "open",
+          "ok": true,
+          "result": "1",
+          "cpu_instructions": 1041285,
+          "tx": "2c6b9f81cd61d198b4f92843e3ac39be4af489b4c46c1e2f16da5860cb306093",
+          "link": "https://stellar.expert/explorer/testnet/tx/2c6b9f81cd61d198b4f92843e3ac39be4af489b4c46c1e2f16da5860cb306093"
+        },
+        {
+          "fn": "take",
+          "ok": true,
+          "result": null,
+          "cpu_instructions": 1052208,
+          "tx": "90142b3a12253e5ee3cfbcf4a87001d0e2f268dc1217d003e173ee249a2e0f67",
+          "link": "https://stellar.expert/explorer/testnet/tx/90142b3a12253e5ee3cfbcf4a87001d0e2f268dc1217d003e173ee249a2e0f67"
+        },
+        {
+          "fn": "claim",
+          "ok": true,
+          "result": null,
+          "cpu_instructions": 797550,
+          "tx": "d0730ba8a2404a1b735ee492e33701135f3885646c4a51a2c5107b961179984c",
+          "link": "https://stellar.expert/explorer/testnet/tx/d0730ba8a2404a1b735ee492e33701135f3885646c4a51a2c5107b961179984c"
+        },
+        {
+          "fn": "finalize",
+          "ok": true,
+          "result": {
+            "tag": "Released"
+          },
+          "cpu_instructions": 1046761,
+          "tx": "0c49546d1af6f68d844e2ebef5f709ed450ed0098195035671a99ec267dde47b",
+          "link": "https://stellar.expert/explorer/testnet/tx/0c49546d1af6f68d844e2ebef5f709ed450ed0098195035671a99ec267dde47b"
+        }
+      ],
+      "order_id": 1,
+      "reference": "BYBUVRHDXGUGN1",
+      "final_status": "Released"
+    },
+    {
+      "name": "Escrow · MX SPEI · seller disputes, valid receipt revealed, released",
+      "steps": [
+        {
+          "fn": "open",
+          "ok": true,
+          "result": "2",
+          "cpu_instructions": 1042396,
+          "tx": "80fde29edb21e5777e6a4587dceb951ddb5b7993270dc47f51ffdb93b9f02908",
+          "link": "https://stellar.expert/explorer/testnet/tx/80fde29edb21e5777e6a4587dceb951ddb5b7993270dc47f51ffdb93b9f02908"
+        },
+        {
+          "fn": "take",
+          "ok": true,
+          "result": null,
+          "cpu_instructions": 1052208,
+          "tx": "76673c7eeaf42176418204936a9400bbdfa18bf6a04611d2f75b54791b93661b",
+          "link": "https://stellar.expert/explorer/testnet/tx/76673c7eeaf42176418204936a9400bbdfa18bf6a04611d2f75b54791b93661b"
+        },
+        {
+          "fn": "claim",
+          "ok": true,
+          "result": null,
+          "cpu_instructions": 797550,
+          "tx": "458af9e81f3d5ba983f6bbf07a95ccb6aeaadabb55f8577b5fbafd2ccb321d9f",
+          "link": "https://stellar.expert/explorer/testnet/tx/458af9e81f3d5ba983f6bbf07a95ccb6aeaadabb55f8577b5fbafd2ccb321d9f"
+        },
+        {
+          "fn": "challenge",
+          "ok": true,
+          "result": null,
+          "cpu_instructions": 1054046,
+          "tx": "f6d05ae662efc0802e7d88b5d9f25c0c6700dc76a0bb893cea6a1e1a72e352d3",
+          "link": "https://stellar.expert/explorer/testnet/tx/f6d05ae662efc0802e7d88b5d9f25c0c6700dc76a0bb893cea6a1e1a72e352d3"
+        },
+        {
+          "fn": "prove",
+          "ok": true,
+          "result": null,
+          "cpu_instructions": 28535070,
+          "tx": "ff8f45c80962dfcc05aa8882e074e417083a7edec14f1ef9d9d45776cfd20822",
+          "link": "https://stellar.expert/explorer/testnet/tx/ff8f45c80962dfcc05aa8882e074e417083a7edec14f1ef9d9d45776cfd20822"
+        }
+      ],
+      "order_id": 2,
+      "reference": "BYBUVRHDXGUGN2",
+      "final_status": "Released"
+    },
+    {
+      "name": "Escrow · MX SPEI · forged receipt refused, refunded to seller",
+      "steps": [
+        {
+          "fn": "open",
+          "ok": true,
+          "result": "3",
+          "cpu_instructions": 1042396,
+          "tx": "9ac4e0c9f5a47ba11490c49794e3e4bc5e4d2053cfb6201c9fe926f4ba89e181",
+          "link": "https://stellar.expert/explorer/testnet/tx/9ac4e0c9f5a47ba11490c49794e3e4bc5e4d2053cfb6201c9fe926f4ba89e181"
+        },
+        {
+          "fn": "take",
+          "ok": true,
+          "result": null,
+          "cpu_instructions": 1052208,
+          "tx": "f5c0c0be48effa84220d97e36cb0c107e49ab5f8f30effee1e1b19ecb4130328",
+          "link": "https://stellar.expert/explorer/testnet/tx/f5c0c0be48effa84220d97e36cb0c107e49ab5f8f30effee1e1b19ecb4130328"
+        },
+        {
+          "fn": "claim",
+          "ok": true,
+          "result": null,
+          "cpu_instructions": 797550,
+          "tx": "2548ba6928001243e66d965c686ca57a2e3cf8f467441ae0e2b705f8be0e6566",
+          "link": "https://stellar.expert/explorer/testnet/tx/2548ba6928001243e66d965c686ca57a2e3cf8f467441ae0e2b705f8be0e6566"
+        },
+        {
+          "fn": "challenge",
+          "ok": true,
+          "result": null,
+          "cpu_instructions": 1054046,
+          "tx": "7912fd2b5a22e12be46ea4ffb28a3eca07dde03df391d39945c0680953bd74e5",
+          "link": "https://stellar.expert/explorer/testnet/tx/7912fd2b5a22e12be46ea4ffb28a3eca07dde03df391d39945c0680953bd74e5"
+        },
+        {
+          "fn": "prove",
+          "ok": false,
+          "expected": true,
+          "contract_error": 5,
+          "error_name": "BadSignature",
+          "detail": "HostError: Error(Contract, #5)"
+        },
+        {
+          "fn": "finalize",
+          "ok": true,
+          "result": {
+            "tag": "Refunded"
+          },
+          "cpu_instructions": 1048358,
+          "tx": "03d0155c37697d7242b88e8e07634b986e791b7ea62f022cbb9bb45fe4d9ca9a",
+          "link": "https://stellar.expert/explorer/testnet/tx/03d0155c37697d7242b88e8e07634b986e791b7ea62f022cbb9bb45fe4d9ca9a"
+        }
+      ],
+      "order_id": 3,
+      "reference": "BYBUVRHDXGUGN3",
+      "final_status": "Refunded"
+    },
+    {
+      "name": "Escrow · UK Faster Payments · seller disputes, bank-signed response revealed, released",
+      "steps": [
+        {
+          "fn": "open",
+          "ok": true,
+          "result": "4",
+          "cpu_instructions": 1042396,
+          "tx": "358eef496d9fcfd12b53a141bbddd3cd48b772248e57c9bab36840e69488944b",
+          "link": "https://stellar.expert/explorer/testnet/tx/358eef496d9fcfd12b53a141bbddd3cd48b772248e57c9bab36840e69488944b"
+        },
+        {
+          "fn": "take",
+          "ok": true,
+          "result": null,
+          "cpu_instructions": 1052208,
+          "tx": "662e050edd8d8f6dd43b05a4636cdb47bb323240d3317e7856587dfcb40b10d7",
+          "link": "https://stellar.expert/explorer/testnet/tx/662e050edd8d8f6dd43b05a4636cdb47bb323240d3317e7856587dfcb40b10d7"
+        },
+        {
+          "fn": "claim",
+          "ok": true,
+          "result": null,
+          "cpu_instructions": 797550,
+          "tx": "f7721fef1b7b2280d1d765fa789c11686c53dc4a1fb1a2e2e23c7f01cd7f7b80",
+          "link": "https://stellar.expert/explorer/testnet/tx/f7721fef1b7b2280d1d765fa789c11686c53dc4a1fb1a2e2e23c7f01cd7f7b80"
+        },
+        {
+          "fn": "challenge",
+          "ok": true,
+          "result": null,
+          "cpu_instructions": 1054046,
+          "tx": "46ad459b074fa648956de7d65def9051b4e4db6e1aa7c21519bd09f4fbdbbfb8",
+          "link": "https://stellar.expert/explorer/testnet/tx/46ad459b074fa648956de7d65def9051b4e4db6e1aa7c21519bd09f4fbdbbfb8"
+        },
+        {
+          "fn": "prove",
+          "ok": true,
+          "result": null,
+          "cpu_instructions": 50402333,
+          "tx": "722ccd496024579d927ab2899adfed287a493763d05b76d94ba639ba583685c3",
+          "link": "https://stellar.expert/explorer/testnet/tx/722ccd496024579d927ab2899adfed287a493763d05b76d94ba639ba583685c3"
+        }
+      ],
+      "order_id": 4,
+      "reference": "BYBUVRHDXGUGN4",
+      "final_status": "Released"
+    },
+    {
+      "name": "Mint · deposit proven, wMXN minted, redeemed, payout proven",
+      "steps": [
+        {
+          "fn": "post_bond",
+          "ok": true,
+          "result": null,
+          "cpu_instructions": 896011,
+          "tx": "b09a255db4a81e1c8ced1cedabcd7d14dd8a2632108ad00b751c75a7f24ac00a",
+          "link": "https://stellar.expert/explorer/testnet/tx/b09a255db4a81e1c8ced1cedabcd7d14dd8a2632108ad00b751c75a7f24ac00a"
+        },
+        {
+          "fn": "open_account",
+          "ok": true,
+          "result": "1",
+          "cpu_instructions": 1750569,
+          "tx": "2e4f868a64e3a4b33a25ec24c6beccc0865e2e54d5b06df5c2a2496dad8aa21e",
+          "link": "https://stellar.expert/explorer/testnet/tx/2e4f868a64e3a4b33a25ec24c6beccc0865e2e54d5b06df5c2a2496dad8aa21e"
+        },
+        {
+          "fn": "mint",
+          "ok": true,
+          "result": "150000",
+          "cpu_instructions": 29120484,
+          "tx": "249c6cf000f0cc27af2fd6f2bc123b3c4eb7d6ba69143f639c2b53a1c1cb7fc0",
+          "link": "https://stellar.expert/explorer/testnet/tx/249c6cf000f0cc27af2fd6f2bc123b3c4eb7d6ba69143f639c2b53a1c1cb7fc0"
+        },
+        {
+          "fn": "redeem",
+          "ok": true,
+          "result": "1",
+          "cpu_instructions": 1239097,
+          "tx": "de3fd7f551f33bf3e53b2f9c35e5692319855e025763a9ebf887381a1eddacd9",
+          "link": "https://stellar.expert/explorer/testnet/tx/de3fd7f551f33bf3e53b2f9c35e5692319855e025763a9ebf887381a1eddacd9"
+        },
+        {
+          "fn": "prove_payout",
+          "ok": true,
+          "result": null,
+          "cpu_instructions": 28683210,
+          "tx": "79ce82a072509a103390a77ed4aeb78195c5b1c41977a5ad2dca998075087d32",
+          "link": "https://stellar.expert/explorer/testnet/tx/79ce82a072509a103390a77ed4aeb78195c5b1c41977a5ad2dca998075087d32"
+        }
+      ]
+    }
+  ],
+  "escrow_params": {
+    "engine": "CBJ45CYEYEHDEAS7PZG2TIK72PS7E2C2GGKUBVLNQGC6QZ3F7QG5JOXO",
+    "issuer": "MX_BANXICO",
+    "uk_issuer": "GB_OB",
+    "window": 60,
+    "reveal": 90,
+    "buyer_bond_bps": "2000",
+    "challenge_bond_bps": "200"
+  },
+  "mint_config": {
+    "sac": "CD2CO4FOLMGBHJIXM6SCPECMYWNXTGECMQA5VD7SYOZKLLVMU4ICWPLW",
+    "bond_token": "CD5QUOOVXEW2RJ5TCAUJISPNFEEQIJGNXGOF5GBKSAMXUANF3SSRRLQK",
+    "engine": "CBJ45CYEYEHDEAS7PZG2TIK72PS7E2C2GGKUBVLNQGC6QZ3F7QG5JOXO",
+    "issuer": "MX_BANXICO",
+    "reserve_clabe": "363436313830303030303030303030313030",
+    "sla": 600,
+    "rate": "6000",
+    "daily_cap": "10000000"
+  },
+  "wmxn_issuer_locked": true,
+  "mint_stats": {
+    "defaulted": "0",
+    "minted": "150000",
+    "open": "0",
+    "paid_out": "50000"
+  }
+}
