@@ -1,0 +1,81 @@
+import '../../design/tokens.css';
+import '../../design/components.css';
+import './style.css';
+import { html, render } from 'lit-html';
+import mark from '../../design/logos/pow-mark.svg';
+import markDark from '../../design/logos/pow-mark-on-dark.svg';
+import { REPO, deployment } from './config.ts';
+import { job, run } from './job.ts';
+import { sync, terminal } from './orders.ts';
+import { onChange, refresh, reset, save, state } from './store.ts';
+import { button, link, notice } from './ui.ts';
+import { engineView } from './views/engine.ts';
+import { home } from './views/home.ts';
+import { enterMint, mintView } from './views/mint.ts';
+import { newOrder } from './views/new.ts';
+import { order } from './views/order.ts';
+import { enterRecorded, recordedOrder } from './views/recorded.ts';
+import { connect, disconnect, wallet } from './wallet.ts';
+
+const root = document.getElementById('app')!;
+const route = () => location.hash.replace(/^#\/?/, '').split('/');
+
+function view() {
+  const [page, id] = route();
+  if (page === 'new') return newOrder();
+  if (page === 'order') return order(id);
+  if (page === 'recorded') return recordedOrder(id);
+  if (page === 'mint') return mintView();
+  if (page === 'engine') return engineView();
+  return home();
+}
+const nav = (href: string, text: string, pages: string[]) => html`<a href=${href} aria-current=${pages.includes(route()[0]) ? 'page' : 'false'}>${text}</a>`;
+
+function draw() {
+  document.documentElement.dataset.theme = state.theme;
+  const dark = state.theme === 'dark';
+  render(html`
+    <a class="skip" href="#main" @click=${(e: Event) => { e.preventDefault(); document.querySelector('h1')?.focus(); }}>Skip to content</a>
+    <header class="top"><div class="wrap">
+      <a class="pow-wordmark" href="#/"><img src=${dark ? markDark : mark} alt="" width="28" height="28">Proof of Wire</a>
+      <nav aria-label="Main">${nav('#/', 'Orders', ['', 'new', 'order', 'recorded'])}${nav('#/mint', 'Mint', ['mint'])}${nav('#/engine', 'Engine', ['engine'])}</nav>
+      <div class="wallet">${wallet.address
+        ? html`<span class="pow-hash" title=${wallet.address}>${wallet.name} ${wallet.address.slice(0, 4)}…${wallet.address.slice(-4)}</span>${button('ghost', 'Disconnect', () => run('Disconnecting', disconnect), { disabled: !!job.busy })}`
+        : button('secondary', 'Connect wallet', () => { connect().catch((e) => { const m = String(e?.message ?? e); if (!/closed/i.test(m)) { wallet.error = m; refresh(); } }); }, { id: 'connect', disabled: !!job.busy })}</div>
+    </div></header>
+    <main id="main"><div class="wrap">${wallet.error ? notice('refused', wallet.error) : ''}${view()}</div></main>
+    <footer class="foot"><div class="wrap">
+      <p class="body-s muted">Stellar testnet only. Bank keys, accounts and payments are synthetic. Contracts deployed ${deployment.generated_at.slice(0, 10)}.</p>
+      ${link(REPO, 'Source code')}
+      ${button('ghost', dark ? 'Paper theme' : 'Ink theme', () => { state.theme = dark ? 'light' : 'dark'; save(); })}
+      ${state.session ? button('ghost', 'Reset demo accounts', () => { if (confirm('Forget the demo accounts, orders and mint kept in this browser?')) { reset(); location.hash = '#/'; } }, { disabled: !!job.busy }) : ''}
+    </div></footer>`, root);
+}
+
+function enter() {
+  const [page, id] = route();
+  if (!job.busy) job.error = undefined;
+  if (page === 'recorded') void enterRecorded(id);
+  if (page === 'mint') void enterMint();
+  if (page === 'order') void poll(true);
+  refresh();
+}
+/** Keep the open order's state and countdowns fresh. */
+async function poll(force = false) {
+  const [page, id] = route();
+  const o = page === 'order' ? state.orders.find((x) => x.id === id) : undefined;
+  if (!o || terminal(o) || job.busy || (document.hidden && !force)) return;
+  await sync(o).catch(() => {});
+}
+setInterval(() => { if (route()[0] === 'order') refresh(); }, 1000);
+setInterval(poll, 5000);
+
+const theme = new URLSearchParams(location.search).get('theme');
+if (theme === 'dark' || theme === 'light') state.theme = theme;
+onChange(draw);
+addEventListener('hashchange', () => {
+  enter();
+  requestAnimationFrame(() => requestAnimationFrame(() => { scrollTo(0, 0); document.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true }); }));
+});
+draw();
+enter();

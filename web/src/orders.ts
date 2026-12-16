@@ -1,0 +1,152 @@
+// Order logic: what the buyer's bank signs, which contract rule each error belongs to, and
+// the actions on PoW Escrow. No DOM here.
+import { cep, commit, sha256, signCep, signPs256, ukPayment, type UkAccount } from './bank.ts';
+import { ContractError, NAMES, addr, b64, buf, ensureSession, equipWallet, escrow, fromB64, fromHex, hex, now, randomSalt, send, simulate, sleep, syncClock, units } from './chain.ts';
+import { BUYER_BOND_BPS, CHALLENGE_BOND_BPS, ERROR_TEXT, RAILS, bankKeys, deployment, type Rail } from './config.ts';
+import type { Escrow as ChainEscrow } from './contracts/escrow/index.ts';
+import { save, state, type ChainOrder, type Order, type Payment, type Scenario } from './store.ts';
+import { clock, mask, money, type Check, type Row, type Stamp } from './ui.ts';
+import { wallet } from './wallet.ts';
+
+const E = NAMES.escrow;
+export const reference = (o: Pick<Order, 'id'>) => `BYB${o.id}`;
+export const terminal = (o: Order) => o.chain.status === 'Released' || o.chain.status === 'Refunded';
+export const bond = (usdc: string, bps: bigint) => (units(usdc) * bps) / 10_000n;
+export const buyerBond = (usdc: string) => bond(usdc, BUYER_BOND_BPS);
+export const challengeBond = (usdc: string) => bond(usdc, CHALLENGE_BOND_BPS);
+
+/** Read an order from the contract (a simulation, no signature). */
+export async function readOrder(contract: string, id: string): Promise<ChainOrder> {
+  const { value: e } = await simulate<ChainEscrow>((o) => escrow(contract).get({ id: BigInt(id) }, o), E);
+  return {
+    status: e.status.tag, taken_at: Number(e.taken_at), claimed_at: Number(e.claimed_at), reveal_by: Number(e.reveal_by),
+    deadline: Number(e.deadline), claim_hash: e.claim_hash ? hex(e.claim_hash) : undefined, challenged: Number(e.reveal_by) > 0,
+  };
+}
+export async function sync(o: Order) {
+  const next = await readOrder(o.escrow, o.id);
+  if (JSON.stringify(next) !== JSON.stringify(o.chain)) { o.chain = next; save(); }
+}
+
+export type Draft = { rail: Rail; usdc: string; fiat: string; walletRole: 'buyer' | 'seller' };
+
+export async function open(d: Draft): Promise<Order> {
+  const s = await ensureSession();
+  const [S, B] = [addr(s.seller), addr(s.buyer)];
+  const mine = wallet.address;
+  const seller = mine && d.walletRole === 'seller' ? mine : S;
+  const buyer = mine && d.walletRole === 'buyer' ? mine : B;
+  if (mine) await equipWallet(mine, units(d.usdc) * 2n);
+  const salt = randomSalt(), R = RAILS[d.rail], contract = deployment.contracts.escrow, txs: Order['txs'] = [];
+  const deadline = now() + 3600;
+  const id = await send<bigint>('open', async (o) => escrow(contract, seller).open({
+    seller, token: s.usdc!, amount: units(d.usdc), minor: units(d.fiat, 2), rail: d.rail,
+    payee_commit: buf(await commit(salt, R.seller)), deadline: BigInt(deadline), strict: false,
+  }, o), E, txs);
+  const order: Order = {
+    id: String(id), escrow: contract, rail: d.rail, usdc: d.usdc, fiat: d.fiat, seller, buyer, salt: hex(salt), created: now(), txs, verdicts: [],
+    chain: { status: 'Open', taken_at: 0, claimed_at: 0, reveal_by: 0, deadline, challenged: false },
+  };
+  state.orders.unshift(order);
+  save();
+  return order;
+}
+
+const act = async (o: Order, fn: string, who: string, make: (c: ReturnType<typeof escrow>, opt: { fee: string; timeoutInSeconds: number }) => Promise<never>) => {
+  await send(fn, (opt) => make(escrow(o.escrow, who), opt), E, o.txs);
+  await sync(o);
+};
+type Any = Promise<never>;
+
+export const take = async (o: Order) => act(o, 'take', o.buyer, async (c, opt) =>
+  c.take({ id: BigInt(o.id), buyer: o.buyer, payer_commit: buf(await commit(fromHex(o.salt), RAILS[o.rail].buyer)) }, opt) as unknown as Any);
+export const claim = (o: Order) => act(o, 'claim', o.buyer, (c, opt) => c.claim({ id: BigInt(o.id), cep_hash: fromHex(o.payment!.hash) }, opt) as unknown as Any);
+export const confirm = (o: Order) => act(o, 'confirm', o.seller, (c, opt) => c.confirm({ id: BigInt(o.id) }, opt) as unknown as Any);
+export const challenge = (o: Order) => act(o, 'challenge', o.seller, (c, opt) => c.challenge({ id: BigInt(o.id) }, opt) as unknown as Any);
+
+/** Anyone may finalize; the demo seller's account pays the fee. Ledger time trails a few seconds. */
+export async function finalize(o: Order) {
+  const who = addr((await ensureSession()).seller);
+  for (let i = 0; ; i++) {
+    try {
+      return await act(o, 'finalize', who, (c, opt) => c.finalize({ id: BigInt(o.id) }, opt) as unknown as Any);
+    } catch (e) {
+      if (!(e instanceof ContractError && e.contractName === 'TooEarly') || i >= 5) throw e;
+      await sleep(3000);
+    }
+  }
+}
+
+/** The demo bank moves the (pretend) money and signs a record of what really happened. */
+export async function pay(o: Order, scenario: Scenario) {
+  await syncClock().catch(() => {});
+  const R = RAILS[o.rail], keys = await bankKeys(), time = now();
+  const amount = scenario === 'short' ? (Number(o.fiat) / 2).toFixed(2) : o.fiat;
+  const from = scenario === 'third' ? R.third : R.buyer;
+  const status = o.rail === 1 ? (scenario === 'pending' ? 'AcceptedSettlementInProcess' : 'AcceptedSettlementCompleted') : undefined;
+  const ref = reference(o);
+  const doc = o.rail === 0
+    ? cep({ time, beneficiary: R.seller, payer: from, concepto: `PAGO ${ref}`, monto: amount })
+    : ukPayment({ time, creditor: R.seller.split(':') as UkAccount, debtor: from.split(':') as UkAccount, amount, reference: ref, status });
+  const sig = o.rail === 0 ? await signCep(keys.mx, doc) : await signPs256(keys.uk, doc);
+  o.payment = { scenario, time, to: R.seller, from, amount, reference: ref, status, doc: b64(doc), sig: b64(sig), hash: hex(await sha256(doc)) };
+  save();
+}
+
+/** Reveal the document. `forged`: same bytes, but signed by a key the engine does not know. */
+export async function prove(o: Order, forged: boolean) {
+  const p = o.payment!, R = RAILS[o.rail], keys = await bankKeys(), doc = fromB64(p.doc);
+  const sig = !forged ? fromB64(p.sig) : buf(o.rail === 0 ? await signCep(keys.rogue, new Uint8Array(doc)) : await signPs256(keys.rogue, new Uint8Array(doc)));
+  try {
+    await act(o, 'prove', o.buyer, (c, opt) => c.prove({ id: BigInt(o.id), key_id: fromHex(R.keyId), msg: doc, sig, salt: fromHex(o.salt) }, opt) as unknown as Any);
+    o.verdicts.push({ ok: true, forged });
+  } catch (e) {
+    if (!(e instanceof ContractError)) throw e;
+    o.verdicts.push({ ok: false, forged, code: e.code, name: e.contractName });
+  }
+  save();
+}
+
+// ------------------------------------------------------------ what the contract checked
+export const SCENARIOS: Record<Scenario, { title: string; text: string; rails: Rail[] }> = {
+  exact: { title: 'Pays correctly', text: 'Exact amount, own account, right reference', rails: [0, 1] },
+  short: { title: 'Pays half', text: 'The bank signs a smaller amount', rails: [0, 1] },
+  third: { title: 'Someone else pays', text: 'A third party’s account, the triangulation scam', rails: [0, 1] },
+  pending: { title: 'Payment still pending', text: 'The bank signs it as not settled', rails: [1] },
+};
+
+type Facts = Pick<Payment, 'to' | 'from' | 'amount' | 'reference' | 'hash' | 'status'> & { time?: number };
+const SHORT_STATUS: Record<string, string> = { AcceptedSettlementCompleted: 'Settlement completed', AcceptedSettlementInProcess: 'Settlement in process' };
+
+/** The contract's own order of checks (contracts/escrow/src/lib.rs), with the errors each can raise. */
+export function rules(rail: Rail, p: Facts, opt: { paidIn?: string } = {}): { text: string; why: string; codes: number[] }[] {
+  const R = RAILS[rail];
+  return [
+    { text: 'Same document the buyer claimed with', why: p.hash ? `sha256 ${p.hash.slice(0, 6)}…` : 'sha256', codes: [14] },
+    ...(rail === 1 ? [{ text: 'Settled by the bank', why: SHORT_STATUS[p.status ?? 'AcceptedSettlementCompleted'], codes: [18, 6] }] : []),
+    { text: 'Paid to the seller', why: mask(p.to), codes: [7] },
+    { text: 'Paid from the buyer’s account', why: mask(p.from), codes: [16] },
+    { text: 'Exact amount', why: `${money(p.amount)} ${R.fiat}`, codes: [8] },
+    { text: 'Names this order', why: p.reference, codes: [9] },
+    { text: 'Paid in the time window', why: p.time ? clock(p.time) : opt.paidIn ?? 'in window', codes: [10, 11] },
+    { text: `Signed by ${R.bank}’s registered key`, why: R.scheme, codes: [3, 4, 5] },
+    { text: 'Never used before, in any app', why: 'one use', codes: [2] },
+  ];
+}
+export function checklist(rail: Rail, p: Facts, verdict: { ok: boolean; code?: number; name?: string }): Check[] {
+  const list = rules(rail, p);
+  const at = verdict.ok ? list.length : list.findIndex((r) => r.codes.includes(verdict.code ?? -1));
+  if (at < 0) return [{ text: 'The contract refused this call', why: '', ok: false, error: verdict.name, plain: ERROR_TEXT[verdict.name ?? ''] }];
+  return list.slice(0, verdict.ok ? undefined : at + 1).map((r, i) => (verdict.ok || i < at ? { ...r, ok: true }
+    : { ...r, ok: false, error: verdict.name, plain: ERROR_TEXT[verdict.name ?? ''] }));
+}
+const STAMPS: Record<string, string> = { BadSignature: 'Forged', WrongPayer: 'Wrong payer', WrongAmount: 'Wrong amount', NotSettled: 'Not settled', TooLate: 'Too late' };
+export const stamp = (v?: { ok: boolean; name?: string }): Stamp | undefined =>
+  v && (v.ok ? { tone: 'verified', text: 'Verified' } : { tone: 'refused', text: STAMPS[v.name ?? ''] ?? 'Refused' });
+
+/** Only the fields the contract checks, in the kit's order. */
+export function fields(rail: Rail, p: Facts): Row[] {
+  const amt: Row = ['Amount', `${money(p.amount)} ${RAILS[rail].fiat}`], to: Row = ['To', mask(p.to)], from: Row = ['From', mask(p.from)];
+  const ref: Row = ['Ref', p.reference], time: Row[] = p.time ? [['Time', clock(p.time)]] : [];
+  return rail === 0 ? [to, from, amt, ref, ...time] : [['Status', SHORT_STATUS[p.status ?? 'AcceptedSettlementCompleted']], amt, from, to, ref, ...time];
+}

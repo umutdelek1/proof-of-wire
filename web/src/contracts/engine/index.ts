@@ -1,0 +1,157 @@
+import { Buffer } from "buffer";
+import { Address } from "@stellar/stellar-sdk";
+import {
+  AssembledTransaction,
+  Client as ContractClient,
+  ClientOptions as ContractClientOptions,
+  MethodOptions,
+  Result,
+  Spec as ContractSpec,
+} from "@stellar/stellar-sdk/contract";
+import type {
+  u32,
+  i32,
+  u64,
+  i64,
+  u128,
+  i128,
+  u256,
+  i256,
+  Option,
+  Timepoint,
+  Duration,
+} from "@stellar/stellar-sdk/contract";
+export * from "@stellar/stellar-sdk";
+export * as contract from "@stellar/stellar-sdk/contract";
+export * as rpc from "@stellar/stellar-sdk/rpc";
+
+if (typeof window !== "undefined") {
+  //@ts-ignore Buffer exists
+  window.Buffer = window.Buffer || Buffer;
+}
+
+
+
+
+export const Errors = {
+  1: {message:"UnknownKey"},
+  2: {message:"KeyNotActive"},
+  3: {message:"BadSignature"},
+  4: {message:"Malformed"},
+  5: {message:"AlreadyUsed"},
+  6: {message:"NotAllowed"},
+  7: {message:"InvalidParams"},
+  8: {message:"KeyExists"}
+}
+
+
+export interface Proof {
+  /**
+ * sha256 of the signed bytes: the document's identity and nullifier.
+ */
+doc_hash: Buffer;
+  issuer: string;
+  key_id: Buffer;
+  scheme: u32;
+}
+
+
+
+export interface IssuerKey {
+  active_from: u64;
+  /**
+ * Human label, e.g. MX_BANXICO, IN_NIC_IRP, GB_<bank>, SA_ZATCA.
+ */
+issuer: string;
+  /**
+ * RSA: modulus n (256 B). EC: uncompressed public key (65 B).
+ */
+material: Buffer;
+  /**
+ * RSA only: R^2 mod n for Montgomery (256 B). Empty for EC.
+ */
+r2: Buffer;
+  scheme: u32;
+}
+
+export interface Client {
+  /**
+   * Construct and simulate a key transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
+   */
+  key: ({key_id}: {key_id: Buffer}, options?: MethodOptions) => Promise<AssembledTransaction<Option<IssuerKey>>>
+
+  /**
+   * Construct and simulate a verify transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
+   * Read-only check. Does not mark the document used.
+   */
+  verify: ({key_id, signed, sig}: {key_id: Buffer, signed: Buffer, sig: Buffer}, options?: MethodOptions) => Promise<AssembledTransaction<Result<Proof>>>
+
+  /**
+   * Construct and simulate a consume transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
+   * Verify and mark used, for `app` (which must authorize). One use per document,
+   * across every app on this engine.
+   */
+  consume: ({app, key_id, signed, sig}: {app: string, key_id: Buffer, signed: Buffer, sig: Buffer}, options?: MethodOptions) => Promise<AssembledTransaction<Result<Proof>>>
+
+  /**
+   * Construct and simulate a used_by transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
+   * Which app consumed a document, if any.
+   */
+  used_by: ({doc_hash}: {doc_hash: Buffer}, options?: MethodOptions) => Promise<AssembledTransaction<Option<string>>>
+
+  /**
+   * Construct and simulate a revoke_key transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
+   * Admin or guardian.
+   */
+  revoke_key: ({by, key_id}: {by: string, key_id: Buffer}, options?: MethodOptions) => Promise<AssembledTransaction<Result<void>>>
+
+  /**
+   * Construct and simulate a propose_key transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
+   * Admin only. The key id is derived (sha256 of the key material), never chosen,
+   * so apps can pin exact keys. Usable only after the delay.
+   */
+  propose_key: ({scheme, issuer, material, r2}: {scheme: u32, issuer: string, material: Buffer, r2: Buffer}, options?: MethodOptions) => Promise<AssembledTransaction<Result<Buffer>>>
+
+}
+export class Client extends ContractClient {
+  static async deploy<T = Client>(
+        /** Constructor/Initialization Args for the contract's `__constructor` method */
+        {admin, guardian, verifier, key_delay}: {admin: string, guardian: string, verifier: string, key_delay: u64},
+    /** Options for initializing a Client as well as for calling a method, with extras specific to deploying. */
+    options: MethodOptions &
+      Omit<ContractClientOptions, "contractId"> & {
+        /** The hash of the Wasm blob, which must already be installed on-chain. */
+        wasmHash: Buffer | string;
+        /** Salt used to generate the contract's ID. Passed through to {@link Operation.createCustomContract}. Default: random. */
+        salt?: Buffer | Uint8Array;
+        /** The format used to decode `wasmHash`, if it's provided as a string. */
+        format?: "hex" | "base64";
+      }
+  ): Promise<AssembledTransaction<T>> {
+    return ContractClient.deploy({admin, guardian, verifier, key_delay}, options)
+  }
+  constructor(public readonly options: ContractClientOptions) {
+    super(
+      new ContractSpec([ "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" ]),
+      options
+    )
+  }
+  public readonly fromJSON = {
+    key: this.txFromJSON<Option<IssuerKey>>,
+        verify: this.txFromJSON<Result<Proof>>,
+        consume: this.txFromJSON<Result<Proof>>,
+        used_by: this.txFromJSON<Option<string>>,
+        revoke_key: this.txFromJSON<Result<void>>,
+        propose_key: this.txFromJSON<Result<Buffer>>
+  }
+}

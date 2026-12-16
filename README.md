@@ -22,8 +22,20 @@ flowchart LR
   E --> M[PoW Mint<br/>peso stablecoin backed by proven deposits]
 ```
 
+## Try it
+**Live demo: https://umutdelek1.github.io/proof-of-wire/**
+
+It runs on Stellar testnet in your browser. You don't need a wallet: the page makes its own demo
+accounts and you play both sides. Or connect Varial (formerly Freighter), xBull or Albedo and play
+one side yourself. Things to try:
+- Open an order, dispute it, and try a forged receipt before the signed one.
+- On the UK rail, let the buyer claim with a payment the bank has not settled.
+- Launch your own peso stablecoin, keep its admin key, and try to mint without a deposit.
+
+Source and details: [`web/`](web). Browser tests walk these flows on testnet with real transactions.
+
 ## Live on Stellar testnet
-Every push redeploys and replays the demo on testnet (`.github/workflows/testnet.yml`). The flows:
+Every push that changes the contracts or the deployment redeploys and replays the demo on testnet (`.github/workflows/testnet.yml`). The flows:
 
 - **PoW Engine** verifies one document per scheme.
 - **SPEI order, released optimistically** (the receipt is never revealed).

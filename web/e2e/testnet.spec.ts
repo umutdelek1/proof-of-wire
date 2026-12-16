@@ -1,0 +1,119 @@
+// The demo, end to end, on the real Stellar testnet.
+import { expect, test, type Page } from '@playwright/test';
+import { installFakeVarial } from './fake-varial.ts';
+
+const press = (p: Page, name: string) => p.getByRole('button', { name, exact: true }).click();
+const status = (p: Page, s: string) => expect(p.locator('main .pow-pill').first()).toHaveText(s);
+const shot = (p: Page, name: string) => p.screenshot({ path: `test-results/shots/${name}.png`, fullPage: true });
+
+async function toClaimed(p: Page, rail: 'MX' | 'UK', scenario = 'Pays correctly') {
+  await p.goto('./#/new');
+  if (rail === 'UK') await p.getByText('UK · Faster Payments').click();
+  await press(p, 'Open order');
+  await press(p, 'Take order');
+  await status(p, 'Taken');
+  await p.getByText(scenario).click();
+  await press(p, rail === 'UK' ? 'Pay by Faster Payments' : 'Pay by SPEI');
+  await press(p, 'Claim');
+  await status(p, 'Claimed');
+}
+
+test('SPEI: forged receipt refused, then the signed one releases', async ({ page }) => {
+  await toClaimed(page, 'MX');
+  await expect(page.locator('.pow-receipt')).toContainText('Hash only');
+  await press(page, 'Challenge');
+  await status(page, 'Challenged');
+  await press(page, 'Try a forged signature');
+  await expect(page.locator('#checks')).toContainText('BadSignature');
+  await expect(page.locator('.pow-stamp')).toHaveText('Forged');
+  await page.waitForTimeout(1200);
+  await shot(page, 'spei-forged');
+  await press(page, 'Prove payment');
+  await status(page, 'Released');
+  await expect(page.locator('.pow-stamp')).toHaveText('Verified');
+  await expect(page.locator('#checks li[data-ok="true"]')).toHaveCount(8);
+  await page.waitForTimeout(1200);
+  await shot(page, 'spei-released');
+});
+
+test('UK: a pending payment is refused as NotSettled and refunded; a settled one releases', async ({ page }) => {
+  await toClaimed(page, 'UK', 'Payment still pending');
+  await press(page, 'Challenge');
+  await press(page, 'Prove payment');
+  await expect(page.locator('#checks')).toContainText('NotSettled');
+  await page.getByRole('button', { name: 'Refund the seller' }).click({ timeout: 130_000 });
+  await status(page, 'Refunded');
+  await page.waitForTimeout(1200);
+  await shot(page, 'uk-refunded');
+
+  await toClaimed(page, 'UK');
+  await press(page, 'Challenge');
+  await press(page, 'Prove payment');
+  await status(page, 'Released');
+  await expect(page.locator('#checks li[data-ok="true"]')).toHaveCount(9);
+  await page.waitForTimeout(1200);
+  await shot(page, 'uk-released');
+});
+
+test('SPEI with a wallet as the buyer: nobody challenges, released, receipt never shown', async ({ page }) => {
+  const w = await installFakeVarial(page);
+  await page.goto('./');
+  await press(page, 'Connect wallet');
+  await page.getByText('Varial', { exact: true }).click();
+  await expect(page.locator('.wallet')).toContainText(w.address.slice(0, 4));
+  await toClaimed(page, 'MX');
+  expect(w.signed.length).toBe(3); // demo USDC, take, claim
+  await page.getByRole('button', { name: 'Release' }).click({ timeout: 100_000 });
+  await status(page, 'Released');
+  await expect(page.locator('.pow-receipt')).toContainText('Hash only');
+  await shot(page, 'wallet-released');
+});
+
+test('Mint: launch, deposit, three failed attacks, redeem, payout', async ({ page }) => {
+  await page.goto('./#/mint');
+  await press(page, 'Launch a mint');
+  await page.getByRole('button', { name: 'Deposit by SPEI' }).click({ timeout: 240_000 });
+  await page.getByRole('button', { name: 'Mint', exact: true }).click();
+  await expect(page.locator('.pow-stamp')).toHaveText('Minted');
+  const tries = page.getByRole('button', { name: 'Try it' });
+  for (const [i, error] of ['BadSignature', 'BadSignature', 'CepAlreadyUsed'].entries()) {
+    await expect(tries.nth(i)).toBeEnabled();
+    await tries.nth(i).click();
+    await expect(page.locator('.attack').nth(i)).toContainText(error);
+  }
+  await expect(page.locator('.figures').first()).toContainText('1,500.00wMXN');
+  await press(page, 'Redeem');
+  await press(page, 'Pay and prove');
+  await expect(page.getByText('500.00 MXN went back to')).toBeVisible();
+  await expect(page.locator('.figures').first()).toContainText('1,000.00wMXN');
+  await shot(page, 'mint');
+});
+
+test('Mint with a wallet as the depositor', async ({ page }) => {
+  const w = await installFakeVarial(page);
+  await page.goto('./#/mint');
+  await press(page, 'Connect wallet');
+  await page.getByText('Varial', { exact: true }).click();
+  await expect(page.locator('.wallet')).toContainText(w.address.slice(0, 4));
+  await press(page, 'Launch a mint');
+  await page.getByRole('button', { name: 'Deposit by SPEI' }).click({ timeout: 240_000 });
+  await page.getByRole('button', { name: 'Mint', exact: true }).click();
+  await expect(page.locator('.figures').first()).toContainText('1,500.00wMXN');
+  await press(page, 'Redeem');
+  await press(page, 'Pay and prove');
+  await expect(page.getByText('500.00 MXN went back to')).toBeVisible();
+  expect(w.signed.length).toBe(4); // demo USDC, trust wMXN, open_account, redeem
+});
+
+test('Engine: five schemes verify, altered documents do not; recorded order reads live', async ({ page }) => {
+  await page.goto('./#/engine');
+  await press(page, 'Verify all five');
+  await expect(page.locator('.scheme .pow-pill', { hasText: 'Verified' })).toHaveCount(5);
+  for (const id of ['mx', 'uk', 'in', 'sa', 'p256']) {
+    await page.locator(`#scheme-${id}`).getByRole('button', { name: 'Flip one bit' }).click();
+    await expect(page.locator(`#scheme-${id} .pow-checks`)).toContainText('Altered document refused');
+  }
+  await shot(page, 'engine');
+  await page.goto('./#/recorded/3');
+  await expect(page.getByText('The contract says')).toContainText('Refunded');
+});

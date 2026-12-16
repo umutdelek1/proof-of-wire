@@ -1,0 +1,105 @@
+// The design kit's components (design/README.md) as lit-html templates.
+import { html, nothing, svg, type TemplateResult } from 'lit-html';
+import { EXPLORER, RAILS, type Rail } from './config.ts';
+import { refresh } from './store.ts';
+
+const line = (inner: TemplateResult) => html`<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+export const icon = {
+  check: () => line(svg`<path d="M20 6 9 17l-5-5"/>`),
+  x: () => line(svg`<path d="M18 6 6 18M6 6l12 12"/>`),
+  clock: () => line(svg`<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>`),
+  arrow: () => line(svg`<path d="M5 12h14M12 5l7 7-7 7"/>`),
+  external: () => line(svg`<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>`),
+  seal: () => line(svg`<path d="M2 12h5"/><circle cx="14.5" cy="12" r="7.5"/><path d="m11.5 12.2 2.2 2.2 4-4.4"/>`),
+};
+
+export const money = (v: string) => {
+  const [a, b = '00'] = v.split('.');
+  return `${a.replace(/\B(?=(\d{3})+$)/g, ',')}.${b.padEnd(2, '0').slice(0, 2)}`;
+};
+export const fromUnits = (v: bigint | string, decimals = 7) => {
+  const s = BigInt(v).toString().padStart(decimals + 1, '0');
+  return money(`${s.slice(0, -decimals)}.${s.slice(-decimals)}`);
+};
+export const mask = (account: string) => `••••${account.slice(-4)}`;
+export const clock = (unix: number) => new Date(unix * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+export const countdown = (s: number) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.max(0, s) % 60).padStart(2, '0')}`;
+export const cpuText = (n?: number) => (n ? `${(n / 1e6).toFixed(1)}M` : '');
+
+const TONES: Record<string, [string, TemplateResult | typeof nothing]> = {
+  Open: ['', nothing], Taken: ['active', nothing], Claimed: ['pending', icon.clock()], Challenged: ['pending', icon.clock()],
+  Released: ['verified', icon.check()], Minted: ['verified', icon.check()], Paid: ['verified', icon.check()], Verified: ['verified', icon.check()],
+  Refunded: ['refused', icon.x()], Refused: ['refused', icon.x()],
+};
+export const pill = (status: string) => {
+  const [tone, i] = TONES[status] ?? ['', nothing];
+  return html`<span class="pow-pill" data-tone=${tone}>${i}${status}</span>`;
+};
+export const rail = (r: Rail) => html`<span class="pow-rail"><span class="pow-rail__code">${RAILS[r].code}</span><span class="pow-rail__name">${RAILS[r].name}</span></span>`;
+const leg = (v: string, c: string) => html`<span><span class="pow-amount__v">${money(v)}</span><span class="pow-amount__c">${c}</span></span>`;
+export const amounts = (usdc: string, fiat: string, code: string) =>
+  html`<span class="pow-amount">${leg(usdc, 'USDC')}<span class="pow-amount__x" aria-label="for">⇄</span>${leg(fiat, code)}</span>`;
+export const amount = (v: string, code: string) => html`<span class="pow-amount">${leg(v, code)}</span>`;
+
+const copied = new Set<string>();
+export const hash = (value: string, label = '') => html`<span class="pow-hash" title=${value}>${label ? `${label} ` : ''}${value.slice(0, 6)}…${value.slice(-5)}
+  <button type="button" aria-label=${`Copy ${label || 'ID'}`} @click=${async () => {
+    await navigator.clipboard?.writeText(value).catch(() => {});
+    copied.add(value); refresh();
+    setTimeout(() => { copied.delete(value); refresh(); }, 2000);
+  }}>${copied.has(value) ? 'Copied' : 'Copy'}</button></span>`;
+
+export const link = (href: string, text: string) => html`<a class="link" href=${href} target="_blank" rel="noopener">${text}${icon.external()}</a>`;
+export const txLink = (h: string) => link(`${EXPLORER}/tx/${h}`, `${h.slice(0, 8)}…`);
+
+type ButtonKind = 'primary' | 'secondary' | 'ghost';
+export const button = (kind: ButtonKind, text: string, onClick: () => void, o: { disabled?: boolean; icon?: TemplateResult; id?: string } = {}) =>
+  html`<button type="button" class=${`pow-btn pow-btn--${kind}`} id=${o.id ?? nothing} ?disabled=${o.disabled} @click=${onClick}>${o.icon}${text}</button>`;
+
+export type Row = [label: string, value: string];
+export type Stamp = { tone: 'verified' | 'refused'; text: string };
+export const SYNTHETIC = 'Synthetic bank key · testnet';
+
+/** A signed bank document. `fields` undefined: the chain only has its hash. */
+export const receipt = (o: { issuer: string; doc: string; code: string; scheme: string; fields?: Row[]; docHash?: string; stamp?: Stamp; note?: string }) => html`
+  <article class="pow-receipt" aria-label=${`${o.issuer} receipt`}>
+    <header class="pow-receipt__head">
+      <div><div class="pow-receipt__issuer">${o.issuer}</div><div class="pow-receipt__doc">${o.doc}</div></div>
+      <span class="pow-rail"><span class="pow-rail__code">${o.code}</span></span>
+    </header>
+    ${o.fields ? html`<dl class="pow-receipt__rows">${o.fields.map(([k, v]) => html`<div class="pow-receipt__row"><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`
+      : html`<p class="body-s muted">The contract holds only this fingerprint. Nobody on-chain can see the accounts, the names or the amount paid.</p>`}
+    ${o.docHash ? html`<div class="receipt-hash">${hash(o.docHash, 'sha256')}</div>` : nothing}
+    <footer class="pow-receipt__sig">
+      <span>${o.scheme}</span>
+      ${o.stamp ? html`<b class="pow-stamp" data-tone=${o.stamp.tone}>${o.stamp.tone === 'verified' ? icon.check() : icon.x()}${o.stamp.text}</b>`
+        : o.fields ? nothing : html`<span class="pow-pill">Hash only</span>`}
+    </footer>
+    <p class="body-s muted synthetic">${o.note ?? SYNTHETIC}</p>
+  </article>`;
+
+export type Check = { text: string; why: string; ok: boolean; error?: string; plain?: string };
+/** Rows tick in one by one (CSS delay); the contract stops at the first failure, so do we. */
+export const checks = (rows: Check[]) => html`<ul class="pow-checks">${rows.map((r, i) => html`
+  <li data-ok=${String(r.ok)} style=${`--i:${i}`}>${r.ok ? icon.check() : icon.x()}
+    <span>${r.text}${r.ok ? nothing : html`<small class="why-plain">${r.plain}</small>`}</span>
+    <span class="pow-checks__why">${r.ok ? r.why : r.error}</span></li>`)}</ul>`;
+
+export type Step = { name: string; state?: 'done' | 'now'; note?: string };
+const steps = (list: Step[], cls: string) => html`<ol class=${`pow-timeline ${cls}`}>${list.map((s) => html`
+  <li data-state=${s.state ?? nothing} aria-current=${s.state === 'now' ? 'step' : nothing}>${s.name}${s.note ? html`<small>${s.note}</small>` : nothing}</li>`)}</ol>`;
+/** The wire. On phones the finished steps fold into "n done". */
+export function timeline(list: Step[]) {
+  const done = list.filter((s) => s.state === 'done').length;
+  const all = done === list.length;
+  const fold = all ? done - 1 : done;
+  const short = fold > 1 ? [{ name: `${fold} done`, state: 'done' as const }, ...list.slice(fold)] : list;
+  return html`${steps(list, 'wide')}${steps(short, 'narrow')}`;
+}
+
+export const progress = (titles: readonly string[], at: number, busy: boolean) => html`<ol class="progress">${titles.map((t, i) => html`
+  <li data-state=${i < at ? 'done' : i === at && busy ? 'now' : 'todo'}>${i < at ? icon.check() : icon.clock()}<span>${t}</span>
+  <span class="mono-s muted">${i < at ? 'Done' : i === at && busy ? 'Working' : 'Waiting'}</span></li>`)}</ol>`;
+
+export const notice = (tone: 'pending' | 'refused' | '', text: string | TemplateResult) =>
+  html`<p class="notice body-s" data-tone=${tone} role=${tone === 'refused' ? 'alert' : 'status'}>${text}</p>`;

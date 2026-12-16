@@ -1,0 +1,26 @@
+{
+  "name": "proof-of-wire-web",
+  "private": true,
+  "type": "module",
+  "description": "Proof of Wire testnet demo: escrow, mint and engine in the browser.",
+  "scripts": {
+    "dev": "vite",
+    "check": "tsc --noEmit",
+    "test": "node --test --experimental-strip-types test/*.test.ts",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 4173 --strictPort",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@creit.tech/stellar-wallets-kit": "2.8.0",
+    "@stellar/stellar-sdk": "17.4.0",
+    "buffer": "6.0.3",
+    "lit-html": "3.3.3"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@types/node": "22.18.0",
+    "typescript": "6.0.3",
+    "vite": "8.4.0"
+  }
+}

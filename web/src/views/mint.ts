@@ -1,0 +1,106 @@
+import { html } from 'lit-html';
+import { ERROR_TEXT, EXPLORER, RAILS, deployment } from '../config.ts';
+import { feedback, job, run } from '../job.ts';
+import { ATTACKS, DEPOSITOR, LAUNCH_STEPS, RESERVE, attack, books, coverFor, deposit, launch, mintDeposit, payout, redeem, type Books } from '../lab.ts';
+import { refresh, state, type Lab } from '../store.ts';
+import { amount, button, checks, clock, fromUnits, hash, icon, link, mask, money, pill, progress, receipt } from '../ui.ts';
+import { wallet } from '../wallet.ts';
+import { recordedMint, txTable } from './shared.ts';
+
+const view: { rec?: Books | 'unavailable'; lab?: Books; dep: string; red: string } = { dep: '1500.00', red: '500.00' };
+const C = deployment.contracts;
+
+export async function enterMint() {
+  if (!view.rec || view.rec === 'unavailable') {
+    books(C.mint, C.wmxn_sac, deployment.accounts['pow-user'], C.usdc_sac).then((b) => { view.rec = b; }, () => { view.rec = 'unavailable'; }).finally(refresh);
+  }
+  await reload();
+}
+async function reload() {
+  const l = state.lab;
+  if (!l?.account) return;
+  view.lab = await books(l.mint!, l.sac!, l.depositor, state.session!.usdc!).catch(() => view.lab);
+  refresh();
+}
+const then = (f: () => Promise<unknown>) => async () => { await f(); await reload(); };
+
+const ledger = (b: Books) => {
+  const c = (v: bigint) => fromUnits(v, 2), need = coverFor(b.open), used = b.bond ? Number((need * 100n) / b.bond) : 0;
+  return html`<div class="figures">
+      <div><span class="label">Proven deposits</span>${amount(c(b.minted), 'MXN')}</div>
+      <div><span class="label">wMXN in circulation</span>${amount(fromUnits(b.held), 'wMXN')}<span class="body-s muted">Read from the token contract</span></div>
+      <div><span class="label">Paid back out</span>${amount(c(b.paid_out), 'MXN')}</div>
+    </div>
+    <div class="col" style="gap: var(--space-2)"><div class="row between body-s"><span>Open redemptions use ${used}% of the bond</span><span class="chip">${fromUnits(need)} / ${fromUnits(b.bond)} USDC</span></div>
+      <div class="meter" role="meter" aria-label="Bond in use" aria-valuemin="0" aria-valuemax="100" aria-valuenow=${used}><i style=${`width:${Math.min(100, used)}%`}></i></div></div>`;
+};
+
+const money2 = (id: string, label: string, unit: string, value: string, set: (v: string) => void) => html`<label class="field" for=${id}><span class="label">${label}</span>
+  <div><input id=${id} inputmode="decimal" autocomplete="off" .value=${value} @input=${(e: Event) => { set((e.target as HTMLInputElement).value.trim()); refresh(); }}><span>${unit}</span></div></label>`;
+const valid = (v: string, max: number) => /^\d{1,6}(\.\d{1,2})?$/.test(v) && Number(v) > 0 && Number(v) <= max;
+const fix = (v: string) => Number(v).toFixed(2);
+
+function running(l: Lab) {
+  const off = !!job.busy, d = l.deposit, r = l.redemption;
+  const tried = (t: string) => l.attempts.find((a) => a.label === t);
+  const held = view.lab ? Number(view.lab.held) / 1e7 : 0;
+  return html`
+    <section><div class="row between"><h2 class="heading">Your mint</h2><span class="row">${hash(l.mint!, 'contract')}${link(`${EXPLORER}/contract/${l.mint}`, 'Stellar Expert')}</span></div>
+      <div class="card">${view.lab ? ledger(view.lab) : html`<p class="muted">Reading the contract…</p>`}</div></section>
+    <div class="two">
+      <div class="col">
+        <section class="card">
+          <h2 class="title">Deposit pesos, mint wMXN</h2>
+          ${!d || d.minted ? html`
+            <p>The depositor sends pesos to the reserve account <span class="chip">${mask(RESERVE)}</span> with the reference <span class="chip">MNT${l.account}</span>. No real money moves.</p>
+            ${money2('dep', 'Deposit', 'MXN', view.dep, (v) => { view.dep = v; })}
+            <div class="row">${button('primary', 'Deposit by SPEI', () => run('The demo bank is signing', () => deposit(fix(view.dep))), { disabled: off || !valid(view.dep, 100000) })}
+              ${valid(view.dep, 100000) ? '' : html`<span class="body-s muted">Up to 100,000.00 MXN, the contract’s daily cap</span>`}</div>`
+          : html`<p>Banxico’s receipt is signed. The contract reads the amount from it; nobody types it in.</p>
+            <div class="row">${button('primary', 'Mint', () => run('Checking the bank’s signature on testnet', then(mintDeposit)), { disabled: off, icon: icon.seal() })}</div>`}
+          ${feedback()}
+        </section>
+        <section class="card">
+          <div><h2 class="title">Try to print money</h2><p class="muted">You hold the admin key of this mint. See whether it helps.</p></div>
+          <div>${(Object.keys(ATTACKS) as (keyof typeof ATTACKS)[]).map((k) => {
+            const a = ATTACKS[k], t = tried(a.title), blocked = k === 'reuse' ? !l.lastMinted : false;
+            return html`<div class="attack"><span><b>${a.title}</b><br><span class="body-s muted">${blocked ? 'Mint once first, then try this' : a.text}</span></span>
+              ${button('secondary', 'Try it', () => run(`Trying: ${a.title.toLowerCase()}`, () => attack(k)), { disabled: off || blocked })}
+              ${t ? checks([t.ok ? { text: 'The contract accepted it', why: '', ok: true } : { text: 'Refused', why: '', ok: false, error: t.name, plain: ERROR_TEXT[t.name ?? ''] }]) : ''}</div>`;
+          })}</div>
+        </section>
+        <section class="card">
+          <h2 class="title">Redeem for pesos</h2>
+          ${r && !r.paid ? html`<p>${money(r.amount)} wMXN are burned. The issuer now sends the pesos and proves it with Banxico’s receipt. If it misses the deadline, the holder is paid from the bond.</p>
+            <div class="row">${button('secondary', 'Pay and prove', () => run('Proving the payout on testnet', then(payout)), { disabled: off })}</div>`
+          : html`${r ? html`<p class="row">${pill('Paid')} ${money(r.amount)} MXN went back to ${mask(DEPOSITOR)}, proven on-chain.</p>` : html`<p>The holder burns tokens and the issuer owes the pesos.</p>`}
+            ${money2('red', 'Redeem', 'wMXN', view.red, (v) => { view.red = v; })}
+            <div class="row">${button('secondary', 'Redeem', () => run(wallet.address === l.depositor ? 'Redeeming. Check your wallet for a signature' : 'Redeeming', then(() => redeem(fix(view.red)))), { disabled: off || !valid(view.red, held) })}
+              ${valid(view.red, held) ? '' : html`<span class="body-s muted">${held ? `You hold ${money(held.toFixed(2))} wMXN` : 'Mint some wMXN first'}</span>`}</div>`}
+        </section>
+      </div>
+      <div class="col">
+        ${d ? receipt({ issuer: 'Banxico', doc: RAILS[0].doc, code: 'MX', scheme: 'RS512', stamp: d.minted ? { tone: 'verified', text: 'Minted' } : undefined,
+          fields: [['To', `${mask(RESERVE)} (reserve)`], ['From', mask(DEPOSITOR)], ['Amount', `${money(d.amount)} MXN`], ['Ref', `MNT${l.account}`], ['Time', clock(d.time)]] })
+          : html`<p class="notice body-s">The deposit receipt appears here.</p>`}
+        <section><h2 class="title">On testnet</h2>${txTable([...l.txs].reverse(), 'Transactions of your mint')}</section>
+      </div>
+    </div>`;
+}
+
+export function mintView() {
+  const l = state.lab, launching = !l?.account;
+  return html`
+    <div><h1 class="heading" tabindex="-1">A peso stablecoin its issuer cannot print</h1>
+      <p class="muted">wMXN is minted only against a Banxico-signed receipt of a deposit. The issuer’s admin key creates nothing.</p></div>
+    ${launching ? html`<section class="card">
+      <div><h2 class="title">Become the issuer</h2><p>Launch your own copy of PoW Mint on testnet and keep its admin key in this browser. It takes about a minute.</p></div>
+      ${l || job.busy ? progress(LAUNCH_STEPS, l?.stage ?? 0, !!job.busy) : ''}
+      <div class="row">${button('primary', l && !job.busy ? 'Continue the launch' : 'Launch a mint', () => run(wallet.address ? 'Launching. Your wallet will ask for a few signatures' : 'Launching', then(launch)), { disabled: !!job.busy })}</div>
+      ${feedback()}</section>` : running(l!)}
+    <section><h2 class="heading">Recorded on testnet</h2>
+      <p class="muted">The mint our deploy workflow launched. Its issuer account is locked, so only the contract can mint.</p>
+      <div class="two"><div class="card">${!view.rec ? html`<p class="muted">Reading the contract…</p>` : view.rec === 'unavailable' ? html`<p class="muted">Testnet did not answer just now. The transactions still open on Stellar Expert.</p>` : ledger(view.rec)}
+        <span class="row">${hash(C.mint, 'contract')}${link(`${EXPLORER}/contract/${C.mint}`, 'Stellar Expert')}</span></div>
+        ${txTable(recordedMint, 'Recorded mint transactions')}</div></section>`;
+}
