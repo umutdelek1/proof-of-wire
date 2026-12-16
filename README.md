@@ -39,6 +39,7 @@ already signs what happened. Proof of Wire lets the chain read that signature.
 | [`contracts/escrow`](contracts/escrow) **PoW Escrow** | Trades USDC (or any Stellar token) for a bank transfer, on two rails: **Mexico SPEI** and **UK Faster Payments** (Open Banking). The happy path publishes only a hash. The bank document goes on-chain only if the seller disputes, and both sides post bonds. |
 | [`contracts/mint`](contracts/mint) **PoW Mint** | A peso stablecoin whose only minter is the contract. Tokens are minted only against a Banxico-signed deposit receipt, and the amount is read from the receipt. If a redemption is not paid within the SLA, the holder is paid from the issuer's USDC bond and minting halts. |
 | [`verifier`](verifier) | A dependency-free C implementation of RSA-2048 (PKCS#1 v1.5 SHA-512 and SHA-256, plus PSS), compiled to an 8 KB raw Soroban WASM. |
+| [`design`](design) | The brand and UI kit: colour tokens (Paper and Ink themes), type, components CSS (receipt, checklist, timeline, pills), logos and usage rules. |
 | [`vectors`](vectors) | Synthetic test vectors with fresh keys and invented accounts, the Google Wycheproof suites, and one public NIC sandbox e-invoice. |
 
 ## Stellar tools used
