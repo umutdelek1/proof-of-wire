@@ -1,0 +1,20 @@
+# Testnet deployment
+
+`.github/workflows/testnet.yml` runs `run.mjs` on every change to the contracts, the verifier or this folder, and on demand from the Actions tab. Each run does the following:
+
+1. Creates fresh testnet accounts and funds them with friendbot. A demo **USDC** asset is issued here; it is not Circle's.
+2. Deploys the RSA verifier WASM, **PoW Engine** and **PoW Escrow**. It then registers the demo bank keys and three showcase keys (India e-invoice, Saudi ZATCA-style, P-256).
+3. Simulates a `verify` on testnet for one document per scheme and records the CPU each one costs.
+4. Runs four escrow orders:
+   - SPEI, optimistic release.
+   - SPEI, disputed with a valid receipt: released.
+   - SPEI, disputed with a forged receipt: refused, then refunded.
+   - UK Faster Payments, disputed with a valid response: released.
+5. Deploys **PoW Mint**:
+   - The mint contract becomes the only minter of `WMXN`, and the issuer account is locked.
+   - Then the full cycle runs: bond posted, account opened (issuer and user both sign), deposit proven, wMXN minted, part redeemed, payout proven.
+6. Writes `testnet.json`. It holds only public data: addresses, contract IDs, key IDs and transaction hashes with Stellar Expert links. The workflow commits this file.
+
+**Demo bank keys.** `demo-bank/*.pem` are throwaway RSA keys that play Banxico and a UK bank on testnet only. They are public on purpose, so the web demo can sign fresh receipts live. They have no value anywhere else. The real issuers would be Banxico's published CEP certificate key and each UK bank's Open Banking signing key.
+
+Run locally (needs stellar-cli 30+, Node 22, built WASM): `npm ci --prefix deploy && node deploy/run.mjs`.

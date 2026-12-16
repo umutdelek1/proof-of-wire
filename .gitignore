@@ -7,3 +7,4 @@ vectors/wycheproof/
 *.pyc
 __pycache__/
 .bin/
+node_modules/

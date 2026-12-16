@@ -1,0 +1,9 @@
+{
+  "name": "pow-testnet-deploy",
+  "private": true,
+  "type": "module",
+  "description": "Deploys Proof of Wire to Stellar testnet and runs the end-to-end demo flows.",
+  "dependencies": {
+    "@stellar/stellar-sdk": "17.4.0"
+  }
+}

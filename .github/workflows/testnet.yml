@@ -1,0 +1,70 @@
+name: testnet
+
+# Deploys Proof of Wire to Stellar testnet with fresh, friendbot-funded accounts, runs the
+# end-to-end flows (deploy/run.mjs) and commits deploy/testnet.json (public data only).
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["deploy/**", "contracts/**", "verifier/**", ".github/workflows/testnet.yml"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: testnet
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32v1-none
+      - uses: Swatinem/rust-cache@v2
+      - name: Install stellar-cli 30.1.0
+        run: |
+          V=30.1.0
+          curl -fsSL "https://github.com/stellar/stellar-cli/releases/download/v$V/stellar-cli-$V-x86_64-unknown-linux-gnu.tar.gz" -o /tmp/stellar.tgz \
+            && sudo tar -xzf /tmp/stellar.tgz -C /usr/local/bin stellar \
+            || cargo install --locked stellar-cli --version $V
+          mkdir -p ~/.config/stellar && printf '[settings]\ndotenv_parent_resolution = false\n' > ~/.config/stellar/config.toml
+          stellar --version
+      - name: Build contracts
+        run: for p in pow_engine pow_escrow pow_mint; do stellar contract build --package $p; done
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci --prefix deploy
+      - name: Deploy to testnet and run the flows
+        run: node deploy/run.mjs
+      - name: Summary
+        if: always()
+        run: |
+          node -e '
+            const t = require("./deploy/testnet.json");
+            const L = ["## Proof of Wire on testnet", "", "| contract | id |", "|---|---|"];
+            for (const [k, v] of Object.entries(t.contracts)) L.push(`| ${k} | [\`${v}\`](https://stellar.expert/explorer/testnet/contract/${v}) |`);
+            L.push("", "| engine verify (testnet simulation) | verified | CPU |", "|---|---|---|");
+            for (const s of t.engine_showcase) L.push(`| ${s.document} | ${s.verified} | ${s.cpu_instructions ?? "-"} |`);
+            L.push("", "| flow | result |", "|---|---|");
+            for (const f of t.flows) L.push(`| ${f.name} | ${f.final_status ?? f.steps.map(s => (s.ok ? "" : "✗ ") + s.fn).join(" → ")} |`);
+            if (t.error) L.push("", "**Error:**", "```", t.error.slice(0, 2000), "```");
+            require("fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, L.join("\n") + "\n");
+          ' || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: testnet-json
+          path: deploy/testnet.json
+          if-no-files-found: ignore
+      - name: Commit the deployment record
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add deploy/testnet.json deploy/demo-bank
+          git commit -m "testnet: deployment record $(date -u +%Y-%m-%dT%H:%MZ)" || exit 0
+          git pull --rebase origin main && git push origin HEAD:main
