@@ -71,7 +71,7 @@ already signs what happened. Proof of Wire lets the chain read that signature.
 verifier/build.sh            # optional: rebuild the RSA verifier WASM from C
 vectors/generate.sh          # optional: fresh synthetic keys + upstream Wycheproof
 cargo test --release         # 74 tests
-cargo build --release --target wasm32v1-none -p pow_engine -p pow_escrow -p pow_mint
+stellar contract build      # needs stellar-cli 30+ (soroban-sdk 30 refuses plain cargo builds)
 ```
 CI does all of this on every push (`.github/workflows/ci.yml`).
 

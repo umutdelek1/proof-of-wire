@@ -36,8 +36,16 @@ jobs:
         with:
           targets: wasm32v1-none
       - uses: Swatinem/rust-cache@v2
+      - name: Install stellar-cli (soroban-sdk 30 requires stellar-cli 30+ to build contracts)
+        run: |
+          V=30.1.0
+          curl -fsSL "https://github.com/stellar/stellar-cli/releases/download/v$V/stellar-cli-$V-x86_64-unknown-linux-gnu.tar.gz" -o /tmp/stellar.tgz \
+            && sudo tar -xzf /tmp/stellar.tgz -C /usr/local/bin stellar \
+            || cargo install --locked stellar-cli --version $V
+          stellar --version
       - name: Build
-        run: cargo build --release --target wasm32v1-none -p pow_engine -p pow_escrow -p pow_mint
+        run: |
+          for p in pow_engine pow_escrow pow_mint; do stellar contract build --package $p; done
       - name: Collect
         run: |
           mkdir -p out
