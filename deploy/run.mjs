@@ -66,8 +66,11 @@ const show = (v) => JSON.parse(JSON.stringify(v, (_, x) => {
 /** CPU instructions the simulation reserved for this call. */
 function cpuOf(tx) {
   try {
-    const td = tx.simulationData.transactionData;
-    return Number((typeof td.build === 'function' ? td.build() : td).resources().instructions());
+    let td = tx.simulationData.transactionData;
+    if (typeof td.build === 'function') td = td.build();
+    const res = typeof td.resources === 'function' ? td.resources() : td.resources; // SDK 17: plain fields
+    const ins = typeof res.instructions === 'function' ? res.instructions() : res.instructions;
+    return ins == null ? null : Number(ins);
   } catch { return null; }
 }
 
