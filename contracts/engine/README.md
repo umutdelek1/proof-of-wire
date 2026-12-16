@@ -28,9 +28,15 @@ The transaction limit is 100M CPU, so even the RSA schemes leave room for the ap
 - `verify(key_id, signed, sig) -> Proof { doc_hash, key_id, issuer, scheme }`: read-only.
 - `consume(app, key_id, signed, sig) -> Proof`
   - The app must sign.
-  - It marks `doc_hash = sha256(signed)` as used for every app on the engine, so a SPEI
-    receipt used to release one escrow cannot also mint Proof-Mint pesos.
-- `used_by(doc_hash)`, `key(key_id)`.
+  - It marks `doc_hash = sha256(signed)` as used **by that app**. Another app's mark has no
+    effect, so nobody can use up a document before its rightful app does.
+  - It does not bind the payment to the app. Two apps could each accept the same document, so
+    each app must check that the payment names it. PoW Escrow and PoW Mint do so with
+    [`contracts/reference`](../reference).
+  - A hash names bytes, not a payment: a bank may sign two documents about one payment.
+- `used(app, doc_hash)`, `key(key_id)`.
+- After `propose_key`, check a genuine sample with `verify`. A wrong `r2` is not detected at
+  registration: it makes the key refuse genuine signatures (it cannot accept forged ones).
 
 ## How each scheme is checked
 - **UK.** The signed bytes are the JWS signing input. From v3.1.4 on that is
@@ -46,7 +52,7 @@ The transaction limit is 100M CPU, so even the RSA schemes leave room for the ap
 - `cargo test -p pow_engine`: 12 tests (k01 to k12).
   - Covers all five schemes, tampering, the key delay, and revocation.
   - Shows that scheme confusion is impossible and that a document can be consumed only once
-    across apps.
+    per app, and never in another app's name.
   - Covers auth, which is checked with `MockAuth`, not `mock_all_auths`.
   - Covers high-S signatures, recovery id 1, s just below n/2, and malformed or oversize input.
 - **Mutation testing.** 25 hand-written mutations of `lib.rs`; all 25 are caught.

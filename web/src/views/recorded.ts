@@ -16,7 +16,7 @@ export function recordedOrder(id: string) {
   const r = recorded.find((x) => x.id === id);
   if (!r) return html`<h1 class="heading" tabindex="-1">Order not found</h1>`;
   const R = RAILS[r.rail];
-  const facts = { to: R.seller, from: R.buyer, amount: r.fiat, reference: `BYB${r.id}`, hash: '' };
+  const facts = { to: R.seller, from: R.buyer, amount: r.fiat, reference: r.reference, hash: '' };
   const names = ['Open', 'Taken', 'Paid', 'Claimed', ...(r.disputed ? ['Challenged', ...(r.verdict?.ok ? ['Proven'] : [])] : []), r.status];
   const line: Step[] = names.map((name) => ({ name, state: 'done' }));
   return html`

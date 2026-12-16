@@ -11,7 +11,9 @@ doctest = false
 
 [dependencies]
 soroban-sdk = { workspace = true }
+pow_reference = { path = "../reference" }
 
 [dev-dependencies]
 soroban-sdk = { workspace = true, features = ["testutils"] }
 pow_engine = { path = "../engine" }
+serde_json = "1"

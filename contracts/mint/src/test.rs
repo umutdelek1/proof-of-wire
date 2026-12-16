@@ -9,6 +9,8 @@ const T_OPEN: u64 = 1_797_267_600; // 14 Dec 2026 11:00 Mexico City; deposit CEP
 const T_MINT: u64 = T_OPEN + 2400; // 11:40
 const T_REDEEM: u64 = T_OPEN + 3600; // 12:00; payout CEPs are 12:30
 const T_PAYOUT: u64 = T_OPEN + 6000; // 12:40
+/// Fixed, so that receipts naming it can be signed in advance (vectors/gen/powref.py).
+const HERE: &str = "CAGP26GAF56RAAQTDVUXPB4EDNYFPCYR2UPLCW3VGXEYM7IXE3PTVNQN";
 const SALT: [u8; 32] = [7u8; 32];
 const U: i128 = 100_000; // token units per centavo
 const RATE: i128 = 5_500; // USDC units (7 dp) per centavo ≈ 0.055 USDC per peso
@@ -73,7 +75,7 @@ fn setup(key_delay: u64, sla: u64, bond: i128) -> W {
         rate: RATE,
         daily_cap: 400_000, // 4,000 MXN per day in these tests
     };
-    let id = env.register(PowMint, (admin.clone(), cfg));
+    let id = env.register_at(&Address::from_str(&env, HERE), PowMint, (admin.clone(), cfg));
     let c = PowMintClient::new(&env, &id);
     let sac = StellarAssetClient::new(&env, &coin_sac.address());
     sac.set_admin(&id); // the issuer hands minting to the contract (then locks its account on-chain)
@@ -358,15 +360,106 @@ fn m16_redemptions_beyond_bond_cover_refused_before_burning() {
 }
 
 #[test]
-fn m17_bond_cannot_be_pulled_below_open_redemptions() {
+fn m17_bond_leaves_only_after_notice_and_never_below_the_floor() {
     let w = setup(0, 86_400, 100 * USDC);
     w.minted_ok();
     w.env.ledger().set_timestamp(T_REDEEM);
-    w.c.redeem(&w.acc, &(100_000 * U)); // needs 66 USDC
-    assert_eq!(w.c.try_withdraw_bond(&w.admin, &(35 * USDC)), Err(Ok(Error::BondTooSmall)));
-    w.c.withdraw_bond(&w.admin, &(34 * USDC));
+    w.c.redeem(&w.acc, &(100_000 * U)); // open: 66 USDC; 500 MXN in circulation: 10% of 33 USDC
+    assert_eq!(w.c.bond_floor(), 69_3000000);
+    let take = |x: i128| w.c.try_withdraw_bond(&w.admin, &x);
+    assert_eq!(take(1), Err(Ok(Error::NoticeNotOver))); // nothing announced
+    assert_eq!(w.c.try_announce_withdrawal(&0), Err(Ok(Error::InvalidParams)));
+    let x = w.c.announce_withdrawal(&(40 * USDC));
+    assert_eq!(x, Exit { amount: 40 * USDC, from: T_REDEEM + 86_400 + GRACE + NOTICE, until: T_REDEEM + 86_400 + GRACE + 2 * NOTICE });
+    assert_eq!(w.c.announced(), Some(x.clone()));
+    w.env.ledger().set_timestamp(x.from - 1);
+    assert_eq!(take(1), Err(Ok(Error::NoticeNotOver)));
+    w.env.ledger().set_timestamp(x.until + 1);
+    assert_eq!(take(1), Err(Ok(Error::NoticeNotOver))); // an old announcement cannot be kept in a drawer
+    w.env.ledger().set_timestamp(x.from);
+    assert_eq!(take(0), Err(Ok(Error::InvalidParams)));
+    assert_eq!(take(40 * USDC + 1), Err(Ok(Error::NoticeNotOver))); // more than announced
+    assert_eq!(take(30_7000001), Err(Ok(Error::BondTooSmall)));
     w.env.set_auths(&[]);
-    assert!(w.c.try_withdraw_bond(&w.admin, &1).is_err()); // and only with the admin's signature
+    assert!(take(30_7000000).is_err()); // everything in order except the admin's signature
+    w.env.mock_all_auths();
+    assert_eq!(take(30_7000000), Ok(Ok(())));
+    assert_eq!(w.usdc.balance(&w.c.address), w.c.bond_floor());
+    assert_eq!(take(1), Err(Ok(Error::NoticeNotOver))); // one announcement, one withdrawal
+    w.env.set_auths(&[]);
+    assert!(take(1).is_err() && w.c.try_announce_withdrawal(&1).is_err()); // admin only
+}
+
+#[test]
+fn m25_no_minting_without_the_bond_behind_it() {
+    let w = setup(0, 86_400, 9 * USDC); // 1,500 MXN needs a 9.90 USDC floor
+    w.env.ledger().set_timestamp(T_MINT);
+    assert_eq!(w.mint("dep_valid"), Err(Error::BondTooSmall));
+    assert_eq!(w.coin.balance(&w.user), 0);
+    StellarAssetClient::new(&w.env, &w.usdc.address).mint(&w.admin, &9_000_000);
+    w.c.post_bond(&w.admin, &9_000_000); // top up by 0.90: the same receipt now mints
+    assert_eq!(w.mint("dep_valid"), Ok(150_000));
+    assert_eq!(w.c.bond_floor(), 9_9000000);
+}
+
+#[test]
+fn m26_a_halt_can_be_cured_but_not_rushed() {
+    let w = setup(0, 86_400, 100 * USDC);
+    assert_eq!(w.c.try_resume(), Err(Ok(Error::InvalidParams))); // nothing to resume
+    w.minted_ok();
+    w.env.ledger().set_timestamp(T_REDEEM);
+    let a = w.c.redeem(&w.acc, &(100_000 * U));
+    w.c.announce_withdrawal(&USDC);
+    let halt = T_REDEEM + 86_400 + GRACE + 1;
+    w.env.ledger().set_timestamp(halt);
+    w.c.claim_default(&a); // pays 60.5 USDC
+    assert_eq!((w.c.halted(), w.c.announced()), (true, None));
+    assert_eq!(w.c.try_announce_withdrawal(&USDC), Err(Ok(Error::Halted)));
+    w.env.ledger().set_timestamp(halt + NOTICE - 1);
+    assert_eq!(w.c.try_resume(), Err(Ok(Error::NoticeNotOver)));
+    w.env.ledger().set_timestamp(halt + NOTICE);
+    w.env.set_auths(&[]);
+    assert!(w.c.try_resume().is_err()); // admin only
+    w.env.mock_all_auths();
+    w.c.resume();
+    assert!(!w.c.halted());
+    assert_eq!(w.mint("dep_valid_second"), Ok(150_000));
+}
+
+#[test]
+fn m28_another_accounts_first_default_during_a_halt_keeps_the_first_clock() {
+    let w = setup(0, 86_400, 100 * USDC);
+    w.minted_ok();
+    let other = Address::generate(&w.env);
+    let acc2 = w.c.open_account(&other, &BytesN::from_array(&w.env, &[1; 32]));
+    w.coin.transfer(&w.user, &other, &(1000 * U));
+    w.env.ledger().set_timestamp(T_REDEEM);
+    let (a, b) = (w.c.redeem(&w.acc, &U), w.c.redeem(&acc2, &U));
+    let halt = T_REDEEM + 86_400 + GRACE + 1;
+    w.env.ledger().set_timestamp(halt);
+    w.c.claim_default(&a);
+    w.env.ledger().set_timestamp(halt + NOTICE - 10);
+    w.c.claim_default(&b);
+    w.env.ledger().set_timestamp(halt + NOTICE);
+    assert_eq!(w.c.try_resume(), Ok(Ok(())));
+}
+
+#[test]
+fn m27_resume_needs_a_full_bond() {
+    let w = setup(0, 86_400, 66 * USDC); // just covers 1,000 MXN
+    w.minted_ok();
+    w.env.ledger().set_timestamp(T_REDEEM);
+    let a = w.c.redeem(&w.acc, &(100_000 * U));
+    w.env.ledger().set_timestamp(T_REDEEM + 86_400 + GRACE + 1);
+    w.c.claim_default(&a); // 5.5 USDC left; 500 MXN in circulation needs 3.3
+    assert_eq!(w.c.bond_floor(), 3_3000000);
+    w.env.as_contract(&w.c.address, || {
+        TokenClient::new(&w.env, &w.usdc.address).transfer(&w.c.address, &w.admin, &3_0000000); // simulate a thin bond
+    });
+    w.env.ledger().set_timestamp(T_REDEEM + 86_400 + GRACE + 1 + NOTICE);
+    assert_eq!(w.c.try_resume(), Err(Ok(Error::BondTooSmall)));
+    w.c.post_bond(&w.admin, &2_0000000);
+    assert_eq!(w.c.try_resume(), Ok(Ok(())));
 }
 
 #[test]
@@ -427,6 +520,7 @@ fn m20_random_histories_keep_supply_equal_to_proven_reserve_flows() {
             let st = w.c.stats();
             if !w.c.halted() {
                 assert!(w.usdc.balance(&w.c.address) >= st.open * RATE * 120 / 100);
+                assert!(w.usdc.balance(&w.c.address) >= w.c.bond_floor() || st.open > 0);
             }
             assert!(st.minted <= 150_000 + 150_000 + 150_005); // only the three genuine deposits ever mint
         }
@@ -447,20 +541,15 @@ fn m21_daily_cap_limits_what_any_key_compromise_could_mint() {
 }
 
 #[test]
-fn m22_receipt_used_by_another_app_cannot_mint() {
-    // The same CEP already released an escrow elsewhere on the engine: no peso twice.
+fn m22_one_receipt_mints_once_and_nobody_else_can_spend_it() {
     let w = setup(0, 86_400, 100 * USDC);
     let (m, s) = w.case("dep_valid");
-    let escrow_app = Address::generate(&w.env);
-    w.engine.consume(&escrow_app, &w.key, &m, &s);
+    w.engine.consume(&Address::generate(&w.env), &w.key, &m, &s); // somebody else's mark
     w.env.ledger().set_timestamp(T_MINT);
+    assert_eq!(w.mint("dep_valid"), Ok(150_000));
+    assert!(w.engine.used(&w.c.address, &w.env.crypto().sha256(&m).to_bytes()));
     assert_eq!(w.mint("dep_valid"), Err(Error::CepAlreadyUsed));
-    assert_eq!(w.coin.balance(&w.user), 0);
-    // and a mint marks the CEP used for every other app
-    assert_eq!(w.mint("dep_valid_second"), Ok(150_000));
-    let (m2, s2) = w.case("dep_valid_second");
-    assert_eq!(w.engine.used_by(&w.env.crypto().sha256(&m2).to_bytes()), Some(w.c.address.clone()));
-    assert!(w.engine.try_consume(&escrow_app, &w.key, &m2, &s2).is_err());
+    assert_eq!(w.coin.balance(&w.user), 150_000 * U);
 }
 
 #[test]
@@ -468,13 +557,13 @@ fn m23_only_banxico_labelled_rs512_proofs_mint() {
     let w = setup(0, 86_400, 100 * USDC);
     let e = &w.env;
     w.env.ledger().set_timestamp(T_MINT);
-    let (m, s) = w.case("dep_valid");
+    let (m, _) = w.case("dep_valid");
     // a live key with another issuer label: its valid CEP signature is refused, nothing consumed
     let gb = w.engine.propose_key(&pow_engine::RS512, &Symbol::new(e, "GB_BANK"), &bytes(e, &w.j, "rogue_n"), &bytes(e, &w.j, "rogue_r2"));
     let (rm, rs) = w.case("dep_rogue_cert");
     assert!(w.engine.try_verify(&gb, &rm, &rs).is_ok());
     assert_eq!(w.c.try_mint(&w.acc, &gb, &rm, &rs, &w.salt()), Err(Ok(Error::UnknownBankKey)));
-    assert_eq!(w.engine.used_by(&e.crypto().sha256(&rm).to_bytes()), None);
+    assert!(!w.engine.used(&w.c.address, &e.crypto().sha256(&rm).to_bytes()));
     // a secp256k1 key mislabelled MX_BANXICO, validly signing the CEP bytes: refused
     let k = std::fs::read_to_string("../../vectors/mint_k1.json").unwrap();
     let ec = w.engine.propose_key(&pow_engine::ES256K, &Symbol::new(e, "MX_BANXICO"),
@@ -498,8 +587,8 @@ fn m24_payout_needs_a_genuine_unused_bank_signature() {
     bad[17] ^= 1;
     let forged = Bytes::from_slice(&w.env, &bad);
     assert_eq!(w.c.try_prove_payout(&rid, &w.key, &m, &forged, &w.salt()), Err(Ok(Error::BadSignature)));
-    // the payout CEP was already used by another app on the engine: not accepted twice
-    let other = Address::generate(&w.env);
-    w.engine.consume(&other, &w.key, &m, &s);
-    assert_eq!(w.payout(rid, "rdm_valid"), Err(Error::CepAlreadyUsed));
+    // the holder cannot spoil the genuine payout receipt by spending it first
+    w.engine.consume(&w.user, &w.key, &m, &s);
+    assert_eq!(w.payout(rid, "rdm_valid"), Ok(()));
+    assert_eq!(w.payout(rid, "rdm_valid"), Err(Error::AlreadySettled));
 }

@@ -164,7 +164,8 @@ export interface Client {
 
   /**
    * Construct and simulate a confirm transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
-   * The seller saw the pesos arrive: release at once.
+   * The seller saw the pesos arrive: release at once. Confirming after a challenge gives
+   * the buyer the challenge bond too, so forcing a buyer to reveal is never free.
    */
   confirm: ({id}: {id: u64}, options?: MethodOptions) => Promise<AssembledTransaction<Result<void>>>
 
@@ -180,6 +181,13 @@ export interface Client {
    * The seller says the pesos never arrived; the buyer must now reveal the CEP.
    */
   challenge: ({id}: {id: u64}, options?: MethodOptions) => Promise<AssembledTransaction<Result<void>>>
+
+  /**
+   * Construct and simulate a reference transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
+   * What the buyer must write as the payment reference for order `id`, and nothing else
+   * that looks like one. The seller should release only for a payment carrying it.
+   */
+  reference: ({id}: {id: u64}, options?: MethodOptions) => Promise<AssembledTransaction<string>>
 
 }
 export class Client extends ContractClient {
@@ -211,9 +219,10 @@ export class Client extends ContractClient {
         "AAAAAAAAAC0iSSBwYWlkIjogcHVibGlzaGVzIG9ubHkgdGhlIGhhc2ggb2YgdGhlIENFUC4AAAAAAAAFY2xhaW0AAAAAAAACAAAAAAAAAAJpZAAAAAAABgAAAAAAAAAIY2VwX2hhc2gAAAPuAAAAIAAAAAEAAAPpAAAAAgAAB9AAAAAFRXJyb3IAAAA=",
         "AAAAAAAAAGdSZXZlYWwgdGhlIGNsYWltZWQgQ0VQIChhbnlvbmUgbWF5IHN1Ym1pdCBpdCkuIEFsc28gdXNhYmxlIGJlZm9yZSBhIGNoYWxsZW5nZQpmb3IgYW4gaW1tZWRpYXRlIHJlbGVhc2UuAAAAAAVwcm92ZQAAAAAAAAUAAAAAAAAAAmlkAAAAAAAGAAAAAAAAAAZrZXlfaWQAAAAAA+4AAAAgAAAAAAAAAANtc2cAAAAADgAAAAAAAAADc2lnAAAAAA4AAAAAAAAABHNhbHQAAAPuAAAAIAAAAAEAAAPpAAAAAgAAB9AAAAAFRXJyb3IAAAA=",
         "AAAAAAAAAFNOb2JvZHkgdG9vayB0aGUgb3JkZXIgYnkgdGhlIGRlYWRsaW5lLCBvciB0aGUgYnV5ZXIgbmV2ZXIgY2xhaW1lZCAoYm9uZCBmb3JmZWl0ZWQpLgAAAAAGcmVmdW5kAAAAAAABAAAAAAAAAAJpZAAAAAAABgAAAAEAAAPpAAAAAgAAB9AAAAAFRXJyb3IAAAA=",
-        "AAAAAAAAADFUaGUgc2VsbGVyIHNhdyB0aGUgcGVzb3MgYXJyaXZlOiByZWxlYXNlIGF0IG9uY2UuAAAAAAAAB2NvbmZpcm0AAAAAAQAAAAAAAAACaWQAAAAAAAYAAAABAAAD6QAAAAIAAAfQAAAABUVycm9yAAAA",
+        "AAAAAAAAAKJUaGUgc2VsbGVyIHNhdyB0aGUgcGVzb3MgYXJyaXZlOiByZWxlYXNlIGF0IG9uY2UuIENvbmZpcm1pbmcgYWZ0ZXIgYSBjaGFsbGVuZ2UgZ2l2ZXMKdGhlIGJ1eWVyIHRoZSBjaGFsbGVuZ2UgYm9uZCB0b28sIHNvIGZvcmNpbmcgYSBidXllciB0byByZXZlYWwgaXMgbmV2ZXIgZnJlZS4AAAAAAAdjb25maXJtAAAAAAEAAAAAAAAAAmlkAAAAAAAGAAAAAQAAA+kAAAACAAAH0AAAAAVFcnJvcgAAAA==",
         "AAAAAAAAAGxBbnlvbmU6IHNldHRsZSBhbiB1bmNoYWxsZW5nZWQgY2xhaW0gYWZ0ZXIgdGhlIHdpbmRvdywgb3IgYW4gdW5hbnN3ZXJlZCBjaGFsbGVuZ2UKYWZ0ZXIgdGhlIHJldmVhbCBkZWFkbGluZS4AAAAIZmluYWxpemUAAAABAAAAAAAAAAJpZAAAAAAABgAAAAEAAAPpAAAH0AAAAAZTdGF0dXMAAAAAB9AAAAAFRXJyb3IAAAA=",
         "AAAAAAAAAEtUaGUgc2VsbGVyIHNheXMgdGhlIHBlc29zIG5ldmVyIGFycml2ZWQ7IHRoZSBidXllciBtdXN0IG5vdyByZXZlYWwgdGhlIENFUC4AAAAACWNoYWxsZW5nZQAAAAAAAAEAAAAAAAAAAmlkAAAAAAAGAAAAAQAAA+kAAAACAAAH0AAAAAVFcnJvcgAAAA==",
+        "AAAAAAAAAKJXaGF0IHRoZSBidXllciBtdXN0IHdyaXRlIGFzIHRoZSBwYXltZW50IHJlZmVyZW5jZSBmb3Igb3JkZXIgYGlkYCwgYW5kIG5vdGhpbmcgZWxzZQp0aGF0IGxvb2tzIGxpa2Ugb25lLiBUaGUgc2VsbGVyIHNob3VsZCByZWxlYXNlIG9ubHkgZm9yIGEgcGF5bWVudCBjYXJyeWluZyBpdC4AAAAAAAlyZWZlcmVuY2UAAAAAAAABAAAAAAAAAAJpZAAAAAAABgAAAAEAAAAQ",
         "AAAAAAAAAAAAAAANX19jb25zdHJ1Y3RvcgAAAAAAAAEAAAAAAAAABnBhcmFtcwAAAAAH0AAAAAZQYXJhbXMAAAAAAAA=" ]),
       options
     )
@@ -227,6 +236,7 @@ export class Client extends ContractClient {
         refund: this.txFromJSON<Result<void>>,
         confirm: this.txFromJSON<Result<void>>,
         finalize: this.txFromJSON<Result<Status>>,
-        challenge: this.txFromJSON<Result<void>>
+        challenge: this.txFromJSON<Result<void>>,
+        reference: this.txFromJSON<string>
   }
 }

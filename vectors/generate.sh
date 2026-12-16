@@ -8,7 +8,7 @@ if [ ! -d wycheproof ]; then
   (cd wycheproof && git sparse-checkout set testvectors_v1)
 fi
 export WYCHEPROOF="$PWD/wycheproof"
-for g in make_vectors make_cep_cases make_opt_cases make_opt_k1 make_mint_cases make_mint_k1 make_uk_cases \
+for g in make_vectors make_cep_cases make_opt_cases make_opt_k1 make_mint_cases make_mint_k1 make_uk_cases make_attack_cases \
          make_ecdsa_vector make_pss_cases make_wycheproof_rs512 make_engine_vectors make_k1_edge; do
   echo "== $g"; python3 "gen/$g.py"
 done

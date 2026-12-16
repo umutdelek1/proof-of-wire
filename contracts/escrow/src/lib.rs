@@ -12,11 +12,15 @@
 //!
 //! Happy path: no personal data on-chain and no RSA cost. Disputes: the same checks as
 //! the proof-required escrow (beneficiary, payer, amount, reference, time, signature).
+//!
+//! One payment, one order: the bank document must carry exactly one PoW reference, and that
+//! reference names this contract and this order (`reference(id)`, see contracts/reference).
 #![no_std]
 use soroban_sdk::{
-    contract, contracterror, contractimpl, contracttype, token, xdr::ScErrorType, Address, Bytes, BytesN, Env,
-    IntoVal, Symbol, Val, Vec,
+    contract, contracterror, contractimpl, contracttype, token, xdr::ScErrorType, Address, Bytes, BytesN, Env, Executable,
+    IntoVal, String, Symbol, Val, Vec,
 };
+use pow_reference::{names_only, Reference};
 
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
@@ -125,9 +129,13 @@ enum DataKey {
 const MX_OFFSET: u64 = 6 * 3600;
 const SKEW: u64 = 600;
 const GRACE: u64 = 3600;
+/// Longest time an order may stay open. Also keeps `deadline + GRACE` far from overflow.
+const MAX_OPEN: u64 = 30 * 86_400;
 const MAX_MSG: usize = 2048;
 const N_FIELDS: usize = 46;
-const F_FECHA: usize = 3;
+/// Calendar date of the credit. Field 3 is the SPEI *operation* date, which is already the
+/// next business day for a payment made in the evening.
+const F_FECHA: usize = 4;
 const F_HORA: usize = 5;
 const F_CLABE_ORD: usize = 10;
 const F_CLABE_BEN: usize = 15;
@@ -156,7 +164,13 @@ impl PowEscrow {
     pub fn open(env: Env, seller: Address, token: Address, amount: i128, minor: i128, rail: u32,
                 payee_commit: BytesN<32>, deadline: u64, strict: bool) -> Result<u64, Error> {
         seller.require_auth();
-        if amount <= 0 || minor <= 0 || deadline <= env.ledger().timestamp() || rail > RAIL_FPS {
+        let now = env.ledger().timestamp();
+        if amount <= 0 || minor <= 0 || deadline <= now || deadline > now + MAX_OPEN || rail > RAIL_FPS {
+            return Err(Error::InvalidParams);
+        }
+        // Stellar assets only (USDC and any other classic asset). Their code is the network's own:
+        // no transfer fee and no call back into this contract.
+        if token.executable() != Some(Executable::StellarAsset) {
             return Err(Error::InvalidParams);
         }
         token::TokenClient::new(&env, &token).transfer(&seller, &env.current_contract_address(), &amount);
@@ -209,7 +223,8 @@ impl PowEscrow {
         Ok(())
     }
 
-    /// The seller saw the pesos arrive: release at once.
+    /// The seller saw the pesos arrive: release at once. Confirming after a challenge gives
+    /// the buyer the challenge bond too, so forcing a buyer to reveal is never free.
     pub fn confirm(env: Env, id: u64) -> Result<(), Error> {
         let mut e = Self::load(&env, id)?;
         e.seller.require_auth();
@@ -221,10 +236,7 @@ impl PowEscrow {
         let t = token::TokenClient::new(&env, &e.token);
         let me = env.current_contract_address();
         let buyer = e.buyer.clone().unwrap();
-        t.transfer(&me, &buyer, &(e.amount + e.amount * p.buyer_bond_bps / 10_000));
-        if challenged && e.cbond > 0 {
-            t.transfer(&me, &e.seller, &e.cbond);
-        }
+        t.transfer(&me, &buyer, &(e.amount + e.amount * p.buyer_bond_bps / 10_000 + e.cbond));
         e.status = Status::Released;
         Self::save(&env, id, &e);
         Ok(())
@@ -347,8 +359,18 @@ impl PowEscrow {
         Self::load(&env, id)
     }
 
+    /// What the buyer must write as the payment reference for order `id`, and nothing else
+    /// that looks like one. The seller should release only for a payment carrying it.
+    pub fn reference(env: Env, id: u64) -> String {
+        let r = Self::want(&env, id);
+        String::from_bytes(&env, r.as_slice())
+    }
+
     // -------------------------------------------------------------- internal
 
+    fn want(env: &Env, id: u64) -> Reference {
+        Reference::new(env, &env.current_contract_address(), pow_reference::ESCROW, id)
+    }
     fn params(env: &Env) -> Params {
         env.storage().instance().get(&DataKey::Params).unwrap()
     }
@@ -377,9 +399,7 @@ impl PowEscrow {
         if parse_minor(p.get(F_MONTO))? != e.minor {
             return Err(Error::WrongAmount);
         }
-        let mut rf = [0u8; 24];
-        let rl = fmt_ref(b"BYB", id, &mut rf);
-        if !contains_token(p.get(F_CONCEPTO), &rf[..rl]) {
+        if !names_only(&[p.get(F_CONCEPTO)], &Self::want(env, id)) {
             return Err(Error::MissingReference);
         }
         let ts = cep_timestamp(p.get(F_FECHA), p.get(F_HORA))?;
@@ -417,9 +437,7 @@ impl PowEscrow {
         if pay.minor != e.minor {
             return Err(Error::WrongAmount);
         }
-        let mut rf = [0u8; 24];
-        let rl = fmt_ref(b"BYB", id, &mut rf);
-        if !pay.has_reference(&rf[..rl])? {
+        if !pay.names_only(&Self::want(env, id))? {
             return Err(Error::MissingReference);
         }
         if pay.time + SKEW < e.taken_at {
@@ -443,7 +461,7 @@ impl PowEscrow {
                     1 => Error::UnknownBankKey,
                     2 => Error::BankKeyNotActive,
                     4 => Error::Malformed,
-                    5 => Error::WrongState, // this receipt was already used, here or by another app
+                    5 => Error::WrongState, // this receipt was already used here
                     _ => Error::BadSignature,
                 })
             }
@@ -480,18 +498,23 @@ impl Parsed {
         }
         let mut buf = [0u8; MAX_MSG];
         msg.copy_into_slice(&mut buf[..len]);
+        // Exactly 46 separators, the last one ending the string, as in the public sample CEPs we checked. A '|' typed
+        // into the payment concept would shift the fields after it, so extra ones are refused.
         let mut s = [0usize; N_FIELDS + 1];
-        let mut k = 1;
+        let mut k = 0;
         for i in 0..len {
             if buf[i] == b'|' {
-                s[k] = i + 1;
-                k += 1;
-                if k > N_FIELDS {
-                    return Ok(Parsed { buf, s });
+                if k == N_FIELDS {
+                    return Err(Error::Malformed);
                 }
+                k += 1;
+                s[k] = i + 1;
             }
         }
-        Err(Error::Malformed)
+        if k != N_FIELDS || s[k] != len {
+            return Err(Error::Malformed);
+        }
+        Ok(Parsed { buf, s })
     }
     fn get(&self, i: usize) -> &[u8] {
         &self.buf[self.s[i]..self.s[i + 1] - 1]
@@ -514,40 +537,6 @@ fn parse_minor(x: &[u8]) -> Result<i128, Error> {
         v = v * 10 + (c - b'0') as i128;
     }
     Ok(v)
-}
-
-fn fmt_ref(prefix: &[u8; 3], id: u64, out: &mut [u8; 24]) -> usize {
-    out[..3].copy_from_slice(prefix);
-    let mut tmp = [0u8; 20];
-    let (mut v, mut n) = (id, 0);
-    loop {
-        tmp[n] = b'0' + (v % 10) as u8;
-        v /= 10;
-        n += 1;
-        if v == 0 {
-            break;
-        }
-    }
-    for i in 0..n {
-        out[3 + i] = tmp[n - 1 - i];
-    }
-    3 + n
-}
-
-fn contains_token(hay: &[u8], needle: &[u8]) -> bool {
-    if needle.len() > hay.len() {
-        return false;
-    }
-    let alnum = |c: u8| c.is_ascii_alphanumeric();
-    for i in 0..=hay.len() - needle.len() {
-        if &hay[i..i + needle.len()] == needle
-            && (i == 0 || !alnum(hay[i - 1]))
-            && (i + needle.len() == hay.len() || !alnum(hay[i + needle.len()]))
-        {
-            return true;
-        }
-    }
-    false
 }
 
 fn digits(x: &[u8]) -> Result<u64, Error> {
@@ -583,5 +572,7 @@ mod uk;
 
 #[cfg(test)]
 mod test;
+#[cfg(test)]
+mod attacks;
 #[cfg(test)]
 mod test_uk;

@@ -55,6 +55,15 @@ test('UK: a pending payment is refused as NotSettled and refunded; a settled one
   await shot(page, 'uk-released');
 });
 
+test('SPEI: one transfer that names two orders pays for neither', async ({ page }) => {
+  await toClaimed(page, 'MX', 'Names two orders');
+  await press(page, 'Challenge');
+  await press(page, 'Prove payment');
+  await expect(page.locator('#checks')).toContainText('MissingReference');
+  await page.waitForTimeout(1200);
+  await shot(page, 'spei-two-orders');
+});
+
 test('SPEI with a wallet as the buyer: nobody challenges, released, receipt never shown', async ({ page }) => {
   const w = await installFakeVarial(page);
   await page.goto('./');
@@ -69,14 +78,14 @@ test('SPEI with a wallet as the buyer: nobody challenges, released, receipt neve
   await shot(page, 'wallet-released');
 });
 
-test('Mint: launch, deposit, three failed attacks, redeem, payout', async ({ page }) => {
+test('Mint: launch, deposit, four failed attacks, redeem, payout', async ({ page }) => {
   await page.goto('./#/mint');
   await press(page, 'Launch a mint');
   await page.getByRole('button', { name: 'Deposit by SPEI' }).click({ timeout: 240_000 });
   await page.getByRole('button', { name: 'Mint', exact: true }).click();
   await expect(page.locator('.pow-stamp')).toHaveText('Minted');
   const tries = page.getByRole('button', { name: 'Try it' });
-  for (const [i, error] of ['BadSignature', 'BadSignature', 'CepAlreadyUsed'].entries()) {
+  for (const [i, error] of ['BadSignature', 'BadSignature', 'CepAlreadyUsed', 'NoticeNotOver'].entries()) {
     await expect(tries.nth(i)).toBeEnabled();
     await tries.nth(i).click();
     await expect(page.locator('.attack').nth(i)).toContainText(error);

@@ -17,6 +17,8 @@ const AMT: i128 = 300_0000000; // 300 USDC for £250.00
 const BOND: i128 = AMT * 2000 / 10_000;
 const CBOND: i128 = AMT * 200 / 10_000;
 const PENCE: i128 = 25_000;
+/// Fixed, so that receipts naming it can be signed in advance (vectors/gen/powref.py).
+const HERE: &str = "CDPON5UQX6O6Y365VDW3JQVIQB3XDWJEUDKF4BDY74FFJ37VR57I2F4G";
 const SALT: [u8; 32] = [5u8; 32];
 
 fn hex(s: &str) -> std::vec::Vec<u8> {
@@ -58,7 +60,7 @@ fn setup_rail(rail: u32) -> U {
                                  &Bytes::from_slice(&env, &hex(&jstr(&j, 0, "n"))), &Bytes::from_slice(&env, &hex(&jstr(&j, 0, "r2"))));
     let params = Params { engine: engine.address.clone(), issuer: Symbol::new(&env, "MX_BANXICO"), uk_issuer: Symbol::new(&env, "GB_OB"),
                           window: WINDOW, reveal: REVEAL, buyer_bond_bps: 2000, challenge_bond_bps: 200 };
-    let c = PowEscrowClient::new(&env, &env.register(PowEscrow, (params,)));
+    let c = PowEscrowClient::new(&env, &env.register_at(&Address::from_str(&env, HERE), PowEscrow, (params,)));
     let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
     let t = TokenClient::new(&env, &sac.address());
     let (seller, buyer) = (Address::generate(&env), Address::generate(&env));
@@ -177,7 +179,7 @@ fn u04_a_receipt_from_one_rail_never_settles_the_other() {
     let (m, s) = u.case("v3_valid");
     u.claim_challenge(&m);
     assert!(u.prove(&u.key, &m, &s).is_err());
-    assert_eq!(u.engine.used_by(&u.env.crypto().sha256(&m).to_bytes()), None);
+    assert!(!u.engine.used(&u.c.address, &u.env.crypto().sha256(&m).to_bytes()));
 }
 
 #[test]
@@ -209,13 +211,12 @@ fn u05_only_gb_open_banking_ps256_keys_count_for_the_uk_rail() {
 }
 
 #[test]
-fn u06_one_bank_response_one_use() {
+fn u06_a_response_used_by_another_app_still_proves_this_order() {
     let u = setup();
     let (m, s) = u.case("v3_valid");
-    let other_app = Address::generate(&u.env);
-    u.engine.consume(&other_app, &u.key, &m, &s);
+    u.engine.consume(&Address::generate(&u.env), &u.key, &m, &s);
     u.claim_challenge(&m);
-    assert_eq!(u.prove(&u.key, &m, &s), Err(Error::WrongState));
+    assert_eq!(u.prove(&u.key, &m, &s), Ok(()));
 }
 
 #[test]

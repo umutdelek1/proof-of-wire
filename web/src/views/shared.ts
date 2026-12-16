@@ -17,7 +17,7 @@ export const txTable = (rows: AnyTx[], caption: string) => html`<div class="scro
     <td>${r.error ? html`Refused <code>${r.error}</code>` : r.hash ? txLink(r.hash) : nothing}</td><td class="num">${cpuText(r.cpu)}</td></tr>`)}</tbody></table></div>`;
 
 type RawStep = { fn: string; ok: boolean; cpu_instructions?: number | null; tx?: string; error_name?: string | null; contract_error?: number | null };
-type RawFlow = { name: string; steps: RawStep[]; order_id?: number; final_status?: string };
+type RawFlow = { name: string; steps: RawStep[]; order_id?: number; reference?: string; final_status?: string };
 const flows = deployment.flows as unknown as RawFlow[];
 const rows = (f: RawFlow): AnyTx[] => f.steps.map((s) => ({ fn: s.fn, hash: s.tx ?? '', cpu: s.cpu_instructions ?? undefined, error: s.ok ? undefined : s.error_name ?? 'Error' }));
 
@@ -27,7 +27,7 @@ export const recorded = flows.filter((f) => f.order_id).map((f) => {
   const bad = f.steps.find((s) => !s.ok);
   const disputed = f.steps.some((s) => s.fn === 'challenge');
   return {
-    id: String(f.order_id), rail, usdc: '300.00', fiat: rail ? '250.00' : '1500.00', status: f.final_status ?? '', disputed,
+    id: String(f.order_id), reference: f.reference ?? '', rail, usdc: '300.00', fiat: rail ? '250.00' : '1500.00', status: f.final_status ?? '', disputed,
     verdict: !disputed ? undefined : bad ? { ok: false, code: bad.contract_error ?? undefined, name: bad.error_name ?? undefined } : { ok: true },
     title: !disputed ? 'Nobody disputed; the receipt stayed private' : bad ? 'Disputed with a forged receipt' : 'Disputed, then proven with the signed receipt',
     txs: rows(f),

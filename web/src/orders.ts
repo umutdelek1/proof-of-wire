@@ -9,7 +9,6 @@ import { clock, mask, money, type Check, type Row, type Stamp } from './ui.ts';
 import { wallet } from './wallet.ts';
 
 const E = NAMES.escrow;
-export const reference = (o: Pick<Order, 'id'>) => `BYB${o.id}`;
 export const terminal = (o: Order) => o.chain.status === 'Released' || o.chain.status === 'Refunded';
 export const bond = (usdc: string, bps: bigint) => (units(usdc) * bps) / 10_000n;
 export const buyerBond = (usdc: string) => bond(usdc, BUYER_BOND_BPS);
@@ -43,8 +42,9 @@ export async function open(d: Draft): Promise<Order> {
     seller, token: s.usdc!, amount: units(d.usdc), minor: units(d.fiat, 2), rail: d.rail,
     payee_commit: buf(await commit(salt, R.seller)), deadline: BigInt(deadline), strict: false,
   }, o), E, txs);
+  const { value: reference } = await simulate<string>((o) => escrow(contract).reference({ id }, o), E);
   const order: Order = {
-    id: String(id), escrow: contract, rail: d.rail, usdc: d.usdc, fiat: d.fiat, seller, buyer, salt: hex(salt), created: now(), txs, verdicts: [],
+    id: String(id), reference, escrow: contract, rail: d.rail, usdc: d.usdc, fiat: d.fiat, seller, buyer, salt: hex(salt), created: now(), txs, verdicts: [],
     chain: { status: 'Open', taken_at: 0, claimed_at: 0, reveal_by: 0, deadline, challenged: false },
   };
   state.orders.unshift(order);
@@ -84,7 +84,8 @@ export async function pay(o: Order, scenario: Scenario) {
   const amount = scenario === 'short' ? (Number(o.fiat) / 2).toFixed(2) : o.fiat;
   const from = scenario === 'third' ? R.third : R.buyer;
   const status = o.rail === 1 ? (scenario === 'pending' ? 'AcceptedSettlementInProcess' : 'AcceptedSettlementCompleted') : undefined;
-  const ref = reference(o);
+  // One transfer that names two orders: the contract must accept it for neither.
+  const ref = scenario === 'double' ? `${o.reference} ${o.reference.replace(/\d+$/, String(Number(o.id) + 1))}` : o.reference;
   const doc = o.rail === 0
     ? cep({ time, beneficiary: R.seller, payer: from, concepto: `PAGO ${ref}`, monto: amount })
     : ukPayment({ time, creditor: R.seller.split(':') as UkAccount, debtor: from.split(':') as UkAccount, amount, reference: ref, status });
@@ -112,6 +113,7 @@ export const SCENARIOS: Record<Scenario, { title: string; text: string; rails: R
   exact: { title: 'Pays correctly', text: 'Exact amount, own account, right reference', rails: [0, 1] },
   short: { title: 'Pays half', text: 'The bank signs a smaller amount', rails: [0, 1] },
   third: { title: 'Someone else pays', text: 'A third party’s account, the triangulation scam', rails: [0, 1] },
+  double: { title: 'Names two orders', text: 'One transfer, two order references', rails: [0, 1] },
   pending: { title: 'Payment still pending', text: 'The bank signs it as not settled', rails: [1] },
 };
 
@@ -127,10 +129,10 @@ export function rules(rail: Rail, p: Facts, opt: { paidIn?: string } = {}): { te
     { text: 'Paid to the seller', why: mask(p.to), codes: [7] },
     { text: 'Paid from the buyer’s account', why: mask(p.from), codes: [16] },
     { text: 'Exact amount', why: `${money(p.amount)} ${R.fiat}`, codes: [8] },
-    { text: 'Names this order', why: p.reference, codes: [9] },
+    { text: 'Names this order and no other', why: p.reference, codes: [9] },
     { text: 'Paid in the time window', why: p.time ? clock(p.time) : opt.paidIn ?? 'in window', codes: [10, 11] },
     { text: `Signed by ${R.bank}’s registered key`, why: R.scheme, codes: [3, 4, 5] },
-    { text: 'Never used before, in any app', why: 'one use', codes: [2] },
+    { text: 'Not used before', why: 'one use', codes: [2] },
   ];
 }
 export function checklist(rail: Rail, p: Facts, verdict: { ok: boolean; code?: number; name?: string }): Check[] {
@@ -140,7 +142,7 @@ export function checklist(rail: Rail, p: Facts, verdict: { ok: boolean; code?: n
   return list.slice(0, verdict.ok ? undefined : at + 1).map((r, i) => (verdict.ok || i < at ? { ...r, ok: true }
     : { ...r, ok: false, error: verdict.name, plain: ERROR_TEXT[verdict.name ?? ''] }));
 }
-const STAMPS: Record<string, string> = { BadSignature: 'Forged', WrongPayer: 'Wrong payer', WrongAmount: 'Wrong amount', NotSettled: 'Not settled', TooLate: 'Too late' };
+const STAMPS: Record<string, string> = { BadSignature: 'Forged', WrongPayer: 'Wrong payer', WrongAmount: 'Wrong amount', NotSettled: 'Not settled', MissingReference: 'Wrong reference', TooLate: 'Too late' };
 export const stamp = (v?: { ok: boolean; name?: string }): Stamp | undefined =>
   v && (v.ok ? { tone: 'verified', text: 'Verified' } : { tone: 'refused', text: STAMPS[v.name ?? ''] ?? 'Refused' });
 

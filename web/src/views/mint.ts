@@ -52,7 +52,7 @@ function running(l: Lab) {
         <section class="card">
           <h2 class="title">Deposit pesos, mint wMXN</h2>
           ${!d || d.minted ? html`
-            <p>The depositor sends pesos to the reserve account <span class="chip">${mask(RESERVE)}</span> with the reference <span class="chip">MNT${l.account}</span>. No real money moves.</p>
+            <p>The depositor sends pesos to the reserve account <span class="chip">${mask(RESERVE)}</span> with the reference <span class="chip">${l.reference}</span>. No real money moves.</p>
             ${money2('dep', 'Deposit', 'MXN', view.dep, (v) => { view.dep = v; })}
             <div class="row">${button('primary', 'Deposit by SPEI', () => run('The demo bank is signing', () => deposit(fix(view.dep))), { disabled: off || !valid(view.dep, 100000) })}
               ${valid(view.dep, 100000) ? '' : html`<span class="body-s muted">Up to 100,000.00 MXN, the contract’s daily cap</span>`}</div>`
@@ -61,7 +61,7 @@ function running(l: Lab) {
           ${feedback()}
         </section>
         <section class="card">
-          <div><h2 class="title">Try to print money</h2><p class="muted">You hold the admin key of this mint. See whether it helps.</p></div>
+          <div><h2 class="title">Try to cheat the holders</h2><p class="muted">You hold the admin key of this mint. See whether it helps.</p></div>
           <div>${(Object.keys(ATTACKS) as (keyof typeof ATTACKS)[]).map((k) => {
             const a = ATTACKS[k], t = tried(a.title), blocked = k === 'reuse' ? !l.lastMinted : false;
             return html`<div class="attack"><span><b>${a.title}</b><br><span class="body-s muted">${blocked ? 'Mint once first, then try this' : a.text}</span></span>
@@ -81,7 +81,7 @@ function running(l: Lab) {
       </div>
       <div class="col">
         ${d ? receipt({ issuer: 'Banxico', doc: RAILS[0].doc, code: 'MX', scheme: 'RS512', stamp: d.minted ? { tone: 'verified', text: 'Minted' } : undefined,
-          fields: [['To', `${mask(RESERVE)} (reserve)`], ['From', mask(DEPOSITOR)], ['Amount', `${money(d.amount)} MXN`], ['Ref', `MNT${l.account}`], ['Time', clock(d.time)]] })
+          fields: [['To', `${mask(RESERVE)} (reserve)`], ['From', mask(DEPOSITOR)], ['Amount', `${money(d.amount)} MXN`], ['Ref', l.reference!], ['Time', clock(d.time)]] })
           : html`<p class="notice body-s">The deposit receipt appears here.</p>`}
         <section><h2 class="title">On testnet</h2>${txTable([...l.txs].reverse(), 'Transactions of your mint')}</section>
       </div>

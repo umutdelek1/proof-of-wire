@@ -46,7 +46,7 @@ export const ERROR_TEXT: Record<string, string> = {
   Malformed: 'The document is not in the bank’s format',
   WrongBeneficiary: 'Paid to an account that is not the seller’s',
   WrongAmount: 'The amount paid is not the amount agreed',
-  MissingReference: 'The payment does not carry this reference',
+  MissingReference: 'The payment must name this, and nothing else',
   PaymentBeforeTake: 'Paid before the order was taken',
   PaymentTooLate: 'Paid after the deadline',
   TooEarly: 'The window is still open',
@@ -56,6 +56,7 @@ export const ERROR_TEXT: Record<string, string> = {
   NotSettled: 'The bank has not settled this payment',
   CepAlreadyUsed: 'This receipt was already used once',
   CapExceeded: 'Over today’s minting cap',
-  BondTooSmall: 'The bond would not cover this redemption',
+  BondTooSmall: 'The bond would not cover this',
   Halted: 'Minting is halted after a default',
+  NoticeNotOver: 'A withdrawal must be announced more than a week ahead',
 };

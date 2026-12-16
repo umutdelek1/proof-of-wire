@@ -41,7 +41,7 @@ function panel(o: Order): Panel {
     const list = (Object.keys(SCENARIOS) as Scenario[]).filter((s) => SCENARIOS[s].rails.includes(o.rail));
     if (!list.includes(scenario)) scenario = 'exact';
     return {
-      title: `The buyer pays by ${R.short}`, who: html`The demo bank, which signs a record of whatever really happens`, text: 'Choose what the buyer does. No real money moves.',
+      title: `The buyer pays by ${R.short}`, who: html`The demo bank, which signs a record of whatever really happens`, text: html`The transfer must carry the reference <span class="chip">${o.reference}</span>: it names this order in this contract only. Choose what the buyer does. No real money moves.`,
       extra: html`<fieldset ?disabled=${off}><legend class="label">What the buyer does</legend><div class="choices">${list.map((s) => html`
         <label class="choice"><input type="radio" name="scenario" value=${s} .checked=${scenario === s} @change=${() => { scenario = s; refresh(); }}>
           <b>${SCENARIOS[s].title}</b><span class="body-s muted">${SCENARIOS[s].text}</span></label>`)}</div></fieldset>`,
@@ -62,7 +62,7 @@ function panel(o: Order): Panel {
     const yes = () => run(busyText(o.seller, 'Confirming'), () => confirm(o)), no = () => run(busyText(o.seller, 'Challenging'), () => challenge(o));
     return {
       title: 'The seller checks their bank', who: seller,
-      text: fine ? `The money arrived. Confirm to release now, or challenge anyway with a ${bondS} bond to see the contract check the bank’s signature.`
+      text: fine ? `The money arrived with the reference ${o.reference}. Confirm to release now, or challenge anyway with a ${bondS} bond to see the contract check the bank’s signature.`
         : `The money did not arrive as agreed. Challenge with a ${bondS} bond, and the buyer has to show the signed document.`,
       extra: notice('pending', html`Challenge window closes in <span class="chip">${countdown(left)}</span>`),
       actions: html`${button(fine ? 'primary' : 'secondary', 'Confirm payment', yes, { disabled: off })}${button(fine ? 'secondary' : 'primary', 'Challenge', no, { disabled: off })}`,
@@ -100,7 +100,7 @@ export function order(id: string) {
   if (!o) return html`<div><h1 class="heading" tabindex="-1">Order not found</h1><p class="muted">Orders are kept in the browser that opened them.</p></div><a class="open" href="#/">All orders ${icon.arrow()}</a>`;
   const R = RAILS[o.rail], p = panel(o), last = o.verdicts.at(-1);
   return html`
-    <div class="row between"><div><a class="open" href="#/">All orders</a><h1 class="heading" tabindex="-1">Order BYB${o.id}</h1></div>${pill(o.chain.status)}</div>
+    <div class="row between"><div><a class="open" href="#/">All orders</a><h1 class="heading" tabindex="-1">Order ${o.id}</h1></div>${pill(o.chain.status)}</div>
     <div class="two">
       <div class="col">
         <div class="card">

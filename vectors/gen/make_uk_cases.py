@@ -1,6 +1,8 @@
 # Synthetic UK Open Banking payment responses, PS256-signed by a fake "bank" key.
 # No real bank, account or person. Output: uk_cases.json
 import json, base64, copy, datetime as dt
+import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from powref import BYB, MNT, RDM, ESCROW2
 from cryptography.hazmat.primitives.asymmetric import rsa, padding
 from cryptography.hazmat.primitives import hashes
 T_OPEN = 1_797_267_600
@@ -24,7 +26,7 @@ def v3(**kw):
              "InstructedAmount": {"Amount": "250.00", "Currency": "GBP"},
              "DebtorAccount": acct(BUYER, "Buyer Synthetic"),
              "CreditorAccount": acct(SELLER, "Seller Synthetic"),
-             "RemittanceInformation": {"Reference": "BYB1", "Unstructured": "USDC order"}}},
+             "RemittanceInformation": {"Reference": BYB(1), "Unstructured": "USDC order"}}},
          "Links": {"Self": "https://api.synthetic-bank.example/open-banking/v3.1/pisp/domestic-payments/58923-001"}, "Meta": {}}
     return d
 def v4get():
@@ -33,7 +35,7 @@ def v4get():
     del D["Initiation"]["DebtorAccount"]
     D["Debtor"] = acct(BUYER, "Buyer Synthetic")
     D["Initiation"]["RemittanceInformation"] = {"Unstructured": ["USDC order"],
-        "Structured": [{"CreditorReferenceInformation": {"Reference": "BYB1"}}]}
+        "Structured": [{"CreditorReferenceInformation": {"Reference": BYB(1)}}]}
     return d
 cases = {}
 def add(name, doc, key=bank, raw=None, pretty=False):
@@ -58,10 +60,10 @@ add('other_creditor', mod(lambda D: D["Initiation"].update(CreditorAccount=acct(
 add('third_party', mod(lambda D: D["Initiation"].update(DebtorAccount=acct(OTHER, "Someone Else"))))
 add('no_debtor', mod(lambda D: D["Initiation"].pop("DebtorAccount")))
 add('debtor_conflict', mod(lambda D: D.update(Debtor=acct(OTHER, "Someone Else"))))
-add('wrong_ref', mod(lambda D: D["Initiation"]["RemittanceInformation"].update(Reference="BYB17")))
+add('wrong_ref', mod(lambda D: D["Initiation"]["RemittanceInformation"].update(Reference=BYB(17))))
 def ref_in_name(D):
     D["Initiation"]["RemittanceInformation"]["Reference"] = "INV 7781"
-    D["Initiation"]["CreditorAccount"]["Name"] = "BYB1"
+    D["Initiation"]["CreditorAccount"]["Name"] = BYB(1)
 add('ref_only_in_name', mod(ref_in_name))
 def charges(D):
     D["Initiation"]["InstructedAmount"]["Amount"] = "1.00"
@@ -88,13 +90,13 @@ cases['legacy_unencoded'] = {"si": si.decode(), "sig": bank.sign(si, padding.PSS
 
 # --- targeted cases (mutation survivors) ---
 cv = lambda: json.dumps(v3(), separators=(',', ':'))
-add('escaped_reference', None, raw=cv().replace('"Reference":"BYB1"', '"Reference":"BYB\\u0031"').encode())
+add('escaped_reference', None, raw=cv().replace('"Reference":"%s"' % BYB(1), '"Reference":"%s\\u0031"' % BYB('')).encode())
 add('trailing_garbage', None, raw=(cv() + ' x').encode())
 add('bad_literal', None, raw=cv().replace('"Meta":{}', '"Meta":{"flag":tru}').encode())
 add('control_char', None, raw=cv().replace('"Unstructured":"USDC order"', '"Unstructured":"USDC\norder"').encode())
 def two_refs(D):
     D["Initiation"]["RemittanceInformation"]["Structured"] = [{"CreditorReferenceInformation": {"Reference": "INV-7781"}},
-                                                            {"CreditorReferenceInformation": {"Reference": "BYB1"}}]
+                                                            {"CreditorReferenceInformation": {"Reference": BYB(1)}}]
 add('ref_in_second_structured', mod(two_refs, v4get))
 r2 = lambda n: pow(2, 4096, n).to_bytes(256, 'big').hex()
 nb = bank.public_key().public_numbers().n; nr = rogue.public_key().public_numbers().n

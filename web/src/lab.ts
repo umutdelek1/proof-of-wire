@@ -10,13 +10,13 @@ import { wallet } from './wallet.ts';
 
 const M = NAMES.mint;
 export const RESERVE = '646180000000000100', DEPOSITOR = '012180000000000002';
-const BOND = 100n * 10_000_000n; // 100.00 USDC
+const BOND = 1000n * 10_000_000n; // 1,000.00 USDC
 const CFG = deployment.mint_config;
 export const RATE = BigInt(CFG.rate);
 export const coverFor = (centavos: bigint) => (centavos * RATE * 120n) / 100n;
 
 export const LAUNCH_STEPS = ['Prepare the demo accounts', 'Create issuer, admin and depositor', 'Create the wMXN token contract', 'Deploy PoW Mint from the same WASM',
-  'Make the contract the only minter', 'Lock the issuer account for good', 'Post a 100.00 USDC redemption bond', 'Open the depositor’s account'] as const;
+  'Make the contract the only minter', 'Lock the issuer account for good', 'Post a 1,000.00 USDC redemption bond', 'Open the depositor’s account'] as const;
 
 const wmxn = (l: Lab) => new Asset('WMXN', addr(l.issuer));
 
@@ -85,6 +85,7 @@ export async function launch() {
   if (l.stage === 7) {
     const payer_commit = buf(await commit(fromHex(l.salt), DEPOSITOR));
     const id = await send<bigint>('open_account', (o) => mint(l.mint!, D).open_account({ user: D, payer_commit }, o), M, l.txs, A);
+    l.reference = (await simulate<string>((o) => mint(l.mint!).deposit_reference({ account: id }, o), M)).value;
     l.account = String(id);
     next();
   }
@@ -94,7 +95,7 @@ export async function deposit(amount: string) {
   const l = state.lab!;
   await syncClock().catch(() => {});
   const time = now();
-  const doc = cep({ time, beneficiary: RESERVE, payer: DEPOSITOR, concepto: `DEPOSITO MNT${l.account}`, monto: amount });
+  const doc = cep({ time, beneficiary: RESERVE, payer: DEPOSITOR, concepto: `DEPOSITO ${l.reference}`, monto: amount });
   l.deposit = { amount, time, doc: b64(doc), sig: b64(await signCep((await bankKeys()).mx, doc)), minted: false };
   l.attempts = [];
   save();
@@ -115,20 +116,23 @@ export const ATTACKS = {
   self: { title: 'Sign a deposit yourself', text: 'A perfect receipt for 100,000.00 MXN, signed with a key you made' },
   edit: { title: 'Edit the amount', text: 'The bank’s real receipt, changed to 100,000.00 MXN' },
   reuse: { title: 'Use a receipt twice', text: 'The receipt that already minted once' },
+  bond: { title: 'Take the bond', text: 'Withdraw the whole 1,000.00 USDC bond right now' },
 } as const;
 
 /** Try to mint with the issuer's own admin key and no new deposit. Simulated: a refusal costs nothing. */
 export async function attack(kind: keyof typeof ATTACKS) {
   const l = state.lab!, A = addr(l.admin), keys = await bankKeys();
-  const make = (amount: string) => cep({ time: now(), beneficiary: RESERVE, payer: DEPOSITOR, concepto: `DEPOSITO MNT${l.account}`, monto: amount });
-  let doc: Uint8Array = make('100000.00'), sig: Uint8Array;
+  const make = (amount: string) => cep({ time: now(), beneficiary: RESERVE, payer: DEPOSITOR, concepto: `DEPOSITO ${l.reference}`, monto: amount });
+  let doc: Uint8Array = make('100000.00'), sig: Uint8Array = new Uint8Array(256);
   if (kind === 'self') sig = await signCep(keys.rogue, make('100000.00'));
   else if (kind === 'edit') sig = fromB64((l.deposit ?? l.lastMinted)?.sig ?? b64(await signCep(keys.mx, make('1.00'))));
-  else { doc = fromB64(l.lastMinted!.doc); sig = fromB64(l.lastMinted!.sig); }
+  else if (kind === 'reuse') { doc = fromB64(l.lastMinted!.doc); sig = fromB64(l.lastMinted!.sig); }
+  const call = kind === 'bond' ? (o: { fee: string; timeoutInSeconds: number }) => mint(l.mint!, A).withdraw_bond({ to: A, amount: BOND }, o)
+    : (o: { fee: string; timeoutInSeconds: number }) => mint(l.mint!, A).mint(args(l, doc, sig), o);
   const label = ATTACKS[kind].title;
   l.attempts = l.attempts.filter((a) => a.label !== label);
   try {
-    await simulate((o) => mint(l.mint!, A).mint(args(l, doc, sig), o), M);
+    await simulate(call, M);
     l.attempts.push({ label, ok: true });
   } catch (e) {
     if (!(e instanceof ContractError)) throw e;
@@ -140,13 +144,14 @@ export async function attack(kind: keyof typeof ATTACKS) {
 export async function redeem(amount: string) {
   const l = state.lab!;
   const rid = await send<bigint>('redeem', (o) => mint(l.mint!, l.depositor).redeem({ account: BigInt(l.account!), units: units(amount) }, o), M, l.txs);
-  l.redemption = { rid: String(rid), amount, paid: false };
+  const { value: reference } = await simulate<string>((o) => mint(l.mint!).payout_reference({ rid }, o), M);
+  l.redemption = { rid: String(rid), reference, amount, paid: false };
   save();
 }
 export async function payout() {
   const l = state.lab!, r = l.redemption!, A = addr(l.admin);
   await syncClock().catch(() => {});
-  const doc = cep({ time: now(), beneficiary: DEPOSITOR, payer: RESERVE, concepto: `RETIRO RDM${r.rid}`, monto: r.amount });
+  const doc = cep({ time: now(), beneficiary: DEPOSITOR, payer: RESERVE, concepto: `RETIRO ${r.reference}`, monto: r.amount });
   const sig = await signCep((await bankKeys()).mx, doc);
   await send('prove_payout', (o) => mint(l.mint!, A).prove_payout({ rid: BigInt(r.rid), key_id: fromHex(RAILS[0].keyId), msg: buf(doc), sig: buf(sig), salt: fromHex(l.salt) }, o), M, l.txs);
   r.paid = true;

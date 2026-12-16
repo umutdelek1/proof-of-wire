@@ -49,6 +49,7 @@ const F_REF4: usize = 11;
 pub struct Payment {
     body: [u8; MAX_BODY],
     f: [Option<(usize, usize)>; 12],
+    remittance: (usize, usize),
     pub minor: i128,
     pub time: u64,
 }
@@ -61,15 +62,15 @@ impl Payment {
         if dot == 0 {
             return Err(Error::Malformed);
         }
-        let mut p = Payment { body: [0u8; MAX_BODY], f: [None; 12], minor: 0, time: 0 };
+        let mut p = Payment { body: [0u8; MAX_BODY], f: [None; 12], remittance: (0, 0), minor: 0, time: 0 };
         let n = b64url(payload, &mut p.body)?;
-        let mut c = Ctx { b: &p.body[..n], out: [None; 12], path: [(0, 0); MAXD] };
+        let mut c = Ctx { b: &p.body[..n], out: [None; 12], path: [(0, 0); MAXD], seen: [0; 12], remittance: (0, 0) };
         let mut i = c.value(0, 0)?;
         i = ws(c.b, i);
         if i != n || c.b[0] != b'{' {
             return Err(Error::Malformed);
         }
-        p.f = c.out;
+        (p.f, p.remittance) = (c.out, c.remittance);
         // Settled, in pounds, at a parseable time.
         let st = p.get(F_STATUS)?;
         if !(st == b"AcceptedSettlementCompleted" || st == b"AcceptedCreditSettlementCompleted" || st == b"ACSC" || st == b"ACCC") {
@@ -126,16 +127,12 @@ impl Payment {
         }
     }
 
-    /// The payment reference contains `token` (v3.1 or v4 location).
-    pub fn has_reference(&self, token: &[u8]) -> Result<bool, Error> {
-        for k in [F_REF3, F_REF4] {
-            if let Some(r) = self.opt(k)? {
-                if crate::contains_token(r, token) {
-                    return Ok(true);
-                }
-            }
-        }
-        Ok(false)
+    /// The payment reference (v3.1 or v4 location) names `want`, and nothing in the whole
+    /// RemittanceInformation, free text included, looks like another reference.
+    pub fn names_only(&self, want: &pow_reference::Reference) -> Result<bool, Error> {
+        let texts = [self.opt(F_REF3)?.unwrap_or(b""), self.opt(F_REF4)?.unwrap_or(b"")];
+        let all = &self.body[self.remittance.0..self.remittance.1];
+        Ok(pow_reference::names_only(&texts, want) && pow_reference::names_only(&[all], want))
     }
 }
 
@@ -156,6 +153,10 @@ struct Ctx<'a> {
     b: &'a [u8],
     out: [Option<(usize, usize)>; 12],
     path: [(usize, usize); MAXD],
+    /// Bit d of seen[k]: the key at depth d of PATHS[k] has been read.
+    seen: [u8; 12],
+    /// Where the RemittanceInformation value starts and ends.
+    remittance: (usize, usize),
 }
 
 fn ws(b: &[u8], mut i: usize) -> usize {
@@ -213,7 +214,13 @@ impl<'a> Ctx<'a> {
                 return Err(Error::Malformed);
             }
             self.path[depth] = (ks, ke);
-            i = ws(self.b, self.value(i + 1, depth + 1)?);
+            self.once(depth)?;
+            let from = i + 1;
+            i = self.value(from, depth + 1)?;
+            if depth == 2 && self.matches(P_REF3, 3) {
+                self.remittance = (from, i);
+            }
+            i = ws(self.b, i);
             match self.b.get(i) {
                 Some(b',') => i = ws(self.b, i + 1),
                 Some(b'}') => return Ok(i + 1),
@@ -256,25 +263,36 @@ impl<'a> Ctx<'a> {
         Ok(j)
     }
 
+    /// Does `path[..n]` match the first `n` steps of `want`?
+    fn matches(&self, want: &[&[u8]], n: usize) -> bool {
+        want[..n].iter().zip(&self.path[..n]).all(|(seg, &(a, z))| {
+            if a == IDX {
+                seg.len() == 3 && seg[0] == b'[' && seg[2] == b']' && (seg[1] - b'0') as usize == z
+            } else {
+                &self.b[a..z] == *seg
+            }
+        })
+    }
+
+    /// A key on the way to a wanted field may appear once, whatever its value: two
+    /// "Initiation" objects must not be merged into one payment.
+    fn once(&mut self, depth: usize) -> Result<(), Error> {
+        for (k, want) in PATHS.iter().enumerate() {
+            if want.len() > depth && self.matches(want, depth + 1) {
+                if self.seen[k] >> depth & 1 == 1 {
+                    return Err(Error::Malformed);
+                }
+                self.seen[k] |= 1 << depth;
+            }
+        }
+        Ok(())
+    }
+
     /// A string value at `path[..depth]`: keep it if that is one of the wanted paths.
     fn record(&mut self, depth: usize, s: usize, e: usize) -> Result<(), Error> {
         for (k, want) in PATHS.iter().enumerate() {
-            if want.len() != depth {
-                continue;
-            }
-            let hit = want.iter().enumerate().all(|(d, seg)| {
-                let (a, z) = self.path[d];
-                if a == IDX {
-                    seg.len() == 3 && seg[0] == b'[' && seg[2] == b']' && (seg[1] - b'0') as usize == z
-                } else {
-                    &self.b[a..z] == *seg
-                }
-            });
-            if hit {
-                if self.out[k].is_some() {
-                    return Err(Error::Malformed); // duplicate field: refuse, never pick one
-                }
-                self.out[k] = Some((s, e));
+            if want.len() == depth && self.matches(want, depth) {
+                self.out[k] = Some((s, e)); // `once` already refused a second copy
             }
         }
         Ok(())
