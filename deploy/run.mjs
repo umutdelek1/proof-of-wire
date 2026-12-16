@@ -57,15 +57,26 @@ async function client(contractId, who) {
 }
 const isErr = (r) => r && typeof r.isErr === 'function' && r.isErr();
 const unwrap = (r) => (r && typeof r.unwrap === 'function' ? r.unwrap() : r);
-const show = (v) => JSON.parse(JSON.stringify(v, (_, x) =>
-  typeof x === 'bigint' ? x.toString() : (x && x.type === 'Buffer' ? Buffer.from(x.data).toString('hex') : x)));
+const show = (v) => JSON.parse(JSON.stringify(v, (_, x) => {
+  if (typeof x === 'bigint') return x.toString();
+  if (ArrayBuffer.isView(x)) return Buffer.from(x.buffer, x.byteOffset, x.byteLength).toString('hex');
+  if (x && x.type === 'Buffer' && Array.isArray(x.data)) return Buffer.from(x.data).toString('hex');
+  return x;
+}) ?? null);
+/** CPU instructions the simulation reserved for this call. */
+function cpuOf(tx) {
+  try {
+    const td = tx.simulationData.transactionData;
+    return Number((typeof td.build === 'function' ? td.build() : td).resources().instructions());
+  } catch { return null; }
+}
 
 /** Call `fn` on a client and send it; `cosigners` sign their auth entries first. */
 async function call(step, c, fn, args, { cosigners = [], expectError = false } = {}) {
   let tx;
   try {
     tx = await c[fn](args);
-    if (isErr(tx.result)) throw new Error(JSON.stringify(show(tx.result)));
+    if (isErr(tx.result)) throw new Error(String(tx.simulation?.error ?? JSON.stringify(show(tx.result))));
     for (const who of cosigners) {
       const { kp } = ids[who];
       await tx.signAuthEntries({ address: kp.publicKey(), signAuthEntry: contract.basicNodeSigner(kp, PASS).signAuthEntry });
@@ -73,15 +84,18 @@ async function call(step, c, fn, args, { cosigners = [], expectError = false } =
     const sent = await tx.signAndSend();
     const hash = sent.sendTransactionResponse?.hash;
     const result = show(unwrap(sent.result));
-    log(`  ok   ${fn} -> ${JSON.stringify(result)} ${hash ?? ''}`);
-    step.push({ fn, ok: true, result, tx: hash, link: hash ? `${EXPLORER}/tx/${hash}` : undefined });
+    const cpu = cpuOf(tx);
+    log(`  ok   ${fn} -> ${JSON.stringify(result)} cpu=${cpu} ${hash ?? ''}`);
+    step.push({ fn, ok: true, result, cpu_instructions: cpu, tx: hash, link: hash ? `${EXPLORER}/tx/${hash}` : undefined });
     if (expectError) throw new Error(`${fn} was expected to fail but succeeded`);
     return unwrap(sent.result);
   } catch (e) {
     if (!expectError || /expected to fail/.test(e.message)) throw e;
     const msg = String(e.message || e);
     const code = (msg.match(/Error\(Contract, #(\d+)\)/) || [])[1];
-    const name = (msg.match(/"message":"(\w+)"/) || [])[1];
+    const NAMES = { 3: 'UnknownBankKey', 4: 'BankKeyNotActive', 5: 'BadSignature', 6: 'Malformed', 7: 'WrongBeneficiary', 8: 'WrongAmount',
+      9: 'MissingReference', 14: 'HashMismatch', 16: 'WrongPayer', 18: 'NotSettled' };
+    const name = code ? NAMES[Number(code)] : undefined;
     log(`  fail ${fn} (expected) -> ${name ?? ''} #${code ?? '?'}`);
     step.push({ fn, ok: false, expected: true, contract_error: code ? Number(code) : null, error_name: name ?? null, detail: msg.slice(0, 300) });
     return null;
@@ -149,8 +163,7 @@ async function main() {
   for (const [label, key_id, signed, sig] of cases) {
     const tx = await engineD.verify({ key_id, signed, sig });
     const ok = !isErr(tx.result);
-    let cpu = null;
-    try { cpu = Number(tx.simulationData.transactionData.resources().instructions()); } catch { /* not exposed */ }
+    const cpu = cpuOf(tx);
     out.engine_showcase.push({ document: label, verified: ok, cpu_instructions: cpu, issuer: ok ? show(unwrap(tx.result)).issuer : null });
     log(`  verify ${label}: ${ok} cpu=${cpu}`);
   }

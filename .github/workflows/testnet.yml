@@ -41,20 +41,9 @@ jobs:
       - run: npm ci --prefix deploy
       - name: Deploy to testnet and run the flows
         run: node deploy/run.mjs
-      - name: Summary
+      - name: Report (deploy/TESTNET.md + job summary)
         if: always()
-        run: |
-          node -e '
-            const t = require("./deploy/testnet.json");
-            const L = ["## Proof of Wire on testnet", "", "| contract | id |", "|---|---|"];
-            for (const [k, v] of Object.entries(t.contracts)) L.push(`| ${k} | [\`${v}\`](https://stellar.expert/explorer/testnet/contract/${v}) |`);
-            L.push("", "| engine verify (testnet simulation) | verified | CPU |", "|---|---|---|");
-            for (const s of t.engine_showcase) L.push(`| ${s.document} | ${s.verified} | ${s.cpu_instructions ?? "-"} |`);
-            L.push("", "| flow | result |", "|---|---|");
-            for (const f of t.flows) L.push(`| ${f.name} | ${f.final_status ?? f.steps.map(s => (s.ok ? "" : "✗ ") + s.fn).join(" → ")} |`);
-            if (t.error) L.push("", "**Error:**", "```", t.error.slice(0, 2000), "```");
-            require("fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, L.join("\n") + "\n");
-          ' || true
+        run: node deploy/report.mjs || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -65,6 +54,6 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add deploy/testnet.json deploy/demo-bank
+          git add deploy/testnet.json deploy/TESTNET.md deploy/demo-bank
           git commit -m "testnet: deployment record $(date -u +%Y-%m-%dT%H:%MZ)" || exit 0
           git pull --rebase origin main && git push origin HEAD:main

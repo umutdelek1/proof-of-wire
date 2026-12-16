@@ -22,6 +22,20 @@ flowchart LR
   E --> M[PoW Mint<br/>peso stablecoin backed by proven deposits]
 ```
 
+## Live on Stellar testnet
+Every push redeploys and replays the demo on testnet (`.github/workflows/testnet.yml`). The flows:
+
+- **PoW Engine** verifies one document per scheme.
+- **SPEI order, released optimistically** (the receipt is never revealed).
+- **SPEI order, disputed and released** on the Banxico-format receipt.
+- **SPEI order, forged receipt:** refused as `BadSignature`, then refunded to the seller.
+- **UK Faster Payments order, disputed and released** on the bank-signed Open Banking response.
+- **PoW Mint full cycle:** deposit proven, wMXN minted, part redeemed, payout proven, with the issuer account locked.
+
+**Contract IDs, transactions and CPU: [`deploy/TESTNET.md`](deploy/TESTNET.md)**
+
+The bank keys are synthetic demo keys, not real ones.
+
 ## The problem
 - **P2P crypto-for-fiat trades** run on trust. The seller has to believe a screenshot, or the
   platform has to hold the funds and judge disputes. Fake payment proofs are a standard scam.
