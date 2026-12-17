@@ -132,6 +132,6 @@ export function order(id: string) {
         </div>
         ${o.payment ? receipt({ issuer: R.issuer, doc: R.doc, code: R.code, scheme: R.scheme, docHash: o.payment.hash, fields: last ? fields(o.rail, o.payment) : undefined, stamp: stamp(last) })
           : html`<p class="blank">The bank’s receipt appears here once the buyer pays.</p>`}
-      </div>`, o.payment?.hash)}
+      </div>`)}
     <section class="side"><div><h2 class="display-l">On testnet</h2><p class="muted">Every step is a transaction. Open any of them on Stellar Expert.</p></div>${txTable(o.txs, 'Transactions of this order')}</section>`;
 }

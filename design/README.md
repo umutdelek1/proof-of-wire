@@ -23,8 +23,8 @@ Proof of Wire turns a bank's own signature into something a Stellar contract can
 Two themes from one token set: **Paper** (`light`, the default for the app and documents) and **Ink** (`dark`, for slides, video and hero sections).
 
 - **Grounds:**
-  - Page: `surface-100`. In Paper this is the pale green of cheque paper.
-  - First screen of the site: banknote green `#0c3b2b` with the document's rosette behind it, in both themes. Only there.
+  - Page: `surface-100`. White in Paper, ink-black in Ink.
+  - Top area of every page: `surface-300`, so the white receipt stands out on it. The document’s rosette is drawn on the receipt, not behind text.
   - Cards and receipts: `surface-200`.
   - Field rows, hash wells and stripes: `surface-300`.
 - **Text:**

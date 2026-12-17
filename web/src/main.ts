@@ -9,6 +9,7 @@ import '../../design/tokens.css';
 import '../../design/components.css';
 import './style.css';
 import { html, render } from 'lit-html';
+import mark from '../../design/logos/pow-mark.svg';
 import markDark from '../../design/logos/pow-mark-on-dark.svg';
 import { REPO, deployment } from './config.ts';
 import { job, run } from './job.ts';
@@ -43,8 +44,8 @@ function draw() {
   const dark = state.theme === 'dark';
   render(html`
     <a class="skip" href="#main" @click=${(e: Event) => { e.preventDefault(); document.querySelector('h1')?.focus(); }}>Skip to content</a>
-    <header class="top ongreen"><div class="wrap">
-      <a class="pow-wordmark" href="#/"><img src=${markDark} alt="" width="28" height="28">Proof of Wire</a>
+    <header class="top"><div class="wrap">
+      <a class="pow-wordmark" href="#/"><img src=${dark ? markDark : mark} alt="" width="28" height="28">Proof of Wire</a>
       <nav aria-label="Main">${nav('#/', 'Orders', ['', 'new', 'order', 'recorded'])}${nav('#/mint', 'Mint', ['mint'])}${nav('#/engine', 'Engine', ['engine'])}</nav>
       <div class="wallet">${wallet.address
         ? html`<span class="pow-hash" title=${wallet.address}>${wallet.name} ${wallet.address.slice(0, 4)}…${wallet.address.slice(-4)}</span>${button('ghost', 'Disconnect', () => run('Disconnecting', disconnect), { disabled: !!job.busy })}`

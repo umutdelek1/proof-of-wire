@@ -55,7 +55,7 @@ export function engineView() {
       <p class="stage__lede">PoW Engine answers one question: did a registered issuer sign these exact bytes? Each check below runs on testnet, read-only and free.</p></div>
     <div class="row">${button('primary', 'Verify all five', () => { at = ''; void run('Verifying on testnet', async () => { for (const d of DOCS) await verify(d, false); }); }, { disabled: off, icon: icon.seal() })}
       ${hash(deployment.contracts.engine, 'contract')}${link(`${EXPLORER}/contract/${deployment.contracts.engine}`, 'Stellar Expert')}</div>
-    ${at ? '' : feedback()}`, results.mx?.good?.print ?? K.mx_demo_banxico.key_id)}
+    ${at ? '' : feedback()}`)}
     <section class="schemes">${DOCS.map((d) => {
       const r = results[d.id], cpu = r?.good?.cpu ?? d.cpu;
       return html`<div class="scheme" id=${`scheme-${d.id}`}>

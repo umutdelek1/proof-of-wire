@@ -1,23 +1,23 @@
 /* Proof of Wire — generated from tokens.json */
 :root, [data-theme="light"] {
-  --surface-100: #e5ede6;
+  --surface-100: #ffffff;
   --surface-200: #ffffff;
-  --surface-300: #d9e4db;
-  --line: #bfcfc3;
-  --line-strong: #6b7c70;
-  --ink: #15171b;
-  --ink-muted: #4e5a53;
-  --copper: #a9561e;
-  --copper-text: #8a4415;
+  --surface-300: #eef1f6;
+  --line: #d3d9e3;
+  --line-strong: #727b8c;
+  --ink: #12151c;
+  --ink-muted: #525a69;
+  --copper: #b4531a;
+  --copper-text: #97430f;
   --on-copper: #ffffff;
   --verified: #0f6845;
-  --verified-soft: #cfe9da;
+  --verified-soft: #d7eee1;
   --pending: #744c00;
   --pending-soft: #f7eacb;
   --refused: #a8211a;
   --refused-soft: #fadfdb;
-  --focus: #8a4415;
-  --shadow-card: 0 1px 0 #bfcfc3, 0 8px 24px rgba(21,23,27,0.06);
+  --focus: #97430f;
+  --shadow-card: 0 1px 0 #d3d9e3, 0 8px 24px rgba(18,21,28,0.06);
 }
 [data-theme="dark"] {
   --surface-100: #0f1217;

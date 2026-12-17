@@ -77,7 +77,7 @@ export function proof() {
   const source = s.asking ? 'Asking PoW Engine on Stellar testnet' : s.verdict.by === 'contract' ? 'PoW Engine on Stellar testnet, just now'
     : 'Testnet did not answer, so your browser checked';
   return html`
-    <div class="backdrop" aria-hidden="true"><svg viewBox="0 0 200 200">${svg`<path d=${s.print ? rosette(s.print) : ''}/>`}</svg></div>
+    <div class="backdrop" aria-hidden="true"></div>
     <section class="proof" data-tone=${tone} aria-label="Try it: change what the bank signed">
       <article class="slip">
         <svg class="slip__print" viewBox="0 0 200 200" aria-hidden="true">${svg`<path d=${s.print ? rosette(s.print) : ''}/>`}</svg>
