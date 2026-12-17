@@ -135,7 +135,7 @@ fn a02_a_sham_order_on_another_instance_cannot_use_the_receipt() {
     let w = world(T_OPEN);
     let id = w.claimed("plain");
     let other = instance(&w.e, &w.engine.address, THERE);
-    let sham = other.open(&w.seller, &w.t.address, &1, &MXN, &RAIL_SPEI, &w.cm(SELLER), &DEADLINE, &false);
+    let sham = other.open(&w.seller, &w.t.address, &50, &MXN, &RAIL_SPEI, &w.cm(SELLER), &DEADLINE, &false);
     other.take(&sham, &w.seller, &w.cm(BUYER));
     other.claim(&sham, &w.h("plain"));
     assert_eq!(sham, id);
@@ -499,4 +499,87 @@ fn n03_spei_field_parsers() {
     }
     assert_eq!(parse_minor(b"0001500.00"), Ok(150_000));
     assert_eq!(parse_minor(b"9999999999999.99"), Ok(999_999_999_999_999));
+}
+
+// ------------------------------------------------- second look at the backend, 17 Dec 2026
+
+/// Bonds are a percentage. On dust they rounded down to nothing, and a false claim or a false
+/// challenge cost nothing.
+#[test]
+fn a19_orders_too_small_to_carry_a_bond_are_refused() {
+    let w = world(T_OPEN);
+    let open = |amt: i128| w.c.try_open(&w.seller, &w.t.address, &amt, &MXN, &RAIL_SPEI, &w.cm(SELLER), &DEADLINE, &false);
+    for amt in [1, 4, 49, MAX_AMOUNT + 1, i128::MAX] {
+        assert_eq!(open(amt), Err(Ok(Error::InvalidParams)), "{amt}");
+    }
+    assert!(open(50).is_ok()); // 2% of 50 is one unit
+}
+
+/// A seller has `WINDOW` seconds to answer a claim, so a claim must be something one can watch for.
+#[test]
+fn a20_every_step_is_an_event() {
+    use soroban_sdk::{testutils::Events as _, xdr::{ContractEventBody, ScVal}};
+    let w = world(T_OPEN);
+    let name = || {
+        let all = w.e.events().all().filter_by_contract(&w.c.address);
+        let ContractEventBody::V0(b) = &all.events().last().expect("no event").body;
+        match &b.topics[0] { ScVal::Symbol(s) => s.0.to_utf8_string_lossy(), o => panic!("{o:?}") }
+    };
+    let id = w.open(RAIL_SPEI, true, DEADLINE);
+    assert_eq!(name(), "opened");
+    w.at(T_TAKE);
+    w.c.take(&id, &w.buyer, &w.cm(BUYER));
+    assert_eq!(name(), "taken");
+    w.at(T_CLAIM);
+    w.c.claim(&id, &w.h("plain"));
+    assert_eq!(name(), "claimed");
+    w.at(T_CLAIM + WINDOW + 1);
+    w.c.finalize(&id); // strict: silence counts as a challenge
+    assert_eq!(name(), "challenged");
+    w.prove(&w.c, id, &w.mx, "plain").unwrap();
+    assert_eq!(name(), "released");
+    let id = w.open(RAIL_SPEI, false, T_CLAIM + WINDOW + 2);
+    w.at(T_CLAIM + WINDOW + 2);
+    w.c.refund(&id);
+    assert_eq!(name(), "refunded");
+}
+
+/// A seller who commits to one account and tells the buyer another keeps everything: the receipt is
+/// genuine and proves a payment to somebody else. The buyer sees it before paying, with `pays_to`.
+#[test]
+fn l15_a_buyer_must_check_the_committed_account_before_paying() {
+    let w = world(T_OPEN);
+    let trap = w.c.open(&w.seller, &w.t.address, &AMT, &MXN, &RAIL_SPEI, &w.cm(VICTIM), &DEADLINE, &false);
+    let b = |s: &str| Bytes::from_slice(&w.e, s.as_bytes());
+    assert_eq!((w.c.pays_to(&trap, &b(SELLER), &w.salt()), w.c.pays_to(&trap, &b(VICTIM), &w.salt())), (false, true));
+    assert_eq!(w.c.try_pays_to(&(trap + 1), &b(SELLER), &w.salt()), Err(Ok(Error::NotFound)));
+    w.at(T_TAKE);
+    w.c.take(&trap, &w.buyer, &w.cm(BUYER));
+    w.at(T_CLAIM);
+    w.c.claim(&trap, &w.h("plain"));
+    w.c.challenge(&trap);
+    assert_eq!(w.prove(&w.c, trap, &w.mx, "plain"), Err(Error::WrongBeneficiary));
+}
+
+/// A window or bond that overflows would lock every order, so such a contract cannot be deployed.
+#[test]
+fn a21_parameters_that_would_lock_orders_cannot_be_deployed() {
+    let w = world(T_OPEN);
+    let good = w.c.config();
+    let try_ = |p: Params| std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| w.e.register(PowEscrow, (p,)))).is_ok();
+    assert!(try_(good.clone()));
+    for p in [Params { window: u64::MAX, ..good.clone() }, Params { reveal: MAX_OPEN + 1, ..good.clone() }, Params { window: 0, ..good.clone() },
+              Params { buyer_bond_bps: 10_001, ..good.clone() }, Params { challenge_bond_bps: i128::MAX, ..good.clone() }, Params { challenge_bond_bps: 0, ..good.clone() }] {
+        assert!(!try_(p));
+    }
+}
+
+#[test]
+fn a22_keep_alive_pays_rent_for_the_contract() {
+    use soroban_sdk::testutils::storage::Instance as _;
+    let w = world(T_OPEN);
+    let ttl = || w.e.as_contract(&w.c.address, || (w.e.storage().instance().get_ttl(), w.e.storage().max_ttl()));
+    let before = ttl().0;
+    w.c.mock_auths(&[]).keep_alive();
+    assert!(before < ttl().0 && ttl().0 >= ttl().1 - 1);
 }

@@ -243,7 +243,7 @@ fn m09_amount_read_from_cep_to_the_centavo_and_strictly() {
 
 #[test]
 fn m10_stolen_engine_admin_key_registering_a_fake_bank_key_is_caught_by_delay_and_guardian() {
-    // The issuer's own admin cannot add banks at all (Proof-Mint has no such function).
+    // The issuer's own admin cannot add banks at all (PoW Mint has no such function).
     // Even the engine's admin key, if stolen, only gets a delayed key the guardian kills.
     let w = setup(WEEK, 86_400, 100 * USDC);
     // setup proposed the real key at T_OPEN-10d with a 7-day delay: active now.
@@ -536,7 +536,9 @@ fn m21_daily_cap_limits_what_any_key_compromise_could_mint() {
     w.env.ledger().set_timestamp(T_MINT + 3_600); // later the same day
     assert_eq!(w.mint("dep_centavos"), Err(Error::CapExceeded)); // would reach 4,500.05 MXN
     assert_eq!(w.coin.balance(&w.user), 300_000 * U);
-    w.env.ledger().set_timestamp(T_MINT + 86_400); // next UTC day
+    w.env.ledger().set_timestamp(T_MINT + 86_400); // the same hour tomorrow still sees today's
+    assert_eq!(w.mint("dep_centavos"), Err(Error::CapExceeded));
+    w.env.ledger().set_timestamp(T_MINT + 25 * 3600);
     assert_eq!(w.mint("dep_centavos"), Ok(150_005));
 }
 

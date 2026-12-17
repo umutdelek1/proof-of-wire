@@ -17,7 +17,7 @@
 //! reference names this contract and this order (`reference(id)`, see contracts/reference).
 #![no_std]
 use soroban_sdk::{
-    contract, contracterror, contractimpl, contracttype, token, xdr::ScErrorType, Address, Bytes, BytesN, Env, Executable,
+    contract, contracterror, contractevent, contractimpl, contracttype, token, xdr::ScErrorType, Address, Bytes, BytesN, Env, Executable,
     IntoVal, String, Symbol, Val, Vec,
 };
 use pow_reference::{names_only, Reference};
@@ -108,6 +108,63 @@ pub struct Escrow {
     pub status: Status,
 }
 
+#[contractevent]
+pub struct Opened {
+    #[topic]
+    pub id: u64,
+    #[topic]
+    pub seller: Address,
+    pub token: Address,
+    pub amount: i128,
+    pub minor: i128,
+    pub rail: u32,
+    pub deadline: u64,
+    pub strict: bool,
+}
+#[contractevent]
+pub struct Taken {
+    #[topic]
+    pub id: u64,
+    #[topic]
+    pub seller: Address,
+    pub buyer: Address,
+}
+/// The seller must look at the bank account now: silence until `challenge_by` pays the buyer.
+#[contractevent]
+pub struct Claimed {
+    #[topic]
+    pub id: u64,
+    #[topic]
+    pub seller: Address,
+    pub cep_hash: BytesN<32>,
+    pub challenge_by: u64,
+}
+/// The buyer must show the document by `reveal_by`.
+#[contractevent]
+pub struct Challenged {
+    #[topic]
+    pub id: u64,
+    #[topic]
+    pub buyer: Address,
+    pub reveal_by: u64,
+}
+#[contractevent]
+pub struct Released {
+    #[topic]
+    pub id: u64,
+    #[topic]
+    pub buyer: Address,
+    /// The bank document was shown and checked.
+    pub proven: bool,
+}
+#[contractevent]
+pub struct Refunded {
+    #[topic]
+    pub id: u64,
+    #[topic]
+    pub seller: Address,
+}
+
 /// Mirror of PoW Engine's `Proof`.
 #[contracttype]
 #[derive(Clone, Debug)]
@@ -131,6 +188,8 @@ const SKEW: u64 = 600;
 const GRACE: u64 = 3600;
 /// Longest time an order may stay open. Also keeps `deadline + GRACE` far from overflow.
 const MAX_OPEN: u64 = 30 * 86_400;
+/// Far above any real asset's supply, and far below where a bond calculation could overflow.
+const MAX_AMOUNT: i128 = 1_000_000_000_000_000_000_000_000_000_000;
 const MAX_MSG: usize = 2048;
 const N_FIELDS: usize = 46;
 /// Calendar date of the credit. Field 3 is the SPEI *operation* date, which is already the
@@ -148,7 +207,9 @@ pub struct PowEscrow;
 #[contractimpl]
 impl PowEscrow {
     pub fn __constructor(env: Env, params: Params) {
-        if params.window == 0 || params.reveal == 0 || params.buyer_bond_bps <= 0 || params.challenge_bond_bps <= 0 {
+        // Bounded, because a window or bond that overflows would lock every order for good.
+        let (time, bps) = (1..=MAX_OPEN, 1..=10_000i128);
+        if !time.contains(&params.window) || !time.contains(&params.reveal) || !bps.contains(&params.buyer_bond_bps) || !bps.contains(&params.challenge_bond_bps) {
             panic!("bad params");
         }
         let s = env.storage().instance();
@@ -165,7 +226,12 @@ impl PowEscrow {
                 payee_commit: BytesN<32>, deadline: u64, strict: bool) -> Result<u64, Error> {
         seller.require_auth();
         let now = env.ledger().timestamp();
-        if amount <= 0 || minor <= 0 || deadline <= now || deadline > now + MAX_OPEN || rail > RAIL_FPS {
+        if amount <= 0 || amount > MAX_AMOUNT || minor <= 0 || deadline <= now || deadline > now + MAX_OPEN || rail > RAIL_FPS {
+            return Err(Error::InvalidParams);
+        }
+        // Dust whose bonds round down to nothing would make lying free.
+        let p = Self::params(&env);
+        if amount * p.buyer_bond_bps < 10_000 || amount * p.challenge_bond_bps < 10_000 {
             return Err(Error::InvalidParams);
         }
         // Stellar assets only (USDC and any other classic asset). Their code is the network's own:
@@ -182,6 +248,7 @@ impl PowEscrow {
         };
         Self::save(&env, id, &e);
         env.storage().instance().extend_ttl(17_280 * 30, 17_280 * 60);
+        Opened { id, seller: e.seller, token: e.token, amount, minor, rail, deadline, strict }.publish(&env);
         Ok(id)
     }
 
@@ -197,6 +264,7 @@ impl PowEscrow {
         }
         let bond = e.amount * Self::params(&env).buyer_bond_bps / 10_000;
         token::TokenClient::new(&env, &e.token).transfer(&buyer, &env.current_contract_address(), &bond);
+        Taken { id, seller: e.seller.clone(), buyer: buyer.clone() }.publish(&env);
         e.buyer = Some(buyer);
         e.payer_commit = Some(payer_commit);
         e.taken_at = env.ledger().timestamp();
@@ -216,6 +284,7 @@ impl PowEscrow {
         if now > e.deadline + GRACE {
             return Err(Error::TooLate);
         }
+        Claimed { id, seller: e.seller.clone(), cep_hash: cep_hash.clone(), challenge_by: now + Self::params(&env).window }.publish(&env);
         e.claim_hash = Some(cep_hash);
         e.claimed_at = now;
         e.status = Status::Claimed;
@@ -239,6 +308,7 @@ impl PowEscrow {
         t.transfer(&me, &buyer, &(e.amount + e.amount * p.buyer_bond_bps / 10_000 + e.cbond));
         e.status = Status::Released;
         Self::save(&env, id, &e);
+        Released { id, buyer, proven: false }.publish(&env);
         Ok(())
     }
 
@@ -260,6 +330,7 @@ impl PowEscrow {
         e.reveal_by = now + p.reveal;
         e.status = Status::Challenged;
         Self::save(&env, id, &e);
+        Challenged { id, buyer: e.buyer.unwrap(), reveal_by: e.reveal_by }.publish(&env);
         Ok(())
     }
 
@@ -286,9 +357,11 @@ impl PowEscrow {
         if challenged {
             pay += e.cbond;
         }
-        token::TokenClient::new(&env, &e.token).transfer(&env.current_contract_address(), &e.buyer.clone().unwrap(), &pay);
+        let buyer = e.buyer.clone().unwrap();
+        token::TokenClient::new(&env, &e.token).transfer(&env.current_contract_address(), &buyer, &pay);
         e.status = Status::Released;
         Self::save(&env, id, &e);
+        Released { id, buyer, proven: true }.publish(&env);
         Ok(())
     }
 
@@ -306,13 +379,16 @@ impl PowEscrow {
                 if now <= e.claimed_at + p.window {
                     return Err(Error::TooEarly);
                 }
+                let buyer = e.buyer.clone().unwrap();
                 if e.strict {
                     // Silence counts as a challenge, with no challenge bond.
                     e.reveal_by = now + p.reveal;
                     e.status = Status::Challenged;
+                    Challenged { id, buyer, reveal_by: e.reveal_by }.publish(&env);
                 } else {
-                    t.transfer(&me, &e.buyer.clone().unwrap(), &(e.amount + bond));
+                    t.transfer(&me, &buyer, &(e.amount + bond));
                     e.status = Status::Released;
+                    Released { id, buyer, proven: false }.publish(&env);
                 }
             }
             Status::Challenged => {
@@ -321,6 +397,7 @@ impl PowEscrow {
                 }
                 t.transfer(&me, &e.seller, &(e.amount + bond + e.cbond));
                 e.status = Status::Refunded;
+                Refunded { id, seller: e.seller.clone() }.publish(&env);
             }
             _ => return Err(Error::WrongState),
         }
@@ -352,7 +429,28 @@ impl PowEscrow {
         }
         e.status = Status::Refunded;
         Self::save(&env, id, &e);
+        Refunded { id, seller: e.seller }.publish(&env);
         Ok(())
+    }
+
+    /// The windows, bonds and engine this escrow runs with.
+    pub fn config(env: Env) -> Params {
+        Self::params(&env)
+    }
+
+    /// Does order `id` pay out for a transfer to `account`? A buyer must see `true` before paying:
+    /// a seller can name one account in the chat and commit to another in the contract, and then no
+    /// receipt would ever prove the payment. Only simulate this: a sent call publishes the account.
+    pub fn pays_to(env: Env, id: u64, account: Bytes, salt: BytesN<32>) -> Result<bool, Error> {
+        let mut pre = Bytes::from_array(&env, &salt.to_array());
+        pre.append(&account);
+        Ok(env.crypto().sha256(&pre).to_bytes() == Self::load(&env, id)?.payee_commit)
+    }
+
+    /// Anyone: pay this contract's rent as far ahead as the network allows.
+    pub fn keep_alive(env: Env) {
+        let max = env.storage().max_ttl();
+        env.storage().instance().extend_ttl(max - 1, max);
     }
 
     pub fn get(env: Env, id: u64) -> Result<Escrow, Error> {
@@ -474,9 +572,11 @@ impl PowEscrow {
     }
 }
 
+/// An order lives 30 days at most, plus its windows. Rent beyond that is money burned: an archived
+/// order is restored by whoever touches it next.
 fn bump(env: &Env, k: &DataKey) {
     let max = env.storage().max_ttl();
-    env.storage().persistent().extend_ttl(k, max / 2, max);
+    env.storage().persistent().extend_ttl(k, (17_280 * 35).min(max), (17_280 * 45).min(max));
 }
 
 fn commit(env: &Env, salt: &BytesN<32>, clabe: &[u8]) -> BytesN<32> {
@@ -576,3 +676,5 @@ mod test;
 mod attacks;
 #[cfg(test)]
 mod test_uk;
+#[cfg(test)]
+mod fuzz;

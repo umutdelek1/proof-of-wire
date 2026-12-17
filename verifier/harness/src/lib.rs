@@ -15,7 +15,7 @@ fn field(j: &str, key: &str) -> String {
 
 #[test]
 fn measure_cep_rsa_sha512_under_soroban_metering() {
-    let wasm = std::fs::read("../cepverify.wasm").unwrap();
+    let wasm = std::fs::read("../cepverify256.wasm").unwrap();
     let vj = std::fs::read_to_string("../../vectors/vectors.json").unwrap();
     let env = Env::default();
     let id = env.register(wasm.as_slice(), ());
@@ -126,8 +126,8 @@ fn wycheproof_and_uk_jws_ps256_rs256_under_soroban_metering() {
 
 #[test]
 fn wycheproof_rs512_for_mexico_cep_verifier() {
-    // Same verifier the Banxico CEP path uses: verify(n, r2, sig, msg), SHA-512 inside the WASM.
-    let wasm = std::fs::read("../cepverify.wasm").unwrap();
+    // The deployed verifier's entry point for SPEI receipts: verify(n, r2, sig, msg), SHA-512 inside the WASM.
+    let wasm = std::fs::read("../cepverify256.wasm").unwrap();
     let txt = std::fs::read_to_string("../../vectors/sha512_cases.txt").unwrap();
     let env = Env::default();
     let id = env.register(wasm.as_slice(), ());

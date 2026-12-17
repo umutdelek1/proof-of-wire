@@ -20,7 +20,7 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y clang lld
           pip install cryptography
-      - name: Rebuild the C RSA verifiers to raw Soroban WASM
+      - name: Rebuild the C RSA verifier to raw Soroban WASM
         run: verifier/build.sh
       - name: Regenerate every vector (fresh synthetic keys + upstream Google Wycheproof)
         run: vectors/generate.sh

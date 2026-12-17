@@ -310,3 +310,94 @@ fn l11_an_issuer_can_drain_the_bond_through_a_friend() {
     assert_eq!(w.usdc.balance(&w.c.address), 9_2500000);
     assert!(w.c.halted()); // an account's first default does stop new deposits
 }
+
+// ------------------------------------------------- second look at the backend, 17 Dec 2026
+
+/// The cap counted per calendar day, so a stolen bank key could mint it twice around midnight.
+/// `fuzz::z01` found it; here it is in two receipts.
+#[test]
+fn b11_the_daily_cap_does_not_double_at_midnight() {
+    let w = world();
+    w.e.as_contract(&w.c.address, || {
+        // 3,000 MXN minted at 23:59 UTC
+        let h = (T_MINT / 86_400 * 86_400 + 86_399) / 3600;
+        w.e.storage().persistent().set(&DataKey::Recent, &soroban_sdk::vec![&w.e, (h, 300_000i128)]);
+    });
+    w.at(T_MINT / 86_400 * 86_400 + 86_400 + 60); // two minutes later, a new UTC day
+    assert_eq!(w.mint("dep"), Err(Error::CapExceeded));
+    w.at(T_MINT / 86_400 * 86_400 + 2 * 86_400);
+    assert_eq!(w.mint("dep"), Ok(150_000));
+}
+
+/// Settings a holder could not survive are refused at deployment.
+#[test]
+fn b12_a_mint_with_hopeless_settings_cannot_be_deployed() {
+    let w = world();
+    let good = w.c.config();
+    let try_ = |c: Config| std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| w.e.register(PowMint, (w.admin.clone(), c)))).is_ok();
+    assert!(try_(good.clone()));
+    let bad = [
+        Config { bond_token: good.sac.clone(), ..good.clone() }, // a bond in the very token it backs
+        Config { sla: MAX_SLA + 1, ..good.clone() },             // a deadline that never comes
+        Config { bond_token: w.engine.address.clone(), ..good.clone() }, // not a Stellar asset
+        Config { rate: i128::MAX, ..good.clone() },
+        Config { daily_cap: 0, ..good.clone() },
+    ];
+    for (i, c) in bad.into_iter().enumerate() {
+        assert!(!try_(c), "{i}");
+    }
+}
+
+/// Holders and the issuer can follow every obligation without polling.
+#[test]
+fn b13_every_step_is_an_event() {
+    use soroban_sdk::{testutils::Events as _, xdr::{ContractEventBody, ScVal}};
+    let w = world();
+    let name = || {
+        let all = w.e.events().all().filter_by_contract(&w.c.address);
+        let ContractEventBody::V0(b) = &all.events().last().expect("no event").body;
+        match &b.topics[0] { ScVal::Symbol(s) => s.0.to_utf8_string_lossy(), o => panic!("{o:?}") }
+    };
+    w.at(T_MINT);
+    w.mint("dep").unwrap();
+    assert_eq!(name(), "minted");
+    w.at(T_REDEEM);
+    let rid = w.c.redeem(&w.acc, &(100_000 * U));
+    assert_eq!(name(), "redeemed");
+    w.at(T_PAYOUT);
+    w.payout(rid).unwrap();
+    assert_eq!(name(), "paid_out");
+    let rid = w.c.redeem(&w.acc, &(1_000 * U));
+    w.c.announce_withdrawal(&1);
+    assert_eq!(name(), "bond_exit_announced");
+    w.at(T_PAYOUT + SLA + GRACE + 1);
+    w.c.claim_default(&rid);
+    assert_eq!(name(), "defaulted");
+    w.at(T_PAYOUT + SLA + GRACE + 1 + NOTICE);
+    w.c.resume();
+    assert_eq!(name(), "resumed");
+    w.c.post_bond(&w.admin, &0);
+    assert_eq!(name(), "bond_posted");
+}
+
+#[test]
+fn b14_keep_alive_pays_rent_for_the_contract() {
+    use soroban_sdk::testutils::storage::Instance as _;
+    let w = world();
+    let ttl = || w.e.as_contract(&w.c.address, || (w.e.storage().instance().get_ttl(), w.e.storage().max_ttl()));
+    let before = ttl().0;
+    w.c.mock_auths(&[]).keep_alive();
+    assert!(before < ttl().0 && ttl().0 >= ttl().1 - 1);
+}
+
+/// The issuer opening an account for itself signs once; asking one address twice always fails.
+#[test]
+fn b15_the_issuer_can_open_its_own_account() {
+    use soroban_sdk::testutils::{MockAuth, MockAuthInvoke};
+    let w = world();
+    let admin: Address = w.e.as_contract(&w.c.address, || w.e.storage().instance().get(&DataKey::Admin).unwrap());
+    let pc = BytesN::from_array(&w.e, &[9u8; 32]);
+    let args: Vec<Val> = (admin.clone(), pc.clone()).into_val(&w.e);
+    let inv = MockAuthInvoke { contract: &w.c.address, fn_name: "open_account", args, sub_invokes: &[] };
+    assert!(w.c.mock_auths(&[MockAuth { address: &admin, invoke: &inv }]).try_open_account(&admin, &pc).is_ok());
+}

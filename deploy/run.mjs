@@ -77,7 +77,7 @@ function cpuOf(tx) {
 }
 
 /** Call `fn` on a client and send it; `cosigners` sign their auth entries first. */
-async function call(step, c, fn, args, { cosigners = [], expectError = false } = {}) {
+async function call(step, c, fn, args, { cosigners = [], expectError = false, force = false } = {}) {
   let tx;
   try {
     tx = await c[fn](args);
@@ -86,7 +86,7 @@ async function call(step, c, fn, args, { cosigners = [], expectError = false } =
       const { kp } = ids[who];
       await tx.signAuthEntries({ address: kp.publicKey(), signAuthEntry: contract.basicNodeSigner(kp, PASS).signAuthEntry });
     }
-    const sent = await tx.signAndSend();
+    const sent = await tx.signAndSend({ force });
     const hash = sent.sendTransactionResponse?.hash;
     const result = show(unwrap(sent.result));
     const cpu = cpuOf(tx);
@@ -248,6 +248,10 @@ async function main() {
   await call(fM.steps, mD, 'prove_payout', { rid, key_id: MXKEY, msg: pay, sig: signCep(mxBank, pay), salt });
   out.mint_stats = show(await readCall(mD, 'stats', {}));
   save();
+
+  // Rent: without this the engine and the verifier would be archived after the network's minimum (7 days).
+  const rent = flow('Rent paid ahead for the engine, its verifier, the escrow and the mint');
+  for (const c of [engineD, esD, mD]) await call(rent.steps, c, 'keep_alive', {}, { force: true }); // it writes no data, so the SDK takes it for a read
 
   // 8. Wait out the windows, then settle 6a (optimistic) and 6c (refund)
   log('waiting for the claim window (60 s) and the reveal window (90 s)...');

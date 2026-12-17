@@ -12,7 +12,7 @@
 //! | 4 ES256 | P-256 JWS (FAPI / Open Finance profiles)    | native secp256r1 verify         |
 //!
 //! The engine only answers one question: *were these exact bytes signed by registered
-//! issuer key K?* Each app (SPEI escrow, Proof-Mint, invoice registry…) parses the
+//! issuer key K?* Each app (PoW Escrow, PoW Mint, an invoice registry…) parses the
 //! fields it cares about. Issuer keys are registered by the admin with a delay, so a
 //! stolen admin key cannot add a fake "bank" and use it at once; the guardian can
 //! revoke. `consume` keeps a one-use set for each app: an app cannot use a document twice,
@@ -80,6 +80,39 @@ enum DataKey {
     Used(Address, BytesN<32>),
 }
 
+/// Who runs the registry. Anyone can read it.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Config {
+    pub admin: Address,
+    pub guardian: Address,
+    pub verifier: Address,
+    pub key_delay: u64,
+}
+
+/// A key was proposed. The delay helps only if somebody watches for this and checks the key.
+#[contractevent]
+pub struct KeyProposed {
+    #[topic]
+    pub issuer: Symbol,
+    pub key_id: BytesN<32>,
+    pub scheme: u32,
+    pub active_from: u64,
+}
+
+#[contractevent]
+pub struct KeyRevoked {
+    #[topic]
+    pub by: Address,
+    pub key_id: BytesN<32>,
+}
+
+#[contractevent]
+pub struct RolesChanged {
+    pub admin: Address,
+    pub guardian: Address,
+}
+
 #[contractevent]
 pub struct Consumed {
     #[topic]
@@ -107,7 +140,10 @@ impl PowEngine {
     pub fn propose_key(env: Env, scheme: u32, issuer: Symbol, material: Bytes, r2: Bytes) -> Result<BytesN<32>, Error> {
         Self::admin(&env).require_auth();
         let ok = match scheme {
-            RS512 | RS256 | PS256 => material.len() == 256 && r2.len() == 256 && material.get(0).unwrap() >= 0x80,
+            // 2048 bits and odd: Montgomery arithmetic has no meaning for an even modulus.
+            RS512 | RS256 | PS256 => {
+                material.len() == 256 && r2.len() == 256 && material.get(0).unwrap() >= 0x80 && material.get(255).unwrap() & 1 == 1
+            }
             ES256K | ES256 => material.len() == 65 && material.get(0).unwrap() == 0x04 && r2.len() == 0,
             _ => false,
         };
@@ -127,8 +163,9 @@ impl PowEngine {
             return Err(Error::KeyExists);
         }
         let active_from = env.ledger().timestamp() + delay;
-        env.storage().persistent().set(&k, &IssuerKey { scheme, issuer, material, r2, active_from });
+        env.storage().persistent().set(&k, &IssuerKey { scheme, issuer: issuer.clone(), material, r2, active_from });
         bump(&env, &k);
+        KeyProposed { issuer, key_id: key_id.clone(), scheme, active_from }.publish(&env);
         Ok(key_id)
     }
 
@@ -139,8 +176,47 @@ impl PowEngine {
             return Err(Error::NotAllowed);
         }
         by.require_auth();
-        env.storage().persistent().remove(&DataKey::Key(key_id));
+        let k = DataKey::Key(key_id.clone());
+        if !env.storage().persistent().has(&k) {
+            return Err(Error::UnknownKey);
+        }
+        env.storage().persistent().remove(&k);
+        KeyRevoked { by, key_id }.publish(&env);
         Ok(())
+    }
+
+    /// Replace the admin and the guardian. Both of the present ones must sign: a stolen admin key
+    /// cannot remove the guardian who would revoke its keys, and a stolen guardian key gains nothing.
+    pub fn set_roles(env: Env, admin: Address, guardian: Address) {
+        let c = Self::config(env.clone());
+        c.admin.require_auth();
+        // The network refuses a second signature request for one address in one call.
+        if c.guardian != c.admin {
+            c.guardian.require_auth();
+        }
+        env.storage().instance().set(&DataKey::Admin, &admin);
+        env.storage().instance().set(&DataKey::Guardian, &guardian);
+        RolesChanged { admin, guardian }.publish(&env);
+    }
+
+    pub fn config(env: Env) -> Config {
+        let s = env.storage().instance();
+        Config {
+            admin: s.get(&DataKey::Admin).unwrap(),
+            guardian: s.get(&DataKey::Guardian).unwrap(),
+            verifier: s.get(&DataKey::Verifier).unwrap(),
+            key_delay: s.get(&DataKey::Delay).unwrap(),
+        }
+    }
+
+    /// Anyone: pay the rent of this contract and of the RSA verifier, as far ahead as the network
+    /// allows. If nobody does, they are archived and the next caller pays to restore them; nothing
+    /// is lost and no used mark can be skipped.
+    pub fn keep_alive(env: Env) {
+        let max = env.storage().max_ttl();
+        env.storage().instance().extend_ttl(max - 1, max);
+        let verifier: Address = env.storage().instance().get(&DataKey::Verifier).unwrap();
+        env.deployer().extend_ttl(verifier, max - 1, max);
     }
 
     pub fn key(env: Env, key_id: BytesN<32>) -> Option<IssuerKey> {
@@ -161,8 +237,9 @@ impl PowEngine {
         if env.storage().persistent().has(&k) {
             return Err(Error::AlreadyUsed);
         }
+        // No rent in advance: an archived mark still counts, because the network refuses a call that
+        // touches it without restoring it.
         env.storage().persistent().set(&k, &true);
-        bump(&env, &k);
         Consumed { app, doc_hash: p.doc_hash.clone(), issuer: p.issuer.clone() }.publish(&env);
         Ok(p)
     }
@@ -240,6 +317,9 @@ fn low_s(env: &Env, sig: &Bytes, n: &[u8; 32]) -> Result<BytesN<64>, Error> {
     sig.copy_into_slice(&mut b);
     let mut s = [0u8; 32];
     s.copy_from_slice(&b[32..]);
+    if s == [0u8; 32] || s >= *n {
+        return Err(Error::BadSignature);
+    }
     // half = n >> 1
     let mut half = [0u8; 32];
     let mut carry = 0u8;

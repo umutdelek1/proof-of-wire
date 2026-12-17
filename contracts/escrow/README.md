@@ -71,7 +71,9 @@ The happy path is about 70× cheaper, and no personal data appears on-chain.
 
 ## Tests (synthetic keys and accounts)
 
-- **53 tests**, all passing: the 33 below, and 20 in `attacks.rs` from the independent review ([`SECURITY.md`](../../SECURITY.md)):
+- **61 tests**, all passing: the 33 below, 25 in `attacks.rs` from the two reviews ([`SECURITY.md`](../../SECURITY.md)), and 3 in `fuzz.rs`:
+  - `z01`: random orders against an independent model. Every token is accounted for after every call, and no order can get stuck. Run longer with `FUZZ=6000` (420,000 calls).
+  - `z02`, `z03`: dates against a calendar, and the bank's JSON against a general parser, on random and damaged documents (`FUZZ=3000`: 3,000,000 documents).
   - SPEI (`test.rs`): 22. They cover every wrong receipt, receipt swap, windows, roles, bonds, untaken orders, engine key revocation, a wrong issuer label or scheme, another app's use of the same receipt, the key delay, and a 60-seed random-history conservation test.
   - UK (`test_uk.rs`): 8, using 31 signed vectors. The valid set covers v3, v4, pretty-printed JSON, time offsets and 5 decimals. The attack set covers pending, ACSP, rejected, EUR, short, fractional pence, other creditor, third-party payer, no payer, conflicting payers, wrong reference, reference only in a name, a charges amount trap, injection through a name, duplicate amount, escaped key, late, before take, forged, too deep, legacy unencoded, escaped reference, trailing bytes, bad literal, control character and a second structured reference. Further tests check cross-rail swaps, issuer-label and scheme confusion, one-use and an oversize document.
   - Parser unit tests (`uk.rs`): 3 (pence, ISO 8601, leap years).
@@ -83,9 +85,13 @@ Run from the repo root: `cargo test --release -p pow_escrow` (vectors: `vectors/
 
 ## Trade-offs (honest)
 
+- **Check the account before you pay.** The order holds only a hash of the seller's account. A seller can name one account in the chat and commit to another, and then a genuine receipt proves nothing here (test l15). Simulate `pays_to(id, account, salt)` first; it must return `true`.
+- **UK references are 18 characters long.** Ours fit up to order 99,999 of one contract. After that, deploy another.
+- **In strict mode, prove at once.** Anyone can start the reveal clock at any moment after the window, so a buyer who waits may have to answer at night. `prove` works as soon as the order is claimed.
 - **An offline seller can lose to a false claim.** If the seller does not watch during `window`, a false claim succeeds. The buyer's 20% bond does not cover the loss. Use a longer window, push notifications, or the proof-required mode for large trades.
 - **Disputes still reveal the CEP.** That is unavoidable without zero-knowledge proofs. A seller who challenges an honest claim just to force disclosure loses their bond, even if they confirm before the proof lands. In strict mode silence forces the reveal and nobody posts a bond.
 - **An offline buyer can lose too.** A challenged buyer who does not reveal within `reveal` loses the tokens, the bond and the payment.
+- **Every step is an event** (`opened`, `taken`, `claimed`, `challenged`, `released`, `refunded`). `claimed` carries the time by which the seller must answer.
 - **Orders stay open 30 days at most**, and only Stellar assets (USDC or any other classic asset) can be escrowed, not custom token contracts.
 - **After a challenge, confirming costs the seller the 2% bond.** Buyers should claim only with their final receipt: a claim made with the wrong hash can never be proven.
 - **Sellers need the 2% challenge bond at hand.** Without it they cannot dispute a false claim.

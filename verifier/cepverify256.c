@@ -1,5 +1,5 @@
-// RSA-2048 (e=65537, PKCS#1 v1.5) + SHA-512 doğrulayıcı, bağımlılıksız C.
-// WASM'a derlenip komut sayısı (fuel) ölçülür: Soroban'da ZK'siz doğrulama mümkün mü?
+// RSA-2048 signature verifier (e = 65537) in C without dependencies, built to a raw Soroban WASM:
+// PKCS#1 v1.5 with SHA-512 or SHA-256, and PSS with SHA-256. Public inputs only, so no constant-time care.
 typedef unsigned int u32;
 typedef unsigned long long u64;
 typedef unsigned char u8;
@@ -7,11 +7,11 @@ typedef unsigned char u8;
 #define LIMBS 64            // 64 x 32 bit = 2048 bit
 #define KBYTES 256
 
-// Dışarıdan doldurulan tamponlar
-u8 N_BE[KBYTES];            // modül (big-endian)
-u8 R2_BE[KBYTES];           // R^2 mod N (önceden hesaplanmış, anahtar defterinde saklanır)
-u8 SIG_BE[KBYTES];          // imza
-u8 MSG[2048];               // imzalanan metin
+// Buffers filled from the host
+u8 N_BE[KBYTES];            // modulus (big-endian)
+u8 R2_BE[KBYTES];           // R^2 mod N (precomputed, stored with the key)
+u8 SIG_BE[KBYTES];          // signature
+u8 MSG[2048];               // signed text
 
 
 // ---------------- SHA-512 ----------------
@@ -102,7 +102,7 @@ static void sub_n(u32 *a, const u32 *n) {
         a[i] = (u32)t; br = (t >> 63) & 1;
     }
 }
-// CIOS Montgomery çarpımı: r = a*b*R^-1 mod n
+// CIOS Montgomery product: r = a*b*R^-1 mod n
 static void mont_mul(u32 *r, const u32 *a, const u32 *b, const u32 *n, u32 n0inv) {
     u32 t[LIMBS+2];
     for (int i = 0; i < LIMBS+2; i++) t[i] = 0;
@@ -142,7 +142,7 @@ static int rsa_em(u8 em[KBYTES]) {
     for (int i = 0; i < 16; i++) mont_mul(x, x, x, n, n0inv);   // s^(2^16)
     mont_mul(x, x, sm, n, n0inv);           // s^65537
     for (int i = 0; i < LIMBS; i++) one[i] = 0; one[0] = 1;
-    mont_mul(x, x, one, n, n0inv);          // Montgomery'den çık
+    mont_mul(x, x, one, n, n0inv);          // leave Montgomery form
     to_be(em, x);
     return 1;
 }
@@ -164,11 +164,11 @@ static int verify_core256(void) {
     return 1;
 }
 
-// 1 = geçerli, 0 = geçersiz
+// 1 = valid, 0 = invalid
 static int verify_core(u32 msg_len) {
     u8 em[KBYTES];
     if (!rsa_em(em)) return 0;
-    // Beklenen EM = 00 01 FF..FF 00 || DigestInfo || SHA512(msg)
+    // Expected EM = 00 01 FF..FF 00 || DigestInfo || SHA512(msg)
     u8 dg[64];
     sha512(MSG, msg_len, dg);
     u32 ps = KBYTES - 3 - 19 - 64;
@@ -180,7 +180,7 @@ static int verify_core(u32 msg_len) {
     return 1;
 }
 
-// ---------------- SHA-256 (MGF1 ve PSS için) ----------------
+// ---------------- SHA-256 (for MGF1 and PSS) ----------------
 static const u32 K256[64] = {
 0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
 0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
@@ -207,7 +207,7 @@ static void sha256_block(u32 h[8], const u8 *p) {
     }
     h[0]+=a;h[1]+=b;h[2]+=c;h[3]+=d;h[4]+=e;h[5]+=f;h[6]+=g;h[7]+=hh;
 }
-// Kısa girdiler için (len <= 119): MGF1 bloğu 36 bayt, M' 72 bayt.
+// Short inputs only (len <= 119): the MGF1 block is 36 bytes, M' is 72.
 static void sha256_short(const u8 *m, u32 len, u8 out[32]) {
     u32 h[8] = {0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19};
     u8 blk[128];
@@ -222,17 +222,17 @@ static void sha256_short(const u8 *m, u32 len, u8 out[32]) {
     for (int k = 0; k < 8; k++) { out[4*k]=h[k]>>24; out[4*k+1]=h[k]>>16; out[4*k+2]=h[k]>>8; out[4*k+3]=h[k]; }
 }
 
-// RSASSA-PSS (RFC 8017 §9.1.2) — JWS "PS256": SHA-256, MGF1-SHA-256, salt = 32 bayt.
-// UK Open Banking x-jws-signature, FAPI. Modül tam 2048 bit olmalı (emBits = 2047, emLen = 256).
+// RSASSA-PSS (RFC 8017 §9.1.2) — JWS "PS256": SHA-256, MGF1-SHA-256, salt = 32 bytes.
+// UK Open Banking x-jws-signature, FAPI. The modulus must be exactly 2048 bits (emBits = 2047, emLen = 256).
 #define HLEN 32
 #define SLEN 32
 #define DBLEN (KBYTES - HLEN - 1)      // 223
 static int verify_core_pss256(void) {
-    if (!(N_BE[0] & 0x80)) return 0;               // 2048 bitlik olmayan modül reddedilir
+    if (!(N_BE[0] & 0x80)) return 0;               // refuse a modulus that is not 2048 bits
     u8 em[KBYTES];
     if (!rsa_em(em)) return 0;
     if (em[KBYTES-1] != 0xbc) return 0;            // trailer
-    if (em[0] & 0x80) return 0;                    // 8*emLen - emBits = 1 bit sıfır olmalı
+    if (em[0] & 0x80) return 0;                    // 8*emLen - emBits = 1 bit must be zero
     const u8 *H = em + DBLEN;
     u8 db[DBLEN];
     u8 seed[HLEN+4], blk[HLEN];
@@ -243,7 +243,7 @@ static int verify_core_pss256(void) {
         for (u32 j = 0; j < HLEN && off + j < DBLEN; j++) db[off+j] = em[off+j] ^ blk[j];
     }
     db[0] &= 0x7f;
-    u32 ps = DBLEN - SLEN - 1;                     // 190 sıfır bayt
+    u32 ps = DBLEN - SLEN - 1;                     // 190 zero bytes
     for (u32 i = 0; i < ps; i++) if (db[i] != 0) return 0;
     if (db[ps] != 0x01) return 0;
     u8 mp[8 + HLEN + SLEN];                        // M' = 0x00*8 || mHash || salt

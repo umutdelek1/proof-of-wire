@@ -27,7 +27,14 @@ publishes the receipt, and the receiving bank signs it.
     modulus registered under two paddings gets two different ids.
   - A key becomes usable only after `key_delay`.
   - A live key cannot be re-proposed (`KeyExists`), so its label and activation time are fixed; revoke first.
-- `revoke_key(by, key_id)`: admin or guardian, and the caller must sign.
+  - Publishes `key_proposed`. The delay protects nobody unless somebody watches for that event and
+    compares the key with the bank's certificate.
+- `revoke_key(by, key_id)`: admin or guardian, and the caller must sign. Publishes `key_revoked`.
+- `set_roles(admin, guardian)`: the present admin **and** guardian must both sign, so one stolen key cannot take over.
+- `config()`: admin, guardian, verifier and key delay, for anyone to check.
+- `keep_alive()`: anyone pays the rent of the engine and the verifier up to the network's maximum. An
+  operator should call it every few months (with stellar-cli, add `--send=yes`: it writes no data, so tools
+  take it for a read). If nobody does, the next caller pays to restore them.
 - `verify(key_id, signed, sig) -> Proof { doc_hash, key_id, issuer, scheme }`: read-only.
 - `consume(app, key_id, signed, sig) -> Proof`
   - The app must sign.
@@ -39,7 +46,8 @@ publishes the receipt, and the receiving bank signs it.
   - A hash names bytes, not a payment: a bank may sign two documents about one payment.
 - `used(app, doc_hash)`, `key(key_id)`.
 - After `propose_key`, check a genuine sample with `verify`. A wrong `r2` is not detected at
-  registration: it makes the key refuse genuine signatures (it cannot accept forged ones).
+  registration: it makes the key refuse genuine signatures (it cannot accept forged ones). An even
+  modulus is refused.
 
 ## How each scheme is checked
 - **UK.** The signed bytes are the JWS signing input. From v3.1.4 on that is
@@ -52,11 +60,12 @@ publishes the receipt, and the receiving bank signs it.
   returning `BadSignature`.
 
 ## Evidence
-- `cargo test -p pow_engine`: 12 tests (k01 to k12).
+- `cargo test -p pow_engine`: 18 tests (k01 to k18).
   - Covers all five schemes, tampering, the key delay, and revocation.
   - Shows that scheme confusion is impossible and that a document can be consumed only once
     per app, and never in another app's name.
   - Covers auth, which is checked with `MockAuth`, not `mock_all_auths`.
+  - Covers role changes, public key events, rent, and `s` out of range.
   - Covers high-S signatures, recovery id 1, s just below n/2, and malformed or oversize input.
 - **Mutation testing.** 25 hand-written mutations of `lib.rs`; all 25 are caught.
 - **The RSA verifier (`verifier/cepverify256.c` / `.wasm`)** was checked against Google's Wycheproof

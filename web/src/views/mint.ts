@@ -91,7 +91,7 @@ function running(l: Lab) {
 export function mintView() {
   const l = state.lab, launching = !l?.account;
   return html`
-    <div><h1 class="heading" tabindex="-1">A peso stablecoin its issuer cannot print</h1>
+    <div><h1 class="heading" tabindex="-1">A peso stablecoin its admin key cannot print</h1>
       <p class="muted">wMXN is minted only against a bank-signed receipt of a deposit. The issuer’s admin key creates nothing.</p></div>
     ${launching ? html`<section class="card">
       <div><h2 class="title">Become the issuer</h2><p>Launch your own copy of PoW Mint on testnet and keep its admin key in this browser. It takes about a minute.</p></div>

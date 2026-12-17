@@ -76,15 +76,16 @@ already signs what happened. Proof of Wire lets the chain read that signature.
 - **Soroban smart contracts** (soroban-sdk 30), including cross-contract calls between the apps and the engine.
 - **Native host crypto:** `sha256`, `secp256k1_recover`, `secp256r1_verify`. RSA runs as metered WASM.
 - **Stellar Asset Contract (SAC).** PoW Mint is the SAC admin of a classic Stellar asset. The issuer hands minting to the contract and locks its account, so the contract is the only minter. Bonds and escrowed funds are SAC tokens such as USDC.
-- **Soroban auth** (`require_auth`, tested with `MockAuth`), temporary storage for daily caps, and contract events.
+- **Soroban auth** (`require_auth`, tested with `MockAuth`), storage rent anyone can pay ahead (`keep_alive`), and a contract event for every step.
 
 ## Evidence (all reproducible: see "Run it")
 
 | | Result |
 |---|---|
-| Tests | **112 passing**: engine 12, escrow 53, mint 40, payment reference 2, verifier harness 5. 32 of them replay attacks or pin limits from an [independent review](SECURITY.md) |
+| Tests | **132 passing**: engine 18, escrow 61, mint 46, payment reference 2, verifier harness 5. 42 of them replay attacks or pin limits from our [reviews](SECURITY.md) |
+| Randomised tests | Random histories compared with an independent model, and random documents with another parser: 420,000 escrow calls, 80,000 mint calls, 3,000,000 UK bank documents, 20,000 RSA signatures against OpenSSL. No disagreement left; they found two of the gaps listed in [`SECURITY.md`](SECURITY.md) |
 | Independent crypto vectors | Google **Wycheproof**, run inside the Soroban host: **622/622** (PSS 108, RS256 257, RS512 257) |
-| Mutation testing | Deliberate bugs injected, and the tests must fail. After the review, on the changed code: **55/55** caught (contracts and payment reference). Before it, on the earlier version: engine 25/25, escrow SPEI 34/34, escrow UK 28/29 and PSS verifier 14/15 (each survivor is equivalent), mint 34/34 |
+| Mutation testing | Deliberate bugs injected, and the tests must fail. On the code changed on 17 December: **25/25** caught. After the first review, on the code changed then: **55/55** (contracts and payment reference). Before that review: engine 25/25, escrow SPEI 34/34, escrow UK 28/29 and PSS verifier 14/15 (each survivor is equivalent), mint 34/34 |
 | Cost (Soroban metering) | RSA check ≈ 25–26M CPU (the limit per transaction is 400M on testnet, read in Stellar Lab on 16 December 2026). A whole dispute proof on testnet: ≈ 29M for SPEI, ≈ 50M for UK, which also reads the bank's JSON. ES256K ≈ 2.4–4.7M. ES256 ≈ 3.1M. Escrow happy path ≈ 0.4M |
 
 **Attack cases covered** (each one fails as intended):
@@ -102,7 +103,8 @@ already signs what happened. Proof of Wire lets the chain read that signature.
 # Requirements: Rust (stable), Python 3 + `pip install cryptography`, clang + lld (only to rebuild the verifier)
 verifier/build.sh            # optional: rebuild the RSA verifier WASM from C
 vectors/generate.sh          # optional: fresh synthetic keys + upstream Wycheproof
-cargo test --release         # 112 tests
+cargo test --release         # 132 tests
+FUZZ=1000 cargo test --release fuzz   # optional: longer random runs
 stellar contract build      # needs stellar-cli 30+ (soroban-sdk 30 refuses plain cargo builds)
 ```
 CI does all of this on every push (`.github/workflows/ci.yml`).

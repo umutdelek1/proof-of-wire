@@ -405,6 +405,10 @@ fn b64url(src: &[u8], out: &mut [u8]) -> Result<usize, Error> {
 }
 
 #[cfg(test)]
+pub fn time_for_test(t: &[u8]) -> Result<u64, Error> {
+    iso_time(t)
+}
+#[cfg(test)]
 pub fn parse_for_test(si: &[u8]) -> Result<Payment, Error> {
     Payment::parse(si)
 }

@@ -63,6 +63,9 @@ Key results:
 | b03, m17 | `withdraw_bond` needs notice and leaves the floor. |
 | b05 | A holder the issuer cannot pay can halt the mint once, not for ever. |
 | b10 | A receipt that the bank signs again with a new certificate does not mint again. |
+| b11 | The daily cap holds for any 24 hours. Counted per calendar day, it allowed twice the cap around midnight. |
+| b12 | A mint whose bond is its own token, or whose deadline never comes, cannot be deployed. |
+| z01 | Random histories against an independent model: supply equals proven deposits minus burns, every default is paid in full from the bond, and no 24 hours exceed the cap. Run longer with `FUZZ=1000`. |
 | m23 | Only RS512 proofs from keys labelled `MX_BANXICO` mint; a valid signature under another label or scheme is refused. |
 | m04 | A payout from the reserve cannot be passed off as a deposit. |
 | m14 | A deposit cannot be passed off as a payout. |
@@ -72,6 +75,9 @@ Run from the repo root: `cargo test --release -p pow_mint` (vectors: `vectors/ge
 
 ## Known limits (honest)
 
+- **The same pesos can come round again.** An issuer can pay into the reserve from its own account, mint, take the pesos out of the reserve unseen, and repeat. What stops a stolen admin key does not stop a dishonest issuer.
+- **Only approved accounts redeem.** Anyone can hold the token, but pesos go only to an account opened with the issuer's approval.
+- **While minting is halted, a deposit on its way waits.** That is a week at least.
 - **Flows, not balances.** It proves that every token was backed at mint time and that every redemption was paid or covered by the bond. It does not see the reserve account being drained in between. That still needs monthly attestations, as the GENIUS Act requires.
 - **Privacy.** The CEP put on-chain contains names, CLABE and RFC. The path forward is a zero-knowledge proof of the RSA signature, using Stellar Protocol 25's BN254 functions. That is not built here.
 - **Mexico only for minting.** The engine already verifies UK Open Banking (PS256) signatures and the escrow accepts UK payments; a GBP mint would reuse that rail.
@@ -79,5 +85,5 @@ Run from the repo root: `cargo test --release -p pow_mint` (vectors: `vectors/ge
 - **The bond is a deterrent, not full cover.** It is paid out first come, first served. A dishonest issuer can redeem through a friend, not pay, and take most of it within the SLA without announcing anything (test l11); the floor limits only `withdraw_bond`. At its floor it is worth about a tenth of the circulation. An issuer who announces, withdraws the rest and then stops paying leaves holders with roughly 12% (test l10). If every holder redeems at once, they are served in turns as the bond frees up.
 - **One mint per reserve account.** Two mints that share a reserve CLABE could be deployed with the same reference tag, and one deposit would then count in both. Holders should check.
 - **Two identical deposits in the same second count once.** The CEP string has no field that tells them apart.
-- **One deposit above the daily cap can never mint.** Publish the cap as the largest deposit.
+- **One deposit above the daily cap can never mint.** Publish the cap as the largest deposit. The cap counts this hour and the 24 before it, so a full cap frees up after at most 25 hours.
 - **Bank key rotation.** When the reserve's bank rotates its certificate, minting pauses for `key_delay` unless the new key is proposed in advance. A payout is proven with a receipt signed by the holder's bank, so that bank's key must be registered too, or an honest payout counts as a default.

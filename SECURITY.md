@@ -29,6 +29,28 @@ nothing here has held real money.
 | Medium (round 2), if a bank ever re-signs | The same transfer under a new certificate number could mint twice | The mint marks the transfer, not only the document | b10 |
 | Low | Huge deadlines, custom tokens with fees, free forced reveals, repeated JSON objects, look-alike references | Deadline cap, Stellar assets only, the challenge bond goes to the buyer, repeats and look-alikes refused | a10, a11, a15, a16, a03 |
 
+## Second look, 17 December 2026
+
+We read every contract line by line again and added randomised tests that compare each contract with
+an independent model. No new way to take somebody's money turned up. These gaps did, and are closed:
+
+| Severity | What was wrong | Now | Tests |
+|---|---|---|---|
+| Medium | The mint's daily cap counted calendar days, so a stolen bank key could mint twice the cap around midnight | It counts this hour and the 24 before it | mint b11, z01 |
+| Medium | A claim published no event, so a seller with minutes to answer had nothing to watch. A new bank key published none either, which made its delay pointless | Every step of the escrow, the mint and the key registry is an event | a20, b13, k13 |
+| Medium | Nobody paid rent for the engine and its verifier: archived after the network's minimum, 7 days on testnet. The next caller would have paid to restore them | `keep_alive()`, which anyone can call and our deployment does | k16, a22, b14 |
+| Low | On dust, bonds rounded down to zero and lying was free | Such orders are refused | a19 |
+| Low | A mint could be deployed with a bond in its own token, or a deadline that never comes; an escrow with windows that overflow | Refused at deployment | b12, a21 |
+| Low | Admin and guardian could never be replaced, and no contract showed its settings | `set_roles`, signed by both; `config()` on all three | k15 |
+| Low | When one account held two roles (admin and guardian, or issuer and depositor), the call asked it to sign twice and always failed | It signs once | k18, b15 |
+| Test gap | The RS512 Wycheproof suite ran on an older build of the verifier, not on the deployed one | It runs on the deployed one, with the same result: 257 of 257 | verifier harness |
+
+What the randomised tests covered, with no disagreement left:
+- **Escrow:** 420,000 calls. Every token accounted for after each one, and no order stuck.
+- **Mint:** 80,000 calls. Supply always equal to proven deposits minus burns, and every default paid in full.
+- **UK bank JSON:** 3,000,000 random and damaged documents, compared with a general JSON parser.
+- **RSA verifier:** 20,000 valid, forged and badly padded signatures, compared with OpenSSL, with memory checks on.
+
 ## Accepted limits
 
 Those with a test are pinned by one named `l..`.
@@ -36,6 +58,8 @@ Those with a test are pinned by one named `l..`.
 - **The engine's admin and guardian are trusted.** The admin registers bank keys behind a delay;
   the guardian can revoke one at once. Revoking a *genuine* key while a dispute or redemption is
   open makes the honest side lose it (l08, l07). On testnet the delay is 0.
+- **A buyer must check the seller's account before paying** (l15). The order holds only a hash of it.
+  `pays_to` answers the question; a buyer who skips it can pay an account no receipt will match.
 - **Every registered bank is believed about every account.** In Mexico the receiving bank signs the
   receipt. The contracts check that a registered key signed it, not that the key belongs to the bank
   that holds the account. One dishonest or hacked registered bank could sign false receipts for
@@ -44,7 +68,8 @@ Those with a test are pinned by one named `l..`.
   out first come, first served, and the floor limits only `withdraw_bond`. An issuer who redeems
   through a friend and does not pay can take most of it within the SLA, without notice (l11). At the
   floor it is worth about a tenth of the circulation (l10). The same issuer also holds the peso
-  reserve. What the mint does stop is creating tokens without a deposit.
+  reserve. What the mint does stop is creating tokens without a deposit. It cannot see
+  the issuer take the same pesos out of the reserve and deposit them again.
 - **The payer is the account the buyer declared, not a verified person** (l09). It stops a
   surprise third-party payment. It does not stop a scammer who knows the victim's account in advance.
 - **Use only the published contract addresses, and one mint per reserve account.** The reference

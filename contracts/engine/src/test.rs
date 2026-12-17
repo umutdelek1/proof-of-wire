@@ -252,3 +252,96 @@ fn k12_registered_key_cannot_be_relabelled_or_reset() {
     assert_eq!(k.active_from, T0 + DELAY);
     assert!(w.c.try_verify(&id, &b(e, &v.msg), &b(e, &v.sig)).is_ok());
 }
+
+/// Name of the last event this contract published, e.g. `key_proposed`.
+fn last_event(w: &W) -> String {
+    use soroban_sdk::{testutils::Events as _, xdr::{ContractEventBody, ScVal}};
+    let all = w.env.events().all().filter_by_contract(&w.c.address);
+    let ContractEventBody::V0(body) = &all.events().last().expect("no event").body;
+    match &body.topics[0] { ScVal::Symbol(s) => s.0.to_utf8_string_lossy(), o => panic!("{o:?}") }
+}
+
+/// The delay only protects anyone if a new key can be seen while it waits.
+#[test]
+fn k13_proposing_and_revoking_a_key_is_public() {
+    let w = setup();
+    let (id, _) = reg(&w, "mx_cep", "MX_BANXICO");
+    assert_eq!(last_event(&w), "key_proposed");
+    w.c.revoke_key(&w.guardian, &id);
+    assert_eq!(last_event(&w), "key_revoked");
+    assert_eq!(w.c.try_revoke_key(&w.guardian, &id), Err(Ok(Error::UnknownKey))); // and nothing to announce twice
+}
+
+#[test]
+fn k14_an_even_modulus_is_refused() {
+    let w = setup();
+    let v = vec_of("mx_cep");
+    let mut m = v.material.clone();
+    m[255] ^= 1;
+    assert_eq!(w.c.try_propose_key(&RS512, &Symbol::new(&w.env, "X"), &b(&w.env, &m), &b(&w.env, &v.r2)), Err(Ok(Error::InvalidParams)));
+}
+
+/// Roles change only with both signatures: neither stolen key is enough.
+#[test]
+fn k15_one_stolen_role_key_cannot_take_over() {
+    let w = setup();
+    let (a2, g2) = (Address::generate(&w.env), Address::generate(&w.env));
+    let args: soroban_sdk::Vec<soroban_sdk::Val> = (a2.clone(), g2.clone()).into_val(&w.env);
+    let inv = MockAuthInvoke { contract: &w.c.address, fn_name: "set_roles", args, sub_invokes: &[] };
+    for thief in [&w.admin, &w.guardian] {
+        assert!(w.c.mock_auths(&[MockAuth { address: thief, invoke: &inv }]).try_set_roles(&a2, &g2).is_err());
+    }
+    assert_eq!((w.c.config().admin, w.c.config().guardian), (w.admin.clone(), w.guardian.clone()));
+    w.c.mock_auths(&[MockAuth { address: &w.admin, invoke: &inv }, MockAuth { address: &w.guardian, invoke: &inv }]).set_roles(&a2, &g2);
+    assert_eq!((w.c.config().admin, w.c.config().guardian, w.c.config().key_delay), (a2, g2, DELAY));
+    w.env.mock_all_auths();
+    let (id, _) = reg(&w, "mx_cep", "MX_BANXICO");
+    assert_eq!(w.c.try_revoke_key(&w.guardian, &id), Err(Ok(Error::NotAllowed))); // the old guardian is out
+}
+
+/// One account holding both roles signs once: asking it twice in one call would always fail.
+#[test]
+fn k18_one_account_with_both_roles_can_hand_them_over() {
+    let w = setup();
+    let both = Address::generate(&w.env);
+    w.env.mock_all_auths();
+    w.c.set_roles(&both, &both);
+    let (a2, g2) = (Address::generate(&w.env), Address::generate(&w.env));
+    let args: soroban_sdk::Vec<soroban_sdk::Val> = (a2.clone(), g2.clone()).into_val(&w.env);
+    let inv = MockAuthInvoke { contract: &w.c.address, fn_name: "set_roles", args, sub_invokes: &[] };
+    assert!(w.c.mock_auths(&[MockAuth { address: &both, invoke: &inv }]).try_set_roles(&a2, &g2).is_ok());
+    assert_eq!((w.c.config().admin, w.c.config().guardian), (a2, g2));
+}
+
+/// Without `keep_alive` the engine and its verifier live only as long as the network's minimum.
+#[test]
+fn k16_keep_alive_extends_the_engine_and_its_verifier() {
+    use soroban_sdk::testutils::{storage::Instance as _, Deployer as _};
+    let w = setup();
+    let verifier = w.c.config().verifier;
+    let ttl = || (w.env.as_contract(&w.c.address, || w.env.storage().instance().get_ttl()), w.env.deployer().get_contract_instance_ttl(&verifier), w.env.deployer().get_contract_code_ttl(&verifier));
+    let before = ttl();
+    w.c.mock_auths(&[]).keep_alive(); // anyone may pay
+    let after = ttl();
+    let max = w.env.as_contract(&w.c.address, || w.env.storage().max_ttl());
+    assert!(before.0 < after.0 && before.1 < after.1 && before.2 < after.2, "{before:?} {after:?}");
+    assert!(after.0 >= max - 1 && after.1 >= max - 1 && after.2 >= max - 1, "{after:?} {max}");
+}
+
+/// s = 0, s = n and s > n are outside the signature space.
+#[test]
+fn k17_ecdsa_s_must_be_in_range() {
+    let w = setup();
+    for (name, n) in [("sa_zatca", SECP256K1_N), ("es256", P256_N)] {
+        let (id, v) = reg(&w, name, "X");
+        go_live(&w);
+        let mut above = n;
+        above[31] += 1;
+        for s in [[0u8; 32], n, above, [0xff; 32]] {
+            let mut sig = v.sig.clone();
+            sig[32..].copy_from_slice(&s);
+            assert_eq!(w.c.try_verify(&id, &b(&w.env, &v.msg), &b(&w.env, &sig)), Err(Ok(Error::BadSignature)), "{name}");
+        }
+        w.env.ledger().set_timestamp(T0);
+    }
+}

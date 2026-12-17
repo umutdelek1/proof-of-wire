@@ -18,7 +18,7 @@
 //! What a stolen admin key can and cannot do is pinned down in `test.rs`.
 #![no_std]
 use soroban_sdk::{
-    contract, contracterror, contractimpl, contracttype, token, xdr::ScErrorType, Address, Bytes, BytesN, Env,
+    contract, contracterror, contractevent, contractimpl, contracttype, token, xdr::ScErrorType, Address, Bytes, BytesN, Env, Executable,
     IntoVal, String, Symbol, Val, Vec,
 };
 use pow_reference::{names_only, Reference, DEPOSIT, PAYOUT};
@@ -70,7 +70,7 @@ pub struct Config {
     pub sla: u64,
     /// Bond-token units per peso centavo, set conservatively (see README).
     pub rate: i128,
-    /// Most centavos that may be minted per UTC day: even a compromised bank key
+    /// Most centavos that may be minted in any 24 hours: even a compromised bank key
     /// or verifier can only create this much before the guardian reacts.
     pub daily_cap: i128,
 }
@@ -131,6 +131,67 @@ pub struct Exit {
     pub until: u64,
 }
 
+#[contractevent]
+pub struct AccountOpened {
+    #[topic]
+    pub account: u64,
+    #[topic]
+    pub user: Address,
+}
+#[contractevent]
+pub struct Minted {
+    #[topic]
+    pub account: u64,
+    pub centavos: i128,
+}
+/// The issuer owes `centavos` pesos to this account, proven by `deadline`.
+#[contractevent]
+pub struct Redeemed {
+    #[topic]
+    pub rid: u64,
+    #[topic]
+    pub account: u64,
+    pub centavos: i128,
+    pub deadline: u64,
+}
+#[contractevent]
+pub struct PaidOut {
+    #[topic]
+    pub rid: u64,
+    pub centavos: i128,
+}
+#[contractevent]
+pub struct Defaulted {
+    #[topic]
+    pub rid: u64,
+    #[topic]
+    pub account: u64,
+    /// Bond-token units paid to the holder.
+    pub paid: i128,
+    /// Minting is halted after this default.
+    pub halted: bool,
+}
+#[contractevent]
+pub struct BondPosted {
+    #[topic]
+    pub from: Address,
+    pub amount: i128,
+}
+#[contractevent]
+pub struct BondExitAnnounced {
+    pub amount: i128,
+    pub from: u64,
+    pub until: u64,
+}
+#[contractevent]
+pub struct BondWithdrawn {
+    #[topic]
+    pub to: Address,
+    pub amount: i128,
+}
+#[contractevent]
+pub struct Resumed {}
+
 #[contracttype]
 enum DataKey {
     Admin,
@@ -146,7 +207,8 @@ enum DataKey {
     Paid(BytesN<32>),
     Acc(u64),
     Rdm(u64),
-    Day(u64),
+    /// (hour, centavos minted in it) for the last 25 hours.
+    Recent,
 }
 
 const MX_OFFSET: u64 = 6 * 3600;
@@ -175,6 +237,8 @@ const FLOOR_PCT: i128 = 10;
 /// Notice before a bond withdrawal, on top of the time one redemption takes to settle.
 const NOTICE: u64 = 7 * 86_400;
 const DAY: u32 = 17_280;
+/// Longest SLA. Without a limit an issuer could set one that never ends, and never default.
+const MAX_SLA: u64 = 30 * 86_400;
 
 #[contract]
 pub struct PowMint;
@@ -182,7 +246,13 @@ pub struct PowMint;
 #[contractimpl]
 impl PowMint {
     pub fn __constructor(env: Env, admin: Address, cfg: Config) {
-        if cfg.sla == 0 || cfg.rate <= 0 || cfg.daily_cap <= 0 || cfg.reserve_clabe.len() != 18 {
+        // The upper bounds keep every product below far from overflow.
+        let ok = (1..=MAX_SLA).contains(&cfg.sla) && (1..=1_000_000_000_000).contains(&cfg.rate)
+            && (1..=1_000_000_000_000_000).contains(&cfg.daily_cap) && cfg.reserve_clabe.len() == 18
+            // Real Stellar assets, and a bond that is not the token it stands behind.
+            && cfg.sac != cfg.bond_token
+            && [&cfg.sac, &cfg.bond_token].iter().all(|t| t.executable() == Some(Executable::StellarAsset));
+        if !ok {
             panic!("bad config");
         }
         let s = env.storage().instance();
@@ -201,11 +271,16 @@ impl PowMint {
     /// redemption it cannot pay and prove is a default. The depositor writes
     /// `deposit_reference(id)` in the SPEI concepto.
     pub fn open_account(env: Env, user: Address, payer_commit: BytesN<32>) -> u64 {
-        Self::admin(&env).require_auth();
-        user.require_auth();
+        let admin = Self::admin(&env);
+        admin.require_auth();
+        // The network refuses a second signature request for one address in one call.
+        if user != admin {
+            user.require_auth();
+        }
         let id: u64 = env.storage().instance().get(&DataKey::NextAcc).unwrap();
         env.storage().instance().set(&DataKey::NextAcc, &(id + 1));
         let k = DataKey::Acc(id);
+        AccountOpened { account: id, user: user.clone() }.publish(&env);
         let acc = Account { user, payer_commit, opened_at: env.ledger().timestamp(), defaulted: false };
         env.storage().persistent().set(&k, &acc);
         bump(&env, &k);
@@ -249,15 +324,28 @@ impl PowMint {
         if env.storage().persistent().has(&paid) {
             return Err(Error::CepAlreadyUsed);
         }
+        // No rent in advance: an archived mark still counts (the network will not run a call that
+        // touches it without restoring it).
         env.storage().persistent().set(&paid, &account);
-        bump(&env, &paid);
-        let dk = DataKey::Day(now / 86_400);
-        let today: i128 = env.storage().temporary().get(&dk).unwrap_or(0);
-        if today + centavos > cfg.daily_cap {
+        // This hour and the 24 before it, so that no 24 hours ever hold more than the cap. A count
+        // per calendar day would allow twice the cap around midnight.
+        let (hour, mut sum) = (now / 3600, centavos);
+        let mut recent: Vec<(u64, i128)> = Vec::new(&env);
+        let before: Vec<(u64, i128)> = env.storage().persistent().get(&DataKey::Recent).unwrap_or(Vec::new(&env));
+        let mut this_hour = centavos;
+        for (h, v) in before.iter().filter(|(h, _)| h + 24 >= hour) {
+            sum += v;
+            if h == hour {
+                this_hour += v;
+            } else {
+                recent.push_back((h, v));
+            }
+        }
+        if sum > cfg.daily_cap {
             return Err(Error::CapExceeded);
         }
-        env.storage().temporary().set(&dk, &(today + centavos));
-        env.storage().temporary().extend_ttl(&dk, DAY * 2, DAY * 2);
+        recent.push_back((hour, this_hour));
+        env.storage().persistent().set(&DataKey::Recent, &recent);
 
         let mut st = Self::stats(env.clone());
         st.minted += centavos;
@@ -268,7 +356,7 @@ impl PowMint {
         }
         env.storage().instance().set(&DataKey::Stats, &st);
         token::StellarAssetClient::new(&env, &cfg.sac).mint(&acc.user, &(centavos * UNITS_PER_CENTAVO));
-        env.events().publish((Symbol::new(&env, "mint"), account), centavos);
+        Minted { account, centavos }.publish(&env);
         Ok(centavos)
     }
 
@@ -301,6 +389,7 @@ impl PowMint {
             account, centavos, opened_at: now, deadline: now + cfg.sla, settled: false, defaulted: false,
         });
         bump(&env, &k);
+        Redeemed { rid: id, account, centavos, deadline: now + cfg.sla }.publish(&env);
         Ok(id)
     }
 
@@ -346,6 +435,7 @@ impl PowMint {
         st.open -= r.centavos;
         st.paid_out += r.centavos;
         env.storage().instance().set(&DataKey::Stats, &st);
+        PaidOut { rid, centavos: r.centavos }.publish(&env);
         Ok(())
     }
 
@@ -387,6 +477,7 @@ impl PowMint {
                 env.storage().instance().remove(&DataKey::Exit);
             }
         }
+        Defaulted { rid, account: r.account, paid: pay, halted: Self::halted(env.clone()) }.publish(&env);
         Ok(pay)
     }
 
@@ -396,6 +487,7 @@ impl PowMint {
         from.require_auth();
         let cfg = Self::cfg(&env);
         token::TokenClient::new(&env, &cfg.bond_token).transfer(&from, &env.current_contract_address(), &amount);
+        BondPosted { from, amount }.publish(&env);
     }
 
     /// Admin: announce a withdrawal. It can be made only after the notice, which is longer than a
@@ -411,7 +503,7 @@ impl PowMint {
         let from = env.ledger().timestamp() + Self::cfg(&env).sla + GRACE + NOTICE;
         let x = Exit { amount, from, until: from + NOTICE };
         env.storage().instance().set(&DataKey::Exit, &x);
-        env.events().publish((Symbol::new(&env, "bond_exit"),), x.clone());
+        BondExitAnnounced { amount, from: x.from, until: x.until }.publish(&env);
         Ok(x)
     }
 
@@ -436,6 +528,7 @@ impl PowMint {
         }
         s.remove(&DataKey::Exit);
         token::TokenClient::new(&env, &cfg.bond_token).transfer(&env.current_contract_address(), &to, &amount);
+        BondWithdrawn { to, amount }.publish(&env);
         Ok(())
     }
 
@@ -453,6 +546,7 @@ impl PowMint {
             return Err(Error::BondTooSmall);
         }
         s.remove(&DataKey::Halted);
+        Resumed {}.publish(&env);
         Ok(())
     }
 
@@ -472,6 +566,18 @@ impl PowMint {
     /// The least the bond may hold right now.
     pub fn bond_floor(env: Env) -> i128 {
         floor(&Self::cfg(&env), &Self::stats(env.clone()))
+    }
+
+    /// What a holder should read before trusting this mint: reserve account, SLA, rate, cap, bond
+    /// token and engine. None of it can change.
+    pub fn config(env: Env) -> Config {
+        Self::cfg(&env)
+    }
+
+    /// Anyone: pay this contract's rent as far ahead as the network allows.
+    pub fn keep_alive(env: Env) {
+        let max = env.storage().max_ttl();
+        env.storage().instance().extend_ttl(max - 1, max);
     }
 
     pub fn stats(env: Env) -> Stats {
@@ -651,3 +757,5 @@ fn cep_timestamp(fecha: &[u8], hora: &[u8]) -> Result<u64, Error> {
 mod test;
 #[cfg(test)]
 mod attacks;
+#[cfg(test)]
+mod fuzz;
