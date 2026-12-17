@@ -11,7 +11,7 @@ const css = (name: string) => getComputedStyle(document.documentElement).getProp
 function theme() {
   return {
     'background': css('--surface-200'), 'background-secondary': css('--surface-100'), 'foreground-strong': css('--ink'),
-    'foreground': css('--ink'), 'foreground-secondary': css('--ink-muted'), 'primary': css('--copper'), 'primary-foreground': css('--on-copper'),
+    'foreground': css('--ink'), 'foreground-secondary': css('--ink-muted'), 'primary': css('--accent'), 'primary-foreground': css('--on-accent'),
     'transparent': 'rgba(0,0,0,0)', 'lighter': css('--surface-100'), 'light': css('--surface-300'), 'light-gray': css('--line'),
     'gray': css('--ink-muted'), 'danger': css('--refused'), 'border': css('--line'), 'shadow': css('--shadow-card'),
     'border-radius': '8px', 'font-family': '"IBM Plex Sans", system-ui, sans-serif',

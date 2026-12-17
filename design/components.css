@@ -6,9 +6,9 @@
 .pow-btn { display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-md); border: 1px solid transparent; font: 600 15px/20px var(--font-sans); cursor: pointer; }
 .pow-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.pow-btn--primary { background: var(--copper); color: var(--on-copper); }
+.pow-btn--primary { background: var(--accent); color: var(--on-accent); }
 .pow-btn--secondary { background: var(--surface-200); color: var(--ink); border-color: var(--line-strong); }
-.pow-btn--ghost { background: transparent; color: var(--copper-text); padding-left: var(--space-2); padding-right: var(--space-2); }
+.pow-btn--ghost { background: transparent; color: var(--accent-text); padding-left: var(--space-2); padding-right: var(--space-2); }
 .pow-btn[disabled] { opacity: .45; cursor: not-allowed; }
 .pow-btn svg { width: 18px; height: 18px; }
 
@@ -19,7 +19,7 @@
 .pow-pill[data-tone="verified"] { background: var(--verified-soft); color: var(--verified); }
 .pow-pill[data-tone="pending"] { background: var(--pending-soft); color: var(--pending); }
 .pow-pill[data-tone="refused"] { background: var(--refused-soft); color: var(--refused); }
-.pow-pill[data-tone="active"] { background: var(--surface-200); color: var(--copper-text); box-shadow: inset 0 0 0 1px var(--copper); }
+.pow-pill[data-tone="active"] { background: var(--surface-200); color: var(--accent-text); box-shadow: inset 0 0 0 1px var(--accent-line); }
 
 /* Rail badge */
 .pow-rail { display: inline-flex; align-items: stretch; border-radius: var(--radius-pill); overflow: hidden; box-shadow: inset 0 0 0 1px var(--line-strong);
@@ -30,14 +30,14 @@
 /* Hash chip */
 .pow-hash { display: inline-flex; align-items: center; gap: var(--space-2); padding: 2px var(--space-2); border-radius: var(--radius-sm);
   background: var(--surface-300); color: var(--ink); font: 400 12px/20px var(--font-mono); }
-.pow-hash button { all: unset; cursor: pointer; color: var(--copper-text); font: 600 11px/20px var(--font-sans); }
+.pow-hash button { all: unset; cursor: pointer; color: var(--accent-text); font: 600 11px/20px var(--font-sans); }
 .pow-hash button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 2px; }
 
 /* Amount pair */
 .pow-amount { display: inline-grid; grid-template-columns: auto auto auto; align-items: baseline; gap: var(--space-3); justify-content: start; justify-self: start; }
 .pow-amount__v { font: 500 28px/32px var(--font-mono); color: var(--ink); font-variant-numeric: tabular-nums; }
 .pow-amount__c { font: 500 14px/20px var(--font-mono); color: var(--ink-muted); margin-left: 6px; }
-.pow-amount__x { color: var(--copper); font: 500 20px/32px var(--font-mono); }
+.pow-amount__x { color: var(--accent-line); font: 500 20px/32px var(--font-mono); }
 
 /* Receipt: the signed bank document */
 /* The torn foot: ground-coloured half-discs cut into the paper's bottom edge. Set --pow-ground if the receipt sits on another surface. */
@@ -78,10 +78,10 @@
 .pow-timeline li::after { content: ""; position: absolute; top: 3px; left: 3px; width: 10px; height: 10px; border-radius: 50%;
   background: var(--surface-100); box-shadow: 0 0 0 2px var(--line-strong); }
 .pow-timeline li[data-state="done"] { color: var(--ink); }
-.pow-timeline li[data-state="done"]::before { background: var(--copper); }
-.pow-timeline li[data-state="done"]::after { background: var(--copper); box-shadow: 0 0 0 2px var(--copper); }
-.pow-timeline li[data-state="now"] { color: var(--copper-text); }
-.pow-timeline li[data-state="now"]::after { background: var(--surface-100); box-shadow: 0 0 0 2px var(--copper), 0 0 0 6px var(--surface-300); }
+.pow-timeline li[data-state="done"]::before { background: var(--accent-line); }
+.pow-timeline li[data-state="done"]::after { background: var(--accent-line); box-shadow: 0 0 0 2px var(--accent-line); }
+.pow-timeline li[data-state="now"] { color: var(--accent-text); }
+.pow-timeline li[data-state="now"]::after { background: var(--surface-100); box-shadow: 0 0 0 2px var(--accent-line), 0 0 0 6px var(--surface-300); }
 .pow-timeline small { display: block; margin-top: 2px; font: 400 12px/16px var(--font-mono); letter-spacing: 0; text-transform: none; color: var(--ink-muted); }
 
 /* Wordmark lockup */
@@ -90,5 +90,5 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .pow-wire-pulse { animation: pow-pulse 600ms ease-out 1; }
-  @keyframes pow-pulse { from { box-shadow: 0 0 0 0 var(--copper); } to { box-shadow: 0 0 0 10px transparent; } }
+  @keyframes pow-pulse { from { box-shadow: 0 0 0 0 var(--accent); } to { box-shadow: 0 0 0 10px transparent; } }
 }

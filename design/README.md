@@ -2,12 +2,12 @@
 
 Load `fonts.css` (Google Fonts; `web/` bundles the same fonts itself), `tokens.css`, then `components.css`. Set `data-theme="light"` (Paper) or `data-theme="dark"` (Ink) on `<html>`. Wrap app content in `class="pow"`. Logos are in `logos/`, and `tokens.json` is the machine-readable source.
 
-Proof of Wire turns a bank's own signature into something a Stellar contract can check. Everything we design shows that one idea: **a signed paper receipt, a copper wire, a verdict.** It is a financial tool, so it should look calm, exact and legible, never "crypto".
+Proof of Wire turns a bank's own signature into something a Stellar contract can check. Everything we design shows that one idea: **a signed paper receipt, a wire, a verdict.** It is a financial tool, so it should look calm, exact and legible, never "crypto".
 
 ## The idea in four images
 - **The receipt.** A signed bank document is the hero of every screen, slide and video. Draw it with the `Receipt` component: a `surface-200` paper slip, `mono` field values and a torn bottom edge.
 - **The fingerprint.** A rosette like the ones on banknotes, drawn from the document's SHA-256 (`web/src/guilloche.ts`). The same document always draws the same rosette; change one digit and it is another one. Never use it as decoration without a document.
-- **The wire.** Money and proofs travel along a copper line. Use `copper` for the line, the logo, the active step and the one primary action. Copper is never a background wash.
+- **The wire.** Money and proofs travel along one line. `accent` yellow, shared with Stellar, marks the one primary action and the wire on black. Never a background wash.
 - **The verdict.** Every proof ends in a word: *Verified* (`verified`) or the failed check (`refused`). A verdict always comes as a word plus an icon, never as colour alone.
 
 ## Content fundamentals
@@ -24,13 +24,13 @@ Two themes from one token set: **Paper** (`light`, the default for the app and d
 
 - **Grounds:**
   - Page: `surface-100`. White in Paper, ink-black in Ink.
-  - Top area of every page: `surface-300`. On it lies one deep navy panel (`#141d33`, `data-theme="dark"`) where the money and the document meet; the white receipt inside it keeps `data-theme="light"`.
+  - Top area of every page: `surface-300`. On it lies one black panel (`#17181a`, `data-theme="dark"`) where the money and the document meet; the white receipt inside it keeps `data-theme="light"`.
   - Cards and receipts: `surface-200`.
   - Field rows, hash wells and stripes: `surface-300`.
 - **Text:**
   - Body text is `ink` and secondary text is `ink-muted`, on any surface.
-  - Links and emphasized figures are `copper-text`.
-- **Brand:** use `copper` only for the logo, the wire or timeline, primary buttons (text in `on-copper`) and the active-step ring. Keep copper to at most about 10% of a screen.
+  - Links and emphasized figures are `accent-text`.
+- **Brand:** `accent` yellow fills the primary button, and draws the wire and the logo on black. Thin strokes on light use `accent-line`; the logo on light is ink. Keep yellow to at most about 10% of a screen.
 - **Verdicts:**
   - `verified` on `verified-soft`: released, minted, check passed.
   - `pending` on `pending-soft`: claimed, challenged, countdowns.
@@ -81,7 +81,7 @@ Two themes from one token set: **Paper** (`light`, the default for the app and d
 
 ## Motion
 - Motion means *a proof travelling*. Allow it only on these moments:
-  - **The wire pulse:** `.pow-wire-pulse`, a 600 ms copper ring when a check passes or a step completes.
+  - **The wire pulse:** `.pow-wire-pulse`, a 600 ms accent ring when a check passes or a step completes.
   - **Ticking:** checklist rows ticking in one by one at 120 ms intervals after a proof returns.
   - **Countdown chips** updating each second.
 - Ease out, no bounces, no parallax, no confetti.
@@ -93,7 +93,7 @@ Two themes from one token set: **Paper** (`light`, the default for the app and d
 - **Status:** status is never colour-only. Pills, stamps and checklist rows always carry a word and an icon.
 
 ## Surfaces
-- **Web app (demo):** Paper theme. Wallet connect (Stellar Wallets Kit / Freighter) top right as a secondary button. Each screen has one primary copper action. Order cards show `RailBadge`, `AmountPair`, `StatusPill` and `EscrowTimeline`. The dispute view shows the `Receipt` beside the `CheckList`.
+- **Web app (demo):** Paper theme. Wallet connect (Stellar Wallets Kit / Freighter) top right as a secondary button. Each screen has one primary action. Order cards show `RailBadge`, `AmountPair`, `StatusPill` and `EscrowTimeline`. The dispute view shows the `Receipt` beside the `CheckList`.
 - **Slides:** Ink theme.
   - One claim per slide in `display-l`, with a receipt or checklist as the visual.
   - Numbers set in `amount` with their source in `body-s`/`ink-muted`.
@@ -113,9 +113,9 @@ Buttons trigger one escrow or mint action each; the label is the action's verb.
 
 **Markup:** `<button class="pow-btn pow-btn--primary|--secondary|--ghost">`, optional leading 18px icon (inline SVG, `currentColor`).
 
-- **Primary** (`copper` fill, `on-copper` text): the one action that moves money forward on the screen: *Take order*, *Claim*, *Prove payment*, *Mint*. One per view.
+- **Primary** (`accent` fill, `on-accent` text): the one action that moves money forward on the screen: *Take order*, *Claim*, *Prove payment*, *Mint*. One per view.
 - **Secondary** (`surface-200`, `line-strong` border): the counter-move: *Challenge*, *Cancel*, *Redeem*.
-- **Ghost** (`copper-text`): navigation and inspection: *View receipt →*, *Copy ID*.
+- **Ghost** (`accent-text`): navigation and inspection: *View receipt →*, *Copy ID*.
 - Disabled shows *why* next to it ("Window closes in 41 min"), never a bare greyed button.
 - Focus: 2px `focus` outline, 2px offset. Labels in sentence case, no ending punctuation, no emoji.
 
@@ -188,7 +188,7 @@ The checklist shows each rule the contract applied to a revealed document, in or
 
 ### EscrowTimeline
 
-The escrow timeline draws an order's life as a copper wire: done steps are copper, the current step is an open copper ring, future steps are grey.
+The escrow timeline draws an order's life as a wire: done steps are filled in `accent-line`, the current step is an open ring, future steps are grey.
 
 **Markup:** `ol.pow-timeline` > `li[data-state="done|now"]` (no attribute = future) with the step name and an optional `<small>` time or deadline in mono.
 
