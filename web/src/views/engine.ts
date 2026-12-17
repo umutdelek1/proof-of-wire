@@ -1,12 +1,12 @@
 import { html } from 'lit-html';
 import vectors from '../../../vectors/engine_vectors.txt?raw';
-import { cep, signCep, signPs256, ukPayment, type UkAccount } from '../bank.ts';
-import { NAMES, ContractError, buf, engine, fromHex, now, simulate } from '../chain.ts';
+import { cep, sha256, signCep, signPs256, ukPayment, type UkAccount } from '../bank.ts';
+import { NAMES, ContractError, buf, engine, fromHex, hex, now, simulate } from '../chain.ts';
 import { EXPLORER, RAILS, bankKeys, deployment } from '../config.ts';
 import type { Proof } from '../contracts/engine/index.ts';
 import { feedback, job, run } from '../job.ts';
 import { refresh } from '../store.ts';
-import { button, checks, cpuText, hash, icon, link, pill } from '../ui.ts';
+import { button, checks, cpuText, hash, icon, link, pill, seal, stage } from '../ui.ts';
 
 type Doc = { signed: Uint8Array; sig: Uint8Array };
 const vec = (name: string) => async (): Promise<Doc> => {
@@ -23,7 +23,7 @@ const DOCS: { id: string; code: string; title: string; who: string; scheme: stri
   { id: 'sa', code: 'SA', title: 'E-invoice stamp', who: 'ZATCA-style, synthetic key', scheme: 'ES256K', key: K.sa_zatca.key_id, cpu: rec[3].cpu_instructions, make: vec('sa_zatca') },
   { id: 'p256', code: 'JWS', title: 'P-256 bank message', who: 'FAPI style, synthetic key', scheme: 'ES256', key: K.es256.key_id, cpu: rec[4].cpu_instructions, make: vec('es256') },
 ];
-type Result = { ok: boolean; cpu?: number; name?: string };
+type Result = { ok: boolean; cpu?: number; name?: string; print?: string; before?: string };
 const results: Record<string, { good?: Result; bad?: Result }> = {};
 
 async function verify(d: (typeof DOCS)[number], flip: boolean) {
@@ -40,29 +40,33 @@ async function verify(d: (typeof DOCS)[number], flip: boolean) {
     else if (/Error\(Crypto/.test(String((e as Error).message))) r = { ok: false, name: 'Crypto, InvalidInput' };
     else throw e;
   }
+  r.print = hex(await sha256(doc));
+  r.before = hex(await sha256(new Uint8Array(signed)));
   results[d.id] = { ...results[d.id], [flip ? 'bad' : 'good']: r };
   refresh();
 }
 
+/** The row whose check is running; empty for all five. Progress shows there. */
+let at = '';
 export function engineView() {
   const max = Math.max(...DOCS.map((d) => d.cpu)), off = !!job.busy;
-  return html`
-    <div><h1 class="heading" tabindex="-1">One engine, five kinds of signature</h1>
-      <p class="muted">PoW Engine answers one question: did a registered issuer sign these exact bytes? Each check below runs on testnet, read-only and free.</p></div>
-    <section class="card">
-      <div class="row between">${button('primary', 'Verify all five', () => run('Verifying on testnet', async () => { for (const d of DOCS) await verify(d, false); }), { disabled: off, icon: icon.seal() })}
-        <span class="row">${hash(deployment.contracts.engine, 'contract')}${link(`${EXPLORER}/contract/${deployment.contracts.engine}`, 'Stellar Expert')}</span></div>
-      ${feedback()}
-      <div>${DOCS.map((d) => {
-        const r = results[d.id], cpu = r?.good?.cpu ?? d.cpu;
-        return html`<div class="scheme" id=${`scheme-${d.id}`}>
-          <div><span class="row"><span class="pow-rail"><span class="pow-rail__code">${d.code}</span><span class="pow-rail__name">${d.scheme}</span></span><b>${d.title}</b></span><span class="body-s muted">${d.who}</span></div>
-          <div><span class="row between body-s"><span class="muted">${r?.good?.cpu ? 'CPU, just measured' : 'CPU, recorded'}</span><span class="chip">${cpuText(cpu)}</span></span>
-            <div class="meter" aria-hidden="true"><i style=${`width:${(cpu / max) * 100}%`}></i></div></div>
-          <div class="verdict">${r?.good ? pill(r.good.ok ? 'Verified' : 'Refused') : pill('Not run')}
-            ${button('ghost', 'Flip one bit', () => run('Verifying the altered document', () => verify(d, true)), { disabled: off })}</div>
-          ${r?.bad ? html`<div class="full">${checks([r.bad.ok ? { text: 'The altered document passed', why: '', ok: true } : { text: 'Altered document refused', why: '', ok: false, error: r.bad.name, plain: 'One changed bit breaks the signature' }])}</div>` : ''}
-        </div>`;
-      })}</div>
-    </section>`;
+  return html`${stage(html`
+    <div><h1 class="display-l" tabindex="-1">One engine, five kinds of signature</h1>
+      <p class="stage__lede">PoW Engine answers one question: did a registered issuer sign these exact bytes? Each check below runs on testnet, read-only and free.</p></div>
+    <div class="row">${button('primary', 'Verify all five', () => { at = ''; void run('Verifying on testnet', async () => { for (const d of DOCS) await verify(d, false); }); }, { disabled: off, icon: icon.seal() })}
+      ${hash(deployment.contracts.engine, 'contract')}${link(`${EXPLORER}/contract/${deployment.contracts.engine}`, 'Stellar Expert')}</div>
+    ${at ? '' : feedback()}`, results.mx?.good?.print ?? K.mx_demo_banxico.key_id)}
+    <section class="schemes">${DOCS.map((d) => {
+      const r = results[d.id], cpu = r?.good?.cpu ?? d.cpu;
+      return html`<div class="scheme" id=${`scheme-${d.id}`}>
+        <div class="scheme__what"><b class="scheme__name">${d.scheme}</b><span><b>${d.title}</b><br><span class="muted">${d.who}</span></span></div>
+        <div><span class="row between body-s"><span class="muted">${r?.good?.cpu ? 'CPU, just measured' : 'CPU, recorded'}</span><span class="chip">${cpuText(cpu)}</span></span>
+          <div class="meter" aria-hidden="true"><i style=${`width:${(cpu / max) * 100}%`}></i></div></div>
+        <div class="verdict">${r?.good ? pill(r.good.ok ? 'Verified' : 'Refused') : pill('Not run')}
+          ${button('ghost', 'Flip one bit', () => { at = d.id; void run('Verifying the altered document', () => verify(d, true)); }, { disabled: off })}</div>
+        ${at === d.id ? html`<div class="full">${feedback()}</div>` : ''}
+        ${r?.bad ? html`<div class="full flip">${checks([r.bad.ok ? { text: 'The altered document passed', why: '', ok: true } : { text: 'Altered document refused', why: '', ok: false, error: r.bad.name, plain: 'One changed bit breaks the signature' }])}
+          <div class="flip__prints"><span>${seal(r.bad.before!)}signed</span><span>${seal(r.bad.print!)}one bit later</span></div></div>` : ''}
+      </div>`;
+    })}</section>`;
 }

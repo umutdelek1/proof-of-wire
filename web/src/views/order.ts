@@ -6,7 +6,7 @@ import { feedback, job, run } from '../job.ts';
 import { SCENARIOS, askAccount, buyerBond, challenge, challengeBond, checklist, claim, confirm, fields, finalize, pay, prove, stamp, take, terminal } from '../orders.ts';
 import { WINDOW } from '../config.ts';
 import { refresh, state, type Order, type Scenario } from '../store.ts';
-import { amounts, button, checks, clock, countdown, fromUnits, icon, mask, money, notice, pill, rail, receipt, timeline, type Step } from '../ui.ts';
+import { amounts, button, checks, clock, countdown, fromUnits, icon, mask, money, notice, pill, rail, receipt, stage, timeline, type Step } from '../ui.ts';
 import { signer, txTable } from './shared.ts';
 
 let scenario: Scenario = 'exact';
@@ -112,28 +112,26 @@ const band = (o: Order) => (pilot.id !== o.id ? '' : html`<div class="band" role
 
 export function order(id: string) {
   const o = state.orders.find((x) => x.id === id);
-  if (!o) return html`<div><h1 class="heading" tabindex="-1">Order not found</h1><p class="muted">Orders are kept in the browser that opened them.</p></div><a class="open" href="#/">All orders ${icon.arrow()}</a>`;
+  if (!o) return stage(html`<h1 class="display-l" tabindex="-1">Order not found</h1><p>Orders are kept in the browser that opened them.</p><p><a class="open" href="#/">All orders</a></p>`);
   const R = RAILS[o.rail], p = panel(o), last = o.verdicts.at(-1);
   return html`
-    ${band(o)}
-    <div class="row between"><div><a class="open" href="#/">All orders</a><h1 class="heading" tabindex="-1">Order ${o.id}</h1></div>${pill(o.chain.status)}</div>
-    <div class="two">
-      <div class="col">
-        <div class="card">
-          ${rail(o.rail)}${amounts(o.usdc, o.fiat, R.fiat)}${timeline(steps(o))}
+    ${stage(html`
+      ${band(o)}
+      <div class="row between"><div><a class="open" href="#/">All orders</a><h1 class="display-l" tabindex="-1">Order ${o.id}</h1></div>${pill(o.chain.status)}</div>
+      <div class="deal">${amounts(o.usdc, o.fiat, R.fiat)}${rail(o.rail)}</div>
+      ${timeline(steps(o))}
+      <div class="bench">
+        <div class="col">
+          <section class="act" aria-live="polite">
+            <div><h2 class="act__title">${p.title}</h2>${p.who ? html`<p class="body-s muted">${p.who}</p>` : ''}</div>
+            <p>${p.text}</p>${p.extra ?? ''}
+            ${p.actions ? html`<div class="row">${p.actions}</div>` : ''}
+            ${feedback()}
+          </section>
+          ${last && o.payment ? html`<div class="tick" id="checks">${[o.verdicts.length].map(() => checks(checklist(o.rail, o.payment!, last)))}</div>` : ''}
         </div>
-        <section class="card" aria-live="polite">
-          <div><h2 class="title">${p.title}</h2>${p.who ? html`<p class="body-s muted">${p.who}</p>` : ''}</div>
-          <p>${p.text}</p>${p.extra ?? ''}
-          ${p.actions ? html`<div class="row">${p.actions}</div>` : ''}
-          ${feedback()}
-        </section>
-        <section><h2 class="title">On testnet</h2>${txTable(o.txs, 'Transactions of this order')}</section>
-      </div>
-      <div class="col">
         ${o.payment ? receipt({ issuer: R.issuer, doc: R.doc, code: R.code, scheme: R.scheme, docHash: o.payment.hash, fields: last ? fields(o.rail, o.payment) : undefined, stamp: stamp(last) })
-          : html`<p class="notice body-s">The bank’s receipt appears here once the buyer pays.</p>`}
-        ${last && o.payment ? html`<div class="tick" id="checks">${[o.verdicts.length].map(() => checks(checklist(o.rail, o.payment!, last)))}</div>` : ''}
-      </div>
-    </div>`;
+          : html`<p class="blank">The bank’s receipt appears here once the buyer pays.</p>`}
+      </div>`, o.payment?.hash)}
+    <section class="side"><div><h2 class="display-l">On testnet</h2><p class="muted">Every step is a transaction. Open any of them on Stellar Expert.</p></div>${txTable(o.txs, 'Transactions of this order')}</section>`;
 }

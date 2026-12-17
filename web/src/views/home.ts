@@ -1,9 +1,8 @@
-import { html, svg } from 'lit-html';
+import { html } from 'lit-html';
 import { EXPLORER, RAILS, REPO, deployment } from '../config.ts';
-import { rosette } from '../guilloche.ts';
 import { terminal } from '../orders.ts';
 import { state } from '../store.ts';
-import { amounts, button, checks, link, pill } from '../ui.ts';
+import { amounts, button, checks, link, pill, seal } from '../ui.ts';
 import { watch } from '../pilot.ts';
 import { proof, signedPrint } from './proof.ts';
 import { recorded } from './shared.ts';
@@ -16,7 +15,7 @@ const entry = (o: Entry) => html`<li><a href=${o.href}>
 export function home() {
   const engineId = deployment.contracts.engine;
   const print = signedPrint(), short = print && `${print.slice(0, 6)}…${print.slice(-4)}`;
-  const seal = html`<svg class="seal" viewBox="0 0 200 200" aria-hidden="true">${svg`<path d=${print ? rosette(print) : ''}/>`}</svg>`;
+  const mark = seal(print);
   return html`
     <div class="stage">
       <h1 class="display-xl" tabindex="-1">The bank already signed it. <span>Stellar checks it.</span></h1>
@@ -34,14 +33,14 @@ export function home() {
       <ol>
         <li><b class="course__thing">300.00 <i>USDC</i></b><h3>The seller locks it</h3><p>It sits in the contract, not with us.</p></li>
         <li><b class="course__thing">1,500.00 <i>MXN</i></b><h3>The buyer pays by bank</h3><p>They post a bond first, and write the order’s reference in the transfer.</p></li>
-        <li><b class="course__thing">${seal}<i>${short}</i></b><h3>The buyer claims</h3><p>Only the fingerprint of the bank’s record goes on-chain.</p></li>
+        <li><b class="course__thing">${mark}<i>${short}</i></b><h3>The buyer claims</h3><p>Only the fingerprint of the bank’s record goes on-chain.</p></li>
       </ol>
       <svg class="split" viewBox="0 0 1072 72" preserveAspectRatio="none" aria-hidden="true"><path d="M1000 0V14Q1000 36 978 36H290Q268 36 268 58V72M1000 14Q1000 36 978 36H826Q804 36 804 58V72"/></svg>
       <div class="fork">
         <div class="end">
           <h3>Nobody disputes</h3>
           <p>The seller confirms, or lets the window close. The buyer gets the USDC. This is all the chain ever sees of the bank’s record:</p>
-          <div class="end__print">${seal}<code>${short}</code></div>
+          <div class="end__print">${mark}<code>${short}</code></div>
         </div>
         <div class="end">
           <h3>The seller disputes</h3>

@@ -3,7 +3,7 @@ import { ERROR_TEXT, EXPLORER, RAILS, deployment } from '../config.ts';
 import { feedback, job, run } from '../job.ts';
 import { ATTACKS, DEPOSITOR, LAUNCH_STEPS, RESERVE, attack, books, coverFor, deposit, launch, mintDeposit, payout, redeem, type Books } from '../lab.ts';
 import { refresh, state, type Lab } from '../store.ts';
-import { amount, button, checks, clock, fromUnits, hash, icon, link, mask, money, pill, progress, receipt } from '../ui.ts';
+import { amount, button, checks, clock, fromUnits, hash, icon, link, mask, money, pill, progress, receipt, stage } from '../ui.ts';
 import { wallet } from '../wallet.ts';
 import { recordedMint, txTable } from './shared.ts';
 
@@ -22,6 +22,9 @@ async function reload() {
   view.lab = await books(l.mint!, l.sac!, l.depositor, state.session!.usdc!).catch(() => view.lab);
   refresh();
 }
+/** Progress and errors appear beside the button that started them. */
+let from: 'deposit' | 'cheat' | 'redeem' = 'deposit';
+const start = (where: typeof from, ...a: Parameters<typeof run>) => { from = where; return run(...a); };
 const then = (f: () => Promise<unknown>) => async () => { await f(); await reload(); };
 
 const ledger = (b: Books) => {
@@ -40,67 +43,78 @@ const money2 = (id: string, label: string, unit: string, value: string, set: (v:
 const valid = (v: string, max: number) => /^\d{1,6}(\.\d{1,2})?$/.test(v) && Number(v) > 0 && Number(v) <= max;
 const fix = (v: string) => Number(v).toFixed(2);
 
+/** The first screen of a live mint: its books, the next deposit, and the bank's receipt beside them. */
 function running(l: Lab) {
-  const off = !!job.busy, d = l.deposit, r = l.redemption;
-  const tried = (t: string) => l.attempts.find((a) => a.label === t);
-  const held = view.lab ? Number(view.lab.held) / 1e7 : 0;
-  return html`
-    <section><div class="row between"><h2 class="heading">Your mint</h2><span class="row">${hash(l.mint!, 'contract')}${link(`${EXPLORER}/contract/${l.mint}`, 'Stellar Expert')}</span></div>
-      <div class="card">${view.lab ? ledger(view.lab) : html`<p class="muted">Reading the contract…</p>`}</div></section>
-    <div class="two">
-      <div class="col">
-        <section class="card">
-          <h2 class="title">Deposit pesos, mint wMXN</h2>
+  const off = !!job.busy, d = l.deposit;
+  return html`<div class="bench"><div class="col">
+      <section class="act"><div class="row between"><h2 class="act__title">Your mint</h2><span class="row">${hash(l.mint!, 'contract')}${link(`${EXPLORER}/contract/${l.mint}`, 'Stellar Expert')}</span></div>
+        ${view.lab ? ledger(view.lab) : html`<p class="muted">Reading the contract…</p>`}</section>
+      <section class="act">
+          <h2 class="act__title">Deposit pesos, mint wMXN</h2>
           ${!d || d.minted ? html`
             <p>The depositor sends pesos to the reserve account <span class="chip">${mask(RESERVE)}</span> with the reference <span class="chip">${l.reference}</span>. No real money moves.</p>
             ${money2('dep', 'Deposit', 'MXN', view.dep, (v) => { view.dep = v; })}
-            <div class="row">${button('primary', 'Deposit by SPEI', () => run('The demo bank is signing', () => deposit(fix(view.dep))), { disabled: off || !valid(view.dep, 100000) })}
+            <div class="row">${button('primary', 'Deposit by SPEI', () => start('deposit', 'The demo bank is signing', () => deposit(fix(view.dep))), { disabled: off || !valid(view.dep, 100000) })}
               ${valid(view.dep, 100000) ? '' : html`<span class="body-s muted">Up to 100,000.00 MXN, the contract’s daily cap</span>`}</div>`
           : html`<p>The receiving bank has signed the receipt. The contract reads the amount from it; nobody types it in.</p>
-            <div class="row">${button('primary', 'Mint', () => run('Checking the bank’s signature on testnet', then(mintDeposit)), { disabled: off, icon: icon.seal() })}</div>`}
-          ${feedback()}
-        </section>
-        <section class="card">
-          <div><h2 class="title">Try to cheat the holders</h2><p class="muted">You hold the admin key of this mint. See whether it helps.</p></div>
+            <div class="row">${button('primary', 'Mint', () => start('deposit', 'Checking the bank’s signature on testnet', then(mintDeposit)), { disabled: off, icon: icon.seal() })}</div>`}
+          ${from === 'deposit' ? feedback() : ''}
+      </section>
+    </div>
+        ${d ? receipt({ issuer: RAILS[0].issuer, doc: RAILS[0].doc, code: 'MX', scheme: 'RS512', stamp: d.minted ? { tone: 'verified', text: 'Minted' } : undefined,
+          fields: [['To', `${mask(RESERVE)} (reserve)`], ['From', mask(DEPOSITOR)], ['Amount', `${money(d.amount)} MXN`], ['Ref', l.reference!], ['Time', clock(d.time)]] })
+          : html`<p class="blank">The deposit receipt appears here.</p>`}
+  </div>`;
+}
+
+function below(l: Lab) {
+  const off = !!job.busy, r = l.redemption, held = view.lab ? Number(view.lab.held) / 1e7 : 0;
+  const tried = (t: string) => l.attempts.find((a) => a.label === t);
+  return html`<div class="pair">
+        <section class="col">
+          <div><h2 class="display-l">Try to cheat the holders</h2><p class="muted">You hold the admin key of this mint. See whether it helps.</p></div>
+          ${from === 'cheat' ? feedback() : ''}
           <div>${(Object.keys(ATTACKS) as (keyof typeof ATTACKS)[]).map((k) => {
             const a = ATTACKS[k], t = tried(a.title), blocked = k === 'reuse' ? !l.lastMinted : false;
             return html`<div class="attack"><span><b>${a.title}</b><br><span class="body-s muted">${blocked ? 'Mint once first, then try this' : a.text}</span></span>
-              ${button('secondary', 'Try it', () => run(`Trying: ${a.title.toLowerCase()}`, () => attack(k)), { disabled: off || blocked })}
+              ${button('secondary', 'Try it', () => start('cheat', `Trying: ${a.title.toLowerCase()}`, () => attack(k)), { disabled: off || blocked })}
               ${t ? checks([t.ok ? { text: 'The contract accepted it', why: '', ok: true } : { text: 'Refused', why: '', ok: false, error: t.name, plain: ERROR_TEXT[t.name ?? ''] }]) : ''}</div>`;
           })}</div>
         </section>
-        <section class="card">
-          <h2 class="title">Redeem for pesos</h2>
+        <section class="col">
+          <h2 class="display-l">Redeem for pesos</h2>
           ${r && !r.paid ? html`<p>${money(r.amount)} wMXN are burned. The issuer now sends the pesos and proves it with the bank-signed receipt. If it misses the deadline, the holder is paid from the bond.</p>
-            <div class="row">${button('secondary', 'Pay and prove', () => run('Proving the payout on testnet', then(payout)), { disabled: off })}</div>`
+            <div class="row">${button('secondary', 'Pay and prove', () => start('redeem', 'Proving the payout on testnet', then(payout)), { disabled: off })}</div>`
           : html`${r ? html`<p class="row">${pill('Paid')} ${money(r.amount)} MXN went back to ${mask(DEPOSITOR)}, proven on-chain.</p>` : html`<p>The holder burns tokens and the issuer owes the pesos.</p>`}
             ${money2('red', 'Redeem', 'wMXN', view.red, (v) => { view.red = v; })}
-            <div class="row">${button('secondary', 'Redeem', () => run(wallet.address === l.depositor ? 'Redeeming. Check your wallet for a signature' : 'Redeeming', then(() => redeem(fix(view.red)))), { disabled: off || !valid(view.red, held) })}
+            <div class="row">${button('secondary', 'Redeem', () => start('redeem', wallet.address === l.depositor ? 'Redeeming. Check your wallet for a signature' : 'Redeeming', then(() => redeem(fix(view.red)))), { disabled: off || !valid(view.red, held) })}
               ${valid(view.red, held) ? '' : html`<span class="body-s muted">${held ? `You hold ${money(held.toFixed(2))} wMXN` : 'Mint some wMXN first'}</span>`}</div>`}
+          ${from === 'redeem' ? feedback() : ''}
         </section>
-      </div>
-      <div class="col">
-        ${d ? receipt({ issuer: RAILS[0].issuer, doc: RAILS[0].doc, code: 'MX', scheme: 'RS512', stamp: d.minted ? { tone: 'verified', text: 'Minted' } : undefined,
-          fields: [['To', `${mask(RESERVE)} (reserve)`], ['From', mask(DEPOSITOR)], ['Amount', `${money(d.amount)} MXN`], ['Ref', l.reference!], ['Time', clock(d.time)]] })
-          : html`<p class="notice body-s">The deposit receipt appears here.</p>`}
-        <section><h2 class="title">On testnet</h2>${txTable([...l.txs].reverse(), 'Transactions of your mint')}</section>
-      </div>
-    </div>`;
+    </div>
+    <section class="side"><div><h2 class="display-l">Your transactions</h2></div>${txTable([...l.txs].reverse(), 'Transactions of your mint')}</section>`;
 }
+
+/** The mint our workflow launched, read live from its contract. */
+const recordedBook = () => html`<div class="card">
+  <h2 class="title">A running mint, read from testnet</h2>
+  ${!view.rec ? html`<p class="muted">Reading the contract…</p>` : view.rec === 'unavailable' ? html`<p class="muted">Testnet did not answer just now. Its transactions still open on Stellar Expert.</p>` : ledger(view.rec)}
+  <span class="row">${hash(C.mint, 'contract')}${link(`${EXPLORER}/contract/${C.mint}`, 'Stellar Expert')}</span></div>`;
 
 export function mintView() {
   const l = state.lab, launching = !l?.account;
-  return html`
-    <div><h1 class="heading" tabindex="-1">A peso stablecoin its admin key cannot print</h1>
-      <p class="muted">wMXN is minted only against a bank-signed receipt of a deposit. The issuer’s admin key creates nothing.</p></div>
-    ${launching ? html`<section class="card">
-      <div><h2 class="title">Become the issuer</h2><p>Launch your own copy of PoW Mint on testnet and keep its admin key in this browser. It takes about a minute.</p></div>
+  return html`${stage(html`
+    <div><h1 class="display-l" tabindex="-1">A peso stablecoin its admin key cannot print</h1>
+      <p class="stage__lede">wMXN is minted only against a bank-signed receipt of a deposit. The issuer’s admin key creates nothing.</p></div>
+    ${launching ? html`<div class="bench"><section class="act">
+      <div><h2 class="act__title">Become the issuer</h2><p>Launch your own copy of PoW Mint on testnet and keep its admin key in this browser. It takes about a minute. Then try to cheat with it:</p></div>
+      <ul class="tries">${Object.values(ATTACKS).map((a) => html`<li>${a.title}</li>`)}</ul>
       ${l || job.busy ? progress(LAUNCH_STEPS, l?.stage ?? 0, !!job.busy) : ''}
       <div class="row">${button('primary', l && !job.busy ? 'Continue the launch' : 'Launch a mint', () => run(wallet.address ? 'Launching. Your wallet will ask for a few signatures' : 'Launching', then(launch)), { disabled: !!job.busy })}</div>
-      ${feedback()}</section>` : running(l!)}
-    <section><h2 class="heading">Recorded on testnet</h2>
-      <p class="muted">The mint our deploy workflow launched. Its issuer account is locked, so only the contract can mint.</p>
-      <div class="two"><div class="card">${!view.rec ? html`<p class="muted">Reading the contract…</p>` : view.rec === 'unavailable' ? html`<p class="muted">Testnet did not answer just now. The transactions still open on Stellar Expert.</p>` : ledger(view.rec)}
-        <span class="row">${hash(C.mint, 'contract')}${link(`${EXPLORER}/contract/${C.mint}`, 'Stellar Expert')}</span></div>
+      ${feedback()}</section>${recordedBook()}</div>` : running(l!)}`)}
+    ${launching ? '' : below(l!)}
+    <section class="side"><div><h2 class="display-l">Recorded on testnet</h2>
+      <p class="muted">The mint our deploy workflow launched. Its issuer account is locked, so only the contract can mint.</p></div>
+      <div class="col">${launching ? '' : recordedBook()}
         ${txTable(recordedMint, 'Recorded mint transactions')}</div></section>`;
 }

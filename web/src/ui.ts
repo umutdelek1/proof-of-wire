@@ -80,6 +80,11 @@ export const receipt = (o: { issuer: string; doc: string; code: string; scheme: 
     <p class="body-s muted synthetic">${o.note ?? SYNTHETIC}</p>
   </article>`;
 
+/** The banknote-green top of a page. With a document, its own fingerprint is drawn behind. */
+export const stage = (content: unknown, docHash?: string) => html`<div class="stage stage--work">
+  <div class="backdrop" aria-hidden="true">${docHash ? html`<svg viewBox="0 0 200 200"><path d=${rosette(docHash)}/></svg>` : nothing}</div>${content}</div>`;
+export const seal = (docHash: string) => html`<svg class="seal" viewBox="0 0 200 200" aria-hidden="true"><path d=${docHash ? rosette(docHash) : ''}/></svg>`;
+
 export type Check = { text: string; why: string; ok: boolean; error?: string; plain?: string };
 /** Rows tick in one by one (CSS delay); the contract stops at the first failure, so do we. */
 export const checks = (rows: Check[]) => html`<ul class="pow-checks">${rows.map((r, i) => html`

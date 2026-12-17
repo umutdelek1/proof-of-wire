@@ -4,7 +4,7 @@ import { RAILS, REVEAL, WINDOW, type Rail } from '../config.ts';
 import { feedback, job, run } from '../job.ts';
 import { buyerBond, open, type Draft } from '../orders.ts';
 import { refresh, state } from '../store.ts';
-import { button, fromUnits, progress } from '../ui.ts';
+import { button, fromUnits, progress, stage } from '../ui.ts';
 import { pilot } from '../pilot.ts';
 import { wallet } from '../wallet.ts';
 
@@ -23,9 +23,9 @@ export function newOrder() {
   const pick = (r: Rail) => { draft.rail = r; draft.fiat = RAILS[r].defaultFiat; refresh(); };
   const preparing = !!job.busy && state.session?.stage !== 3;
   const ok = !bad.some(Boolean) && !pilot.on;
-  return html`
-    <div><h1 class="heading" tabindex="-1">Open an order</h1>
-      <p class="muted">The seller locks USDC in the contract and waits for a bank transfer.</p></div>
+  return stage(html`
+    <div><h1 class="display-l" tabindex="-1">Open an order</h1>
+      <p class="stage__lede">The seller locks USDC in the contract and waits for a bank transfer.</p></div>
     <div class="two">
       <form class="card" @submit=${(e: Event) => { e.preventDefault(); if (ok) go(); }}>
         <fieldset ?disabled=${!!job.busy}><legend class="label">Bank rail</legend>
@@ -42,13 +42,13 @@ export function newOrder() {
       </form>
       <div class="col">
         ${preparing ? html`<section><h2 class="title">Setting up your demo, once</h2>${progress(SESSION_STEPS, state.session?.stage ?? 0, true)}</section>` : html`
-        <section class="body-s"><h2 class="title">The rules this contract enforces</h2>
+        <section class="rules"><h2 class="act__title">The rules this contract enforces</h2>
           <p>The buyer posts a ${ok ? fromUnits(buyerBond(draft.usdc)) : '20%'} USDC bond to take the order.</p>
           <p>After the buyer claims, the seller has ${WINDOW} seconds to challenge. Real orders would use hours.</p>
           <p>If challenged, the buyer has ${REVEAL} seconds to show the signed document.</p>
           <p class="muted">USDC here is a test asset made in this browser, not Circle’s. Bank accounts and payments are synthetic.</p></section>`}
       </div>
-    </div>`;
+    </div>`);
 }
 
 function go() {
