@@ -1,6 +1,9 @@
 # Proof of Wire: web demo
 
-https://umutdelek1.github.io/proof-of-wire/
+https://proof-of-wire.vercel.app/ (also at https://umutdelek1.github.io/proof-of-wire/)
+
+Vercel builds it from `main`. The GitHub Pages copy is built by `.github/workflows/pages.yml`, which also
+runs the browser tests on testnet.
 
 Vite + TypeScript + lit-html, styled with the kit in [`design/`](../design). No backend: the page
 talks to Stellar testnet directly.

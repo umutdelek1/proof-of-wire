@@ -12,7 +12,7 @@ escrowed USDC or mint a peso stablecoin. No oracle, arbiter or screenshot decide
 
 | | |
 |---|---|
-| **Live demo** | **https://umutdelek1.github.io/proof-of-wire/** (testnet, no wallet needed) |
+| **Live demo** | **https://proof-of-wire.vercel.app/** (testnet, no wallet needed) |
 | **Problem** | A blockchain cannot see a bank. So P2P sellers trust screenshots, and stablecoin holders trust a minting key |
 | **For** | People who trade USDC for pesos or pounds, the P2P platforms and escrows that serve them, and stablecoin issuers |
 | **What we built** | A signature engine, an escrow on two bank rails (Mexico and the UK), a peso stablecoin mint, and a web app |
@@ -83,7 +83,7 @@ issuer's USDC bond, and an account's first default halts minting.
 
 ## Try it in two minutes
 
-Open the [live demo](https://umutdelek1.github.io/proof-of-wire/). The page makes its own testnet accounts and you
+Open the [live demo](https://proof-of-wire.vercel.app/). The page makes its own testnet accounts and you
 play both sides. You can also connect Varial (formerly Freighter), xBull or Albedo and play one side yourself.
 
 1. **Orders:** open an order, take it, pay, claim, then challenge. Press **Try a forged signature**: the contract
