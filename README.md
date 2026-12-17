@@ -87,8 +87,8 @@ Open the [live demo](https://proof-of-wire.vercel.app/). The page makes its own 
 play both sides. You can also connect Varial (formerly Freighter), xBull or Albedo and play one side yourself.
 
 **Only a minute?** Press **Watch a dispute**. The page plays a whole order by itself, with real transactions: a forged
-receipt is refused, then the signed one releases the USDC. Or change the amount on the receipt on the first page, and
-the engine contract tells you that the bank did not sign that.
+receipt is refused, then the signed one releases the USDC. The first page needs no order
+at all: pick one of four receipts, real, half paid, paid by a stranger or edited, and see who gets the USDC.
 
 1. **Orders:** open an order, take it, pay, claim, then challenge. Press **Try a forged signature**: the contract
    answers `BadSignature`. Press **Prove payment**: it releases the USDC.
