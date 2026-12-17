@@ -24,6 +24,7 @@ Two themes from one token set: **Paper** (`light`, the default for the app and d
 
 - **Grounds:**
   - Page: `surface-100`. In Paper this is the pale green of cheque paper.
+  - First screen of the site: banknote green `#0c3b2b` with the document's rosette behind it, in both themes. Only there.
   - Cards and receipts: `surface-200`.
   - Field rows, hash wells and stripes: `surface-300`.
 - **Text:**
