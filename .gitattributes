@@ -1,0 +1,6 @@
+# Generated files: hidden in diffs and left out of the language statistics.
+web/src/contracts/** linguist-generated
+vectors/*.json linguist-generated
+vectors/*.txt linguist-generated
+Cargo.lock linguist-generated
+*.wasm binary

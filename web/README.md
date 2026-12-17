@@ -8,7 +8,7 @@ talks to Stellar testnet directly.
 | Screen | What it does |
 |---|---|
 | **Orders** | Opens PoW Escrow orders on the SPEI or UK rail and walks them: take, pay, claim, confirm or challenge, prove, finalize. The four orders recorded by `deploy/run.mjs` are there to read. |
-| **Mint** | Deploys your own PoW Mint from the WASM already on testnet, with its admin key in your browser. Mint against a deposit, try three ways to cheat, redeem, prove the payout. |
+| **Mint** | Deploys your own PoW Mint from the WASM already on testnet, with its admin key in your browser. Mint against a deposit, try four ways to cheat, redeem, prove the payout. |
 | **Engine** | Verifies one document per signature scheme, and the same document with one bit flipped. |
 
 ## What is real and what is not

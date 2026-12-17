@@ -49,7 +49,7 @@ What the randomised tests covered, with no disagreement left:
 - **Escrow:** 420,000 calls. Every token accounted for after each one, and no order stuck.
 - **Mint:** 80,000 calls. Supply always equal to proven deposits minus burns, and every default paid in full.
 - **UK bank JSON:** 3,000,000 random and damaged documents, compared with a general JSON parser.
-- **RSA verifier:** 20,000 valid, forged and badly padded signatures, compared with OpenSSL, with memory checks on.
+- **RSA verifier:** 20,000 valid, forged and badly padded signatures, compared with OpenSSL, with memory checks on (`tools/compare_openssl.py 20000 --sanitize`).
 
 ## Accepted limits
 
