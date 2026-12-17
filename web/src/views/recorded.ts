@@ -2,7 +2,7 @@ import { html } from 'lit-html';
 import { RAILS, deployment } from '../config.ts';
 import { checklist, readOrder, stamp } from '../orders.ts';
 import { refresh } from '../store.ts';
-import { amounts, checks, pill, rail, receipt, stage, timeline, type Step } from '../ui.ts';
+import { amounts, pill, rail, receipt, stage, timeline, track, type Step } from '../ui.ts';
 import { recorded, txTable } from './shared.ts';
 
 const live: Record<string, string> = {};
@@ -30,9 +30,10 @@ export function recordedOrder(id: string) {
             <p>${!live[r.id] ? 'Reading the contract…' : live[r.id] === 'unavailable' ? 'Testnet is not answering right now.'
               : html`The contract says <code>${live[r.id]}</code>, read just now.`}</p>
             <div class="row"><a class="pow-btn pow-btn--primary as-button" href="#/new">Run this yourself</a></div></section>
+          ${track(r.usdc, r.status === 'Refunded' ? 'seller' : 'buyer')}
         </div>
         ${receipt({ issuer: R.issuer, doc: R.doc, code: R.code, scheme: R.scheme, stamp: stamp(r.verdict),
-          marks: r.verdict && html`<div class="tick" id="checks">${checks(checklist(r.rail, facts, r.verdict))}</div>` })}
+          marks: r.verdict && checklist(r.rail, facts, r.verdict) })}
       </div></div>`)}
     <section><h2 class="heading">Transactions</h2>${txTable(r.txs, 'Transactions of this order')}</section>`;
 }

@@ -1,4 +1,5 @@
 import { html, type TemplateResult } from 'lit-html';
+import { keyed } from 'lit-html/directives/keyed.js';
 import { isWallet, now } from '../chain.ts';
 import { dismiss, line, pilot, stop, total } from '../pilot.ts';
 import { RAILS } from '../config.ts';
@@ -6,7 +7,7 @@ import { feedback, job, run } from '../job.ts';
 import { SCENARIOS, askAccount, buyerBond, challenge, challengeBond, checklist, claim, confirm, finalize, pay, prove, stamp, take, terminal } from '../orders.ts';
 import { WINDOW } from '../config.ts';
 import { refresh, state, type Order, type Scenario } from '../store.ts';
-import { amounts, button, checks, clock, countdown, fromUnits, icon, mask, money, notice, pill, rail, receipt, stage, timeline, type Step } from '../ui.ts';
+import { amounts, button, checks, clock, countdown, fromUnits, icon, mask, money, notice, pill, rail, receipt, stage, timeline, track, type Step } from '../ui.ts';
 import { signer, txTable } from './shared.ts';
 
 let scenario: Scenario = 'exact';
@@ -121,14 +122,15 @@ export function order(id: string) {
         <div class="deal">${amounts(o.usdc, o.fiat, R.fiat)}${rail(o.rail)}</div></div>
       <div class="panel" data-theme="dark">${timeline(steps(o))}
       <div class="bench">
-          <section class="act" aria-live="polite">
+        <div class="col"><section class="act" aria-live="polite">
             <div><h2 class="act__title">${p.title}</h2>${p.who ? html`<p class="body-s muted">${p.who}</p>` : ''}</div>
             <p>${p.text}</p>${p.extra ?? ''}
             ${p.actions ? html`<div class="row">${p.actions}</div>` : ''}
             ${feedback()}
           </section>
-        ${o.payment ? receipt({ issuer: R.issuer, doc: R.doc, code: R.code, scheme: R.scheme, docHash: o.payment.hash, stamp: stamp(last),
-          marks: last && html`<div class="tick" id="checks">${[o.verdicts.length].map(() => checks(checklist(o.rail, o.payment!, last)))}</div>` })
+          ${track(o.usdc, o.chain.status === 'Released' ? 'buyer' : o.chain.status === 'Refunded' ? 'seller' : 'none', last && o.payment ? checklist(o.rail, o.payment, last).length : 0)}</div>
+        ${o.payment ? keyed(o.verdicts.length, receipt({ issuer: R.issuer, doc: R.doc, code: R.code, scheme: R.scheme, docHash: o.payment.hash, stamp: stamp(last),
+          marks: last && checklist(o.rail, o.payment, last) }))
           : html`<p class="blank">The bank’s receipt appears here</p>`}
       </div></div>`)}
     <section><h2 class="heading">Transactions</h2>${txTable(o.txs, 'Transactions of this order')}</section>`;

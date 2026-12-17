@@ -44,7 +44,7 @@ main .wrap:has(.stage) { gap: 64px; }
 /* The scene: a beam reads the receipt line by line and stops where the contract stops; the coin goes to whoever is right. */
 .panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-8); min-width: 0; }
 .try { min-width: 0; }
-.scene, .answer { --step: 230ms; --start: 450ms; --wait: calc(var(--start) + var(--rows) * var(--step)); }
+.scene, .answer, .pow-receipt, .track { --step: 230ms; --start: 450ms; --wait: calc(var(--start) + var(--rows, 0) * var(--step)); }
 .scene { position: relative; isolation: isolate; display: grid; gap: var(--space-8); }
 .scene__print { position: absolute; z-index: -1; left: 50%; top: -130px; translate: -50% 0; width: 720px; height: 720px; pointer-events: none; }
 .scene__print path { fill: none; stroke: var(--accent); stroke-width: .16; opacity: .5; }
@@ -61,14 +61,16 @@ main .wrap:has(.stage) { gap: 64px; }
 .scan { position: relative; }
 .beam { position: absolute; left: calc(var(--space-6) * -1); right: calc(var(--space-6) * -1); top: calc(var(--rows) * 20%); height: 3px; margin-top: -3px; background: var(--verified); opacity: 0; }
 .try[data-end="seller"] .beam { background: var(--refused); opacity: 1; }
+.whole .beam { top: 100%; }
+.whole[data-ok="false"] .beam { background: var(--refused); opacity: 1; }
 .track { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-4); font: 600 18px/24px var(--font-sans); color: var(--ink-muted); }
 .rail { position: relative; height: 72px; margin: 0 36px; }
 .rail::before { content: ""; position: absolute; left: -36px; right: -36px; top: 35px; height: 2px; background: var(--line-strong); }
 .coin { position: absolute; top: 0; left: 50%; width: 72px; height: 72px; margin-left: -36px; border-radius: 50%; display: grid; place-content: center; text-align: center; background: var(--accent); color: var(--on-accent); font: 600 21px/22px var(--font-sans); letter-spacing: -.03em; box-shadow: inset 0 0 0 4px var(--accent), inset 0 0 0 5px #17181a59; }
 .coin small { font: 600 11px/12px var(--font-sans); letter-spacing: 0; }
-.try[data-end="buyer"] .coin { left: 100%; }
-.try[data-end="seller"] .coin { left: 0; }
-.try[data-end="buyer"] [data-who="buyer"], .try[data-end="seller"] [data-who="seller"] { color: var(--ink); }
+.try[data-end="buyer"] .coin, .track[data-end="buyer"] .coin { left: 100%; }
+.try[data-end="seller"] .coin, .track[data-end="seller"] .coin { left: 0; }
+.try[data-end="buyer"] [data-who="buyer"], .try[data-end="seller"] [data-who="seller"], .track[data-end="buyer"] [data-who="buyer"], .track[data-end="seller"] [data-who="seller"] { color: var(--ink); }
 .paper { position: relative; isolation: isolate; overflow: hidden; width: min(100%, 440px); margin: 0 auto; rotate: -1.6deg; background: var(--surface-200); padding: var(--space-6) var(--space-6) 28px; display: grid; gap: var(--space-4);
   -webkit-mask: radial-gradient(circle at 8px 100%, #0000 5px, #000 5.5px) -8px 0 / 16px 100%; mask: radial-gradient(circle at 8px 100%, #0000 5px, #000 5.5px) -8px 0 / 16px 100%; }
 .paper header { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); min-height: 48px; }
@@ -279,7 +281,7 @@ td code { font: 400 14px/20px var(--font-mono); }
   .paper li[data-ok="false"] code { animation: dim 160ms ease-out backwards; animation-delay: var(--wait); }
   .beam { animation: scan calc(var(--rows) * var(--step)) linear both; animation-delay: var(--start); }
   @keyframes scan { from { top: 0; opacity: 1; background: var(--accent-line); } 99% { opacity: 1; background: var(--accent-line); } }
-  .paper .pow-stamp { animation: press 240ms cubic-bezier(.2, 1.4, .4, 1) both; animation-delay: calc(var(--wait) + 120ms); }
+  .paper .pow-stamp, .pow-receipt .pow-stamp { animation: press 240ms cubic-bezier(.2, 1.4, .4, 1) both; animation-delay: calc(var(--wait) + 120ms); }
   @keyframes press { from { opacity: 0; scale: 1.9; } }
   .try:not([data-end="none"]) .coin { animation: roll 700ms cubic-bezier(.5, 0, .2, 1) both; animation-delay: calc(var(--wait) + 420ms); }
   @keyframes roll { from { left: 50%; rotate: 0deg; } }
@@ -288,6 +290,13 @@ td code { font: 400 14px/20px var(--font-mono); }
   @keyframes dim { from { color: var(--ink-muted); } }
   .tabs button[aria-pressed="true"][data-auto="true"]::after { animation: fill 7s linear both; }
   @keyframes fill { from { transform: scaleX(0); } }
+  .pow-receipt:not([style]) .pow-stamp { animation-delay: 150ms; }
+  .whole li svg { animation: tick 120ms ease-out both; animation-delay: calc(var(--start) + (var(--i) + 1) * var(--step) - 80ms); }
+  .whole li[data-ok="false"] { animation: stop 160ms ease-out both; animation-delay: var(--wait); }
+  .whole li[data-ok="false"] small, .whole li[data-ok="false"] .pow-checks__why { animation: tick 160ms ease-out both; animation-delay: var(--wait); }
+  .track .coin { transition: left 900ms cubic-bezier(.5, 0, .2, 1) calc(var(--wait) + 400ms); }
+  .track > span { transition: color 300ms ease-out calc(var(--wait) + 1100ms); }
+  .keys li[data-ok="true"] .seal { animation: turn 900ms cubic-bezier(.2, .7, .2, 1) both; }
   .pow-checks.tick li, .tick .pow-checks li { animation: tick 160ms ease-out both; animation-delay: calc(var(--i) * 120ms); }
   @keyframes tick { from { opacity: 0; } to { opacity: 1; } }
   .progress li[data-state="now"] svg { animation: breathe 1.2s ease-out infinite alternate; }

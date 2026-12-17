@@ -62,15 +62,15 @@ export type Stamp = { tone: 'verified' | 'refused'; text: string };
 export const SYNTHETIC = 'Synthetic bank key · testnet';
 
 /** A signed bank document. `marks`: the contract’s checks, ticked on the paper itself. Neither `fields` nor `marks`: the chain only has its hash. */
-export const receipt = (o: { issuer: string; doc: string; code: string; scheme: string; fields?: Row[]; docHash?: string; stamp?: Stamp; marks?: TemplateResult; note?: string }) => html`
-  <article class="pow-receipt" data-theme="light" aria-label=${`${o.issuer} receipt`}>
+export const receipt = (o: { issuer: string; doc: string; code: string; scheme: string; fields?: Row[]; docHash?: string; stamp?: Stamp; marks?: Check[]; note?: string }) => html`
+  <article class="pow-receipt" data-theme="light" style=${o.marks ? `--rows:${o.marks.length}` : nothing} aria-label=${`${o.issuer} receipt`}>
     ${o.docHash ? html`<span class="receipt-print" aria-hidden="true"><svg viewBox="0 0 200 200"><path d=${rosette(o.docHash)}/></svg></span>` : nothing}
     <header class="pow-receipt__head">
       <div><div class="pow-receipt__issuer">${o.issuer}</div><div class="pow-receipt__doc">${o.doc}</div></div>
       ${o.stamp ? html`<b class="pow-stamp" data-tone=${o.stamp.tone}>${o.stamp.tone === 'verified' ? icon.check() : icon.x()}${o.stamp.text}</b>`
         : html`<span class="pow-rail"><span class="pow-rail__code">${o.code}</span></span>`}
     </header>
-    ${o.marks ?? (o.fields ? html`<dl class="pow-receipt__rows">${o.fields.map(([k, v]) => html`<div class="pow-receipt__row"><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`
+    ${o.marks ? scan(o.marks) : (o.fields ? html`<dl class="pow-receipt__rows">${o.fields.map(([k, v]) => html`<div class="pow-receipt__row"><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`
       : html`<p class="body-s muted">The contract holds only this fingerprint. Nobody on-chain can see the accounts or the amount.</p>`)}
     ${o.docHash && !o.marks ? html`<div class="receipt-hash">${hash(o.docHash, 'sha256')}</div>` : nothing}
     ${o.marks ? nothing : html`<footer class="pow-receipt__sig">
@@ -84,6 +84,12 @@ export const receipt = (o: { issuer: string; doc: string; code: string; scheme: 
 export const stage = (content: unknown) => html`<div class="stage stage--work" data-theme="dark">
   <div class="backdrop" aria-hidden="true"></div>${content}</div>`;
 export const seal = (docHash: string) => html`<svg class="seal" viewBox="0 0 200 200" aria-hidden="true"><path d=${docHash ? rosette(docHash) : ''}/></svg>`;
+
+/** The contract's checks on the receipt, read by the beam. The list ends where the contract stopped. */
+export const scan = (rows: Check[]) => html`<div class="scan whole" id="checks" data-ok=${String(rows.every((r) => r.ok))}>${checks(rows)}<i class="beam" aria-hidden="true"></i></div>`;
+/** Where the USDC is: in the middle while the contract holds it, then with whoever is right. */
+export const track = (usdc: string, end: 'none' | 'buyer' | 'seller', rows = 0) => html`<div class="track" data-end=${end} style=${`--rows:${rows}`} role="img" aria-label=${end === 'none' ? `The contract holds ${money(usdc)} USDC` : `The ${end} has the ${money(usdc)} USDC`}>
+  <span data-who="seller">Seller</span><div class="rail"><b class="coin">${money(usdc).replace(/\.00$/, '')}<small>USDC</small></b></div><span data-who="buyer">Buyer</span></div>`;
 
 export type Check = { text: string; why: string; ok: boolean; error?: string; plain?: string };
 /** Rows tick in one by one (CSS delay); the contract stops at the first failure, so do we. */
