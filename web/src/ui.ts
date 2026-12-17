@@ -81,7 +81,7 @@ export const receipt = (o: { issuer: string; doc: string; code: string; scheme: 
   </article>`;
 
 /** The tinted top area of a page. */
-export const stage = (content: unknown) => html`<div class="stage stage--work">
+export const stage = (content: unknown) => html`<div class="stage stage--work" data-theme="dark">
   <div class="backdrop" aria-hidden="true"></div>${content}</div>`;
 export const seal = (docHash: string) => html`<svg class="seal" viewBox="0 0 200 200" aria-hidden="true"><path d=${docHash ? rosette(docHash) : ''}/></svg>`;
 

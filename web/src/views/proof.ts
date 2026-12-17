@@ -5,9 +5,10 @@ import { html, nothing, svg } from 'lit-html';
 import { keyed } from 'lit-html/directives/keyed.js';
 import { cep, sha256, signCep } from '../bank.ts';
 import { ContractError, NAMES, buf, engine, fromHex, hex, simulate } from '../chain.ts';
-import { ERROR_TEXT, RAILS, bankKeys } from '../config.ts';
+import { RAILS, bankKeys } from '../config.ts';
 import type { Proof } from '../contracts/engine/index.ts';
 import { rosette } from '../guilloche.ts';
+import { pilot } from '../pilot.ts';
 import { refresh } from '../store.ts';
 import { icon, mask, money } from '../ui.ts';
 import { recorded } from './shared.ts';
@@ -31,7 +32,7 @@ const s: { pick: Case; turn: number; done: Partial<Record<Case, Result>> } = { p
 const make = (c: Show, monto: string) => cep({ time: TIME, beneficiary: R.seller, payer: c.from, concepto: `PAGO ${order.reference}`, monto });
 const rows = (c: Show): [string, string][] => [
   ['Paid to the seller', mask(R.seller)], ['Paid from the buyer', mask(c.from)], ['Exact amount', `${money(c.shown)} ${R.fiat}`],
-  ['Names only this order', order.reference], ['Signed by the bank', R.scheme]];
+  ['Names this order', order.reference], ['Signed by the bank', R.scheme]];
 const PAYER = 1, AMOUNT = 2, SIGNATURE = 4, ALL = 5;
 
 async function check(c: Show): Promise<Result> {
@@ -59,35 +60,55 @@ async function show(pick: Case) {
   s.done[pick] = r;
   if (turn === s.turn) refresh();
 }
-export function enterHome() { if (!s.turn) void show('real'); }
+/** Until someone touches it, the page shows the four receipts by itself, one after the other. */
+let auto = !matchMedia('(prefers-reduced-motion: reduce)').matches, timer = 0;
+const PLAY = 7000;
+function next() {
+  clearTimeout(timer);
+  if (!auto) return;
+  timer = window.setTimeout(() => {
+    const keys = Object.keys(CASES) as Case[], here = !location.hash.replace(/^#\/?/, '') && !document.hidden && !pilot.on;
+    if (here) void show(keys[(keys.indexOf(s.pick) + 1) % keys.length]).then(next); else next();
+  }, PLAY);
+}
+const choose = (k: Case) => { auto = false; clearTimeout(timer); void show(k); };
+export function enterHome() { if (!s.turn) void show('real').then(next); }
 
 const BY = { contract: 'Signature checked by the contract on testnet', browser: 'Testnet is not answering; signature checked in your browser', facts: 'Compared with the order, the way the contract does' };
+
+const TEXT: Record<Case, string> = {
+  real: 'The bank signed it. The buyer gets the USDC.',
+  half: 'The bank signed 750.00, not 1,500.00. The seller keeps the USDC.',
+  third: 'The money came from a stranger’s account. The seller keeps the USDC.',
+  edited: 'The bank never signed this version. The seller keeps the USDC.',
+};
+
+/** The choice of receipts, beside the headline on wide screens. */
+export const tabs = () => html`<div class="tabs" role="group" aria-label="The buyer shows">${(Object.keys(CASES) as Case[]).map((k) => html`
+  <button type="button" aria-pressed=${String(k === s.pick)} data-auto=${String(auto)} @click=${() => choose(k)}>${CASES[k].tab}</button>`)}</div>`;
 
 export function proof() {
   const c = CASES[s.pick], r = s.done[s.pick], list = rows(c), paid = r?.at === ALL;
   const end = r ? (paid ? 'buyer' : 'seller') : 'none';
   return html`
-    <section class="panel try" data-theme="dark" data-end=${end} aria-label="Try it: which receipt does the buyer show?">
-      <div class="tabs" role="group" aria-label="The buyer shows">${(Object.keys(CASES) as Case[]).map((k) => html`
-        <button type="button" aria-pressed=${String(k === s.pick)} @click=${() => void show(k)}>${CASES[k].tab}</button>`)}</div>
-      ${keyed(`${s.pick}${r ? 1 : 0}`, html`<div class="try__run" style=${`--end:${r ? Math.min(r.at + 1, ALL) : 0}`}>
-        <div class="node"><span>Seller locked</span><b>300.00 <i>USDC</i></b></div>
-        <svg class="in" viewBox="0 0 80 10" preserveAspectRatio="none" aria-hidden="true"><path d="M0 5H80"/></svg>
+    <section class="try" data-end=${end} aria-label="Which receipt does the buyer show?">
+      ${keyed(`${s.pick}${r ? 1 : 0}`, html`<div class="scene" style=${`--rows:${r ? Math.min(r.at + 1, ALL) : 0}`}>
+        <svg class="scene__print" viewBox="0 0 200 200" aria-hidden="true">${svg`<path d=${r ? rosette(r.print) : ''}/>`}</svg>
         <article class="paper" data-theme="light">
-          <svg class="paper__print" viewBox="0 0 200 200" aria-hidden="true">${svg`<path d=${r ? rosette(r.print) : ''}/>`}</svg>
           <header><div><b>Receiving bank</b><span>SPEI receipt</span></div>
             ${r ? html`<b class="pow-stamp" data-tone=${paid ? 'verified' : 'refused'}>${paid ? icon.check() : icon.x()}${paid ? 'Verified' : 'Refused'}</b>` : nothing}</header>
-          <ul>${list.map(([text, value], i) => html`<li data-ok=${!r || i > r.at ? nothing : String(i < r.at)} style=${`--i:${i}`}>
+          <div class="scan"><ul>${list.map(([text, value], i) => html`<li data-ok=${!r || i > r.at ? nothing : String(i < r.at)} style=${`--i:${i}`}>
             <span class="tick__icon">${!r || i > r.at ? nothing : i < r.at ? icon.check() : icon.x()}</span><span>${text}</span><code>${value}</code></li>`)}</ul>
+            ${r ? html`<i class="beam" aria-hidden="true"></i>` : nothing}</div>
           <footer><code title="Fingerprint of the document">${r ? `sha256 ${r.print.slice(0, 6)}…${r.print.slice(-4)}` : ''}</code></footer>
         </article>
-        <svg class="out" viewBox="0 0 96 200" preserveAspectRatio="none" aria-hidden="true"><path class="to-buyer" d="M0 100H28Q48 100 48 80V60Q48 40 68 40H96"/><path class="to-seller" d="M0 100H28Q48 100 48 120V140Q48 160 68 160H96"/></svg>
-        <div class="ends">
-          <div class="node" data-who="buyer"><span>Buyer</span><b>${paid ? '300.00' : '0.00'} <i>USDC</i></b></div>
-          <div class="node" data-who="seller"><span>Seller</span><b>${r && !paid ? '300.00' : '0.00'} <i>USDC</i></b></div>
+        <div class="track">
+          <span data-who="seller">Seller</span>
+          <div class="rail"><b class="coin">300<small>USDC</small></b></div>
+          <span data-who="buyer">Buyer</span>
         </div>
       </div>
-      <div class="answer" role="status"><p>${!r ? 'Checking the receipt…' : paid ? 'The bank signed it. The buyer is paid.' : html`<code>${r.error}</code> ${ERROR_TEXT[r.error ?? '']}. The seller gets the USDC back.`}</p>
-        <span>${r ? BY[r.by] : ''}</span></div>`)}
+      <div class="answer" role="status"><p>${r ? TEXT[s.pick] : 'Checking the receipt…'}</p>
+        <span>${r ? html`${r.error ? html`<code>${r.error}</code> ` : nothing}${BY[r.by]}` : ''}</span></div>`)}
     </section>`;
 }
