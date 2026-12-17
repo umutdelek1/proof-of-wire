@@ -43,8 +43,9 @@ main .wrap:has(.stage) { gap: 64px; }
 
 /* The scene: a beam reads the receipt line by line and stops where the contract stops; the coin goes to whoever is right. */
 .panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-8); min-width: 0; }
-.try { min-width: 0; --go: var(--verified); }
-.scene { --step: 230ms; --start: 450ms; --wait: calc(var(--start) + var(--rows) * var(--step)); position: relative; isolation: isolate; display: grid; gap: var(--space-8); }
+.try { min-width: 0; }
+.scene, .answer { --step: 230ms; --start: 450ms; --wait: calc(var(--start) + var(--rows) * var(--step)); }
+.scene { position: relative; isolation: isolate; display: grid; gap: var(--space-8); }
 .scene__print { position: absolute; z-index: -1; left: 50%; top: -130px; translate: -50% 0; width: 720px; height: 720px; pointer-events: none; }
 .scene__print path { fill: none; stroke: var(--accent); stroke-width: .16; opacity: .5; }
 .try[data-end="seller"] .scene__print path { stroke: var(--refused); }
@@ -281,7 +282,9 @@ td code { font: 400 14px/20px var(--font-mono); }
   @keyframes press { from { opacity: 0; scale: 1.9; } }
   .try:not([data-end="none"]) .coin { animation: roll 700ms cubic-bezier(.5, 0, .2, 1) both; animation-delay: calc(var(--wait) + 420ms); }
   @keyframes roll { from { left: 50%; rotate: 0deg; } }
-  .try:not([data-end="none"]) .answer { animation: tick 240ms ease-out both; animation-delay: calc(var(--start) + 1600ms); }
+  .try:not([data-end="none"]) .answer { animation: tick 240ms ease-out both; animation-delay: calc(var(--wait) + 900ms); }
+  .try:not([data-end="none"]) .track > span { animation: dim 300ms ease-out backwards; animation-delay: calc(var(--wait) + 900ms); }
+  @keyframes dim { from { color: var(--ink-muted); } }
   .tabs button[aria-pressed="true"][data-auto="true"]::after { animation: fill 7s linear both; }
   @keyframes fill { from { transform: scaleX(0); } }
   .pow-checks.tick li, .tick .pow-checks li { animation: tick 160ms ease-out both; animation-delay: calc(var(--i) * 120ms); }

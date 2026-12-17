@@ -108,7 +108,7 @@ export function proof() {
           <span data-who="buyer">Buyer</span>
         </div>
       </div>
-      <div class="answer" role="status"><p>${r ? TEXT[s.pick] : 'Checking the receipt…'}</p>
+      <div class="answer" role="status" style=${`--rows:${r ? Math.min(r.at + 1, ALL) : 0}`}><p>${r ? TEXT[s.pick] : 'Checking the receipt…'}</p>
         <span>${r ? html`${r.error ? html`<code>${r.error}</code> ` : nothing}${BY[r.by]}` : ''}</span></div>`)}
     </section>`;
 }
