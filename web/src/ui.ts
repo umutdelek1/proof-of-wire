@@ -61,22 +61,22 @@ export type Row = [label: string, value: string];
 export type Stamp = { tone: 'verified' | 'refused'; text: string };
 export const SYNTHETIC = 'Synthetic bank key · testnet';
 
-/** A signed bank document. `fields` undefined: the chain only has its hash. */
-export const receipt = (o: { issuer: string; doc: string; code: string; scheme: string; fields?: Row[]; docHash?: string; stamp?: Stamp; note?: string }) => html`
+/** A signed bank document. `marks`: the contract’s checks, ticked on the paper itself. Neither `fields` nor `marks`: the chain only has its hash. */
+export const receipt = (o: { issuer: string; doc: string; code: string; scheme: string; fields?: Row[]; docHash?: string; stamp?: Stamp; marks?: TemplateResult; note?: string }) => html`
   <article class="pow-receipt" aria-label=${`${o.issuer} receipt`}>
     ${o.docHash ? html`<span class="receipt-print" aria-hidden="true"><svg viewBox="0 0 200 200"><path d=${rosette(o.docHash)}/></svg></span>` : nothing}
     <header class="pow-receipt__head">
       <div><div class="pow-receipt__issuer">${o.issuer}</div><div class="pow-receipt__doc">${o.doc}</div></div>
-      <span class="pow-rail"><span class="pow-rail__code">${o.code}</span></span>
-    </header>
-    ${o.fields ? html`<dl class="pow-receipt__rows">${o.fields.map(([k, v]) => html`<div class="pow-receipt__row"><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`
-      : html`<p class="body-s muted">The contract holds only this fingerprint. Nobody on-chain can see the accounts, the names or the amount paid.</p>`}
-    ${o.docHash ? html`<div class="receipt-hash">${hash(o.docHash, 'sha256')}</div>` : nothing}
-    <footer class="pow-receipt__sig">
-      <span>${o.scheme}</span>
       ${o.stamp ? html`<b class="pow-stamp" data-tone=${o.stamp.tone}>${o.stamp.tone === 'verified' ? icon.check() : icon.x()}${o.stamp.text}</b>`
-        : o.fields ? nothing : html`<span class="pow-pill">Hash only</span>`}
-    </footer>
+        : html`<span class="pow-rail"><span class="pow-rail__code">${o.code}</span></span>`}
+    </header>
+    ${o.marks ?? (o.fields ? html`<dl class="pow-receipt__rows">${o.fields.map(([k, v]) => html`<div class="pow-receipt__row"><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`
+      : html`<p class="body-s muted">The contract holds only this fingerprint. Nobody on-chain can see the accounts or the amount.</p>`)}
+    ${o.docHash && !o.marks ? html`<div class="receipt-hash">${hash(o.docHash, 'sha256')}</div>` : nothing}
+    ${o.marks ? nothing : html`<footer class="pow-receipt__sig">
+      <span>${o.scheme}</span>
+      ${o.stamp || o.fields ? nothing : html`<span class="pow-pill">Hash only</span>`}
+    </footer>`}
     <p class="body-s muted synthetic">${o.note ?? SYNTHETIC}</p>
   </article>`;
 
@@ -90,7 +90,7 @@ export type Check = { text: string; why: string; ok: boolean; error?: string; pl
 export const checks = (rows: Check[]) => html`<ul class="pow-checks">${rows.map((r, i) => html`
   <li data-ok=${String(r.ok)} style=${`--i:${i}`}>${r.ok ? icon.check() : icon.x()}
     <span>${r.text}${r.ok ? nothing : html`<small class="why-plain">${r.plain}</small>`}</span>
-    <span class="pow-checks__why">${r.ok ? r.why : r.error}</span></li>`)}</ul>`;
+    <span class="pow-checks__why">${r.ok ? r.why : html`${r.error}${r.why ? html`<small>${r.why}</small>` : nothing}`}</span></li>`)}</ul>`;
 
 export type Step = { name: string; state?: 'done' | 'now'; note?: string };
 const steps = (list: Step[], cls: string) => html`<ol class=${`pow-timeline ${cls}`}>${list.map((s) => html`

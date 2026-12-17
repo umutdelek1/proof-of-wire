@@ -3,7 +3,7 @@ import { isWallet, now } from '../chain.ts';
 import { dismiss, line, pilot, stop, total } from '../pilot.ts';
 import { RAILS } from '../config.ts';
 import { feedback, job, run } from '../job.ts';
-import { SCENARIOS, askAccount, buyerBond, challenge, challengeBond, checklist, claim, confirm, fields, finalize, pay, prove, stamp, take, terminal } from '../orders.ts';
+import { SCENARIOS, askAccount, buyerBond, challenge, challengeBond, checklist, claim, confirm, finalize, pay, prove, stamp, take, terminal } from '../orders.ts';
 import { WINDOW } from '../config.ts';
 import { refresh, state, type Order, type Scenario } from '../store.ts';
 import { amounts, button, checks, clock, countdown, fromUnits, icon, mask, money, notice, pill, rail, receipt, stage, timeline, type Step } from '../ui.ts';
@@ -77,7 +77,7 @@ function panel(o: Order): Panel {
     };
     const chip = notice('pending', html`The buyer must prove within <span class="chip">${countdown(left)}</span>`);
     if (failed) return {
-      title: 'The contract refused the document', extra: chip,
+      title: 'The contract refused the document', extra: notice('pending', html`The seller can be refunded in <span class="chip">${countdown(left)}</span>`),
       text: 'The signature is real, the facts are wrong. When time runs out, the seller gets everything back.',
     };
     return {
@@ -121,16 +121,14 @@ export function order(id: string) {
         <div class="deal">${amounts(o.usdc, o.fiat, R.fiat)}${rail(o.rail)}</div></div>
       ${timeline(steps(o))}
       <div class="bench">
-        <div class="col">
           <section class="act" aria-live="polite">
             <div><h2 class="act__title">${p.title}</h2>${p.who ? html`<p class="body-s muted">${p.who}</p>` : ''}</div>
             <p>${p.text}</p>${p.extra ?? ''}
             ${p.actions ? html`<div class="row">${p.actions}</div>` : ''}
             ${feedback()}
           </section>
-          ${last && o.payment ? html`<div class="tick" id="checks">${[o.verdicts.length].map(() => checks(checklist(o.rail, o.payment!, last)))}</div>` : ''}
-        </div>
-        ${o.payment ? receipt({ issuer: R.issuer, doc: R.doc, code: R.code, scheme: R.scheme, docHash: o.payment.hash, fields: last ? fields(o.rail, o.payment) : undefined, stamp: stamp(last) })
+        ${o.payment ? receipt({ issuer: R.issuer, doc: R.doc, code: R.code, scheme: R.scheme, docHash: o.payment.hash, stamp: stamp(last),
+          marks: last && html`<div class="tick" id="checks">${[o.verdicts.length].map(() => checks(checklist(o.rail, o.payment!, last)))}</div>` })
           : html`<p class="blank">The bank’s receipt appears here</p>`}
       </div>`)}
     <section><h2 class="heading">Transactions</h2>${txTable(o.txs, 'Transactions of this order')}</section>`;

@@ -132,14 +132,14 @@ const SHORT_STATUS: Record<string, string> = { AcceptedSettlementCompleted: 'Set
 export function rules(rail: Rail, p: Facts, opt: { paidIn?: string } = {}): { text: string; why: string; codes: number[] }[] {
   const R = RAILS[rail];
   return [
-    { text: 'Same document the buyer claimed with', why: p.hash ? `sha256 ${p.hash.slice(0, 6)}…` : 'sha256', codes: [14] },
+    { text: 'Same document as claimed', why: p.hash ? `sha256 ${p.hash.slice(0, 6)}…` : 'sha256', codes: [14] },
     ...(rail === 1 ? [{ text: 'Settled by the bank', why: SHORT_STATUS[p.status ?? 'AcceptedSettlementCompleted'], codes: [18, 6] }] : []),
     { text: 'Paid to the seller', why: mask(p.to), codes: [7] },
-    { text: 'Paid from the buyer’s account', why: mask(p.from), codes: [16] },
+    { text: 'Paid from the buyer', why: mask(p.from), codes: [16] },
     { text: 'Exact amount', why: `${money(p.amount)} ${R.fiat}`, codes: [8] },
-    { text: 'Names this order and no other', why: p.reference, codes: [9] },
-    { text: 'Paid in the time window', why: p.time ? clock(p.time) : opt.paidIn ?? 'in window', codes: [10, 11] },
-    { text: 'Signed by a registered bank key', why: R.scheme, codes: [3, 4, 5] },
+    { text: 'Names only this order', why: p.reference, codes: [9] },
+    { text: 'Paid in time', why: p.time ? clock(p.time) : opt.paidIn ?? 'in window', codes: [10, 11] },
+    { text: 'Signed by the bank', why: R.scheme, codes: [3, 4, 5] },
     { text: 'Not used before', why: 'one use', codes: [2] },
   ];
 }
@@ -153,10 +153,3 @@ export function checklist(rail: Rail, p: Facts, verdict: { ok: boolean; code?: n
 const STAMPS: Record<string, string> = { BadSignature: 'Forged', WrongPayer: 'Wrong payer', WrongAmount: 'Wrong amount', NotSettled: 'Not settled', MissingReference: 'Wrong reference', TooLate: 'Too late' };
 export const stamp = (v?: { ok: boolean; name?: string }): Stamp | undefined =>
   v && (v.ok ? { tone: 'verified', text: 'Verified' } : { tone: 'refused', text: STAMPS[v.name ?? ''] ?? 'Refused' });
-
-/** Only the fields the contract checks, in the kit's order. */
-export function fields(rail: Rail, p: Facts): Row[] {
-  const amt: Row = ['Amount', `${money(p.amount)} ${RAILS[rail].fiat}`], to: Row = ['To', mask(p.to)], from: Row = ['From', mask(p.from)];
-  const ref: Row = ['Ref', p.reference], time: Row[] = p.time ? [['Time', clock(p.time)]] : [];
-  return rail === 0 ? [to, from, amt, ref, ...time] : [['Status', SHORT_STATUS[p.status ?? 'AcceptedSettlementCompleted']], amt, from, to, ref, ...time];
-}
