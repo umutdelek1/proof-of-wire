@@ -141,7 +141,7 @@ Each claim, and where to check it:
 | **The RSA verifier is correct:** 622 of 622 Google Wycheproof vectors, run inside the Soroban host | [`verifier/harness`](verifier/harness/src/lib.rs) |
 | It agrees with OpenSSL on valid, forged and badly padded signatures: 20,000 compared, 0 differences | [`tools/compare_openssl.py`](tools/compare_openssl.py); ci runs 3,000 |
 | The tests notice bugs: 26 planted in the latest changes, 26 caught | [`tools/mutants.py`](tools/mutants.py) |
-| **The whole product works on testnet:** 11 browser tests, 7 of them with real transactions | [`web/e2e`](web/e2e), [web runs](https://github.com/umutdelek1/proof-of-wire/actions/workflows/pages.yml) |
+| **The whole product works on testnet:** 12 browser tests, 7 of them with real transactions | [`web/e2e`](web/e2e), [web runs](https://github.com/umutdelek1/proof-of-wire/actions/workflows/pages.yml) |
 | A forged or altered receipt is refused | `o06`, `m06`, `u02`; order 3 in [`TESTNET.md`](deploy/TESTNET.md) |
 | One transfer cannot pay for two orders, or for an order and a mint | `a03`, `b06`; [`contracts/reference`](contracts/reference/src/lib.rs) |
 | A stolen mint admin key cannot print tokens | `m03` in [`contracts/mint`](contracts/mint/src/test.rs) |

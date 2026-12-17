@@ -1,6 +1,7 @@
 // The design kit's components (design/README.md) as lit-html templates.
 import { html, nothing, svg, type TemplateResult } from 'lit-html';
 import { EXPLORER, RAILS, type Rail } from './config.ts';
+import { rosette } from './guilloche.ts';
 import { refresh } from './store.ts';
 
 const line = (inner: TemplateResult) => html`<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
@@ -63,6 +64,7 @@ export const SYNTHETIC = 'Synthetic bank key · testnet';
 /** A signed bank document. `fields` undefined: the chain only has its hash. */
 export const receipt = (o: { issuer: string; doc: string; code: string; scheme: string; fields?: Row[]; docHash?: string; stamp?: Stamp; note?: string }) => html`
   <article class="pow-receipt" aria-label=${`${o.issuer} receipt`}>
+    ${o.docHash ? html`<span class="receipt-print" aria-hidden="true"><svg viewBox="0 0 200 200"><path d=${rosette(o.docHash)}/></svg></span>` : nothing}
     <header class="pow-receipt__head">
       <div><div class="pow-receipt__issuer">${o.issuer}</div><div class="pow-receipt__doc">${o.doc}</div></div>
       <span class="pow-rail"><span class="pow-rail__code">${o.code}</span></span>

@@ -29,3 +29,17 @@ test('refuses a wallet that is not on testnet', async ({ page }) => {
   await page.getByText('Varial', { exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Switch it to Testnet');
 });
+
+test('a changed amount breaks the bank’s signature', async ({ page }) => {
+  await page.goto('./');
+  const slab = page.locator('.slab'), amount = page.getByLabel('Amount on the receipt, in pesos');
+  await expect(slab).toContainText('The bank signed exactly this.');
+  const before = await page.locator('.slip__print path').getAttribute('d');
+  await amount.fill('1500.01');
+  await expect(slab).toContainText('The bank did not sign this.');
+  await expect(slab).toContainText('BadSignature');
+  expect(await page.locator('.slip__print path').getAttribute('d')).not.toBe(before);
+  await page.getByRole('button', { name: 'Put back 1,500.00' }).click();
+  await expect(slab).toContainText('The bank signed exactly this.');
+  await expect(page.locator('.slip .pow-stamp')).toContainText('Signed');
+});

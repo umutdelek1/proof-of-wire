@@ -1,18 +1,19 @@
 # Proof of Wire: brand and UI kit
 
-Load `tokens.css`, then `components.css` (it pulls the three Google Fonts). Set `data-theme="light"` (Paper) or `data-theme="dark"` (Ink) on `<html>`. Wrap app content in `class="pow"`. Logos are in `logos/`, and `tokens.json` is the machine-readable source.
+Load `fonts.css` (Google Fonts; `web/` bundles the same fonts itself), `tokens.css`, then `components.css`. Set `data-theme="light"` (Paper) or `data-theme="dark"` (Ink) on `<html>`. Wrap app content in `class="pow"`. Logos are in `logos/`, and `tokens.json` is the machine-readable source.
 
 Proof of Wire turns a bank's own signature into something a Stellar contract can check. Everything we design shows that one idea: **a signed paper receipt, a copper wire, a verdict.** It is a financial tool, so it should look calm, exact and legible, never "crypto".
 
-## The idea in three images
+## The idea in four images
 - **The receipt.** A signed bank document is the hero of every screen, slide and video. Draw it with the `Receipt` component: a `surface-200` paper slip, `mono` field values and a torn bottom edge.
+- **The fingerprint.** A rosette like the ones on banknotes, drawn from the document's SHA-256 (`web/src/guilloche.ts`). The same document always draws the same rosette; change one digit and it is another one. Never use it as decoration without a document.
 - **The wire.** Money and proofs travel along a copper line. Use `copper` for the line, the logo, the active step and the one primary action. Copper is never a background wash.
 - **The verdict.** Every proof ends in a word: *Verified* (`verified`) or the failed check (`refused`). A verdict always comes as a word plus an icon, never as colour alone.
 
 ## Content fundamentals
 - **Voice:** precise, plain, confident. We state facts the contract checked. Write "Verified by the bank's signature", not "trustless magic". Write "Released 2 h after claim; nobody challenged", not "Success!".
 - **Person:** address the user as *you*. The product is *Proof of Wire* (never "PoW" alone in user copy). Parts are *PoW Engine*, *PoW Escrow* and *PoW Mint* in docs and slides.
-- **Casing:** sentence case for headings, buttons and labels. Use uppercase only through the `label` style (field labels, pills, overlines).
+- **Casing:** sentence case for headings, buttons and labels. No uppercase labels. The one exception is the stamp, because rubber stamps look that way.
 - **Money:** write the amount, two decimals, a space and the ISO code: `1,500.00 MXN`, `250.00 GBP`, `300.00 USDC`. Put the token leg first and the fiat leg second.
 - **Names of things:** use the contract's own words: order states (*Open, Taken, Claimed, Challenged, Released, Refunded*), error names (`WrongPayer`, `NotSettled`), rails (`MX · SPEI`, `UK · Faster Payments`).
 - **No emoji, no exclamation marks, no hype words** ("revolutionary", "seamless", "magic").
@@ -22,7 +23,7 @@ Proof of Wire turns a bank's own signature into something a Stellar contract can
 Two themes from one token set: **Paper** (`light`, the default for the app and documents) and **Ink** (`dark`, for slides, video and hero sections).
 
 - **Grounds:**
-  - Page: `surface-100`.
+  - Page: `surface-100`. In Paper this is the pale green of cheque paper.
   - Cards and receipts: `surface-200`.
   - Field rows, hash wells and stripes: `surface-300`.
 - **Text:**
@@ -41,10 +42,10 @@ Two themes from one token set: **Paper** (`light`, the default for the app and d
 
 ## Typography
 - **Families:**
-  - `display`: Space Grotesk 500/600. Headlines and the wordmark.
+  - `display`: IBM Plex Sans Condensed 600. Headlines. The wordmark alone keeps Space Grotesk 600 (`--font-logo`).
   - `sans`: IBM Plex Sans 400/500/600. Interface and running text.
   - `mono`: IBM Plex Mono 400/500. Money, receipt fields, hashes, timestamps.
-  - All three load from Google Fonts. The `@import` is at the top of `components/bundle.css`.
+  - They load through `fonts.css`.
 - **Display styles:** set hero lines in `display-xl` (one per screen), section and slide headlines in `display-l`, page and panel headings in `heading`, and card titles in `title`.
 - **Text and data styles:**
   - Running text is `body`, secondary text is `body-s`, and field labels and pills are `label`.
@@ -87,7 +88,7 @@ Two themes from one token set: **Paper** (`light`, the default for the app and d
 
 ## Focus and accessibility
 - **Focus ring:** 2px solid `focus` with a 2px offset on every interactive element. It is at least 6.8:1 on `surface-200` in both themes.
-- **Contrast:** every text pair named above meets WCAG AA in both themes. The lowest pair is `verified` on `surface-300` (Paper) at 4.9:1.
+- **Contrast:** every text pair named above meets WCAG AA in both themes. The lowest pair is `verified` on `surface-300` (Paper) at 5.2:1.
 - **Status:** status is never colour-only. Pills, stamps and checklist rows always carry a word and an icon.
 
 ## Surfaces

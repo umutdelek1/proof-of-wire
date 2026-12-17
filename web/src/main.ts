@@ -1,3 +1,10 @@
+import '@fontsource/ibm-plex-sans/latin-400.css';
+import '@fontsource/ibm-plex-sans/latin-500.css';
+import '@fontsource/ibm-plex-sans/latin-600.css';
+import '@fontsource/ibm-plex-mono/latin-400.css';
+import '@fontsource/ibm-plex-mono/latin-500.css';
+import '@fontsource/ibm-plex-sans-condensed/latin-600.css';
+import '@fontsource/space-grotesk/latin-600.css';
 import '../../design/tokens.css';
 import '../../design/components.css';
 import './style.css';
@@ -14,6 +21,7 @@ import { home } from './views/home.ts';
 import { enterMint, mintView } from './views/mint.ts';
 import { newOrder } from './views/new.ts';
 import { order } from './views/order.ts';
+import { enterHome } from './views/proof.ts';
 import { enterRecorded, recordedOrder } from './views/recorded.ts';
 import { connect, disconnect, wallet } from './wallet.ts';
 
@@ -55,6 +63,7 @@ function draw() {
 function enter() {
   const [page, id] = route();
   if (!job.busy) job.error = undefined;
+  if (!page) enterHome();
   if (page === 'recorded') void enterRecorded(id);
   if (page === 'mint') void enterMint();
   if (page === 'order') void poll(true);
