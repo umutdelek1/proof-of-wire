@@ -21,18 +21,18 @@ export function recordedOrder(id: string) {
   const line: Step[] = names.map((name) => ({ name, state: 'done' }));
   return html`
     ${stage(html`
-      <div class="row between"><div><a class="open" href="#/">All orders</a><h1 class="display-l" tabindex="-1">Recorded order ${r.id}</h1></div>${pill(r.status)}</div>
-      <div class="deal">${amounts(r.usdc, r.fiat, R.fiat)}${rail(r.rail)}</div>
+      <div class="row between"><div><a class="open" href="#/">All orders</a><div class="row"><h1 class="display-l" tabindex="-1">Recorded order ${r.id}</h1>${pill(r.status)}</div></div>
+        <div class="deal">${amounts(r.usdc, r.fiat, R.fiat)}${rail(r.rail)}</div></div>
       ${timeline(line)}
       <div class="bench">
         <div class="col">
           <section class="act"><h2 class="act__title">${r.title}</h2>
-            <p>${!live[r.id] ? 'Reading the contract…' : live[r.id] === 'unavailable' ? 'Testnet did not answer just now. The transactions below still open on Stellar Expert.'
-              : html`The contract says <code>${live[r.id]}</code>, read from testnet just now.`}</p>
+            <p>${!live[r.id] ? 'Reading the contract…' : live[r.id] === 'unavailable' ? 'Testnet is not answering right now.'
+              : html`The contract says <code>${live[r.id]}</code>, read just now.`}</p>
             <div class="row"><a class="pow-btn pow-btn--primary as-button" href="#/new">Run this yourself</a></div></section>
           ${r.verdict ? html`<div class="tick">${checks(checklist(r.rail, facts, r.verdict))}</div>` : ''}
         </div>
         ${receipt({ issuer: R.issuer, doc: R.doc, code: R.code, scheme: R.scheme, fields: r.disputed ? fields(r.rail, facts) : undefined, stamp: stamp(r.verdict) })}
       </div>`)}
-    <section class="side"><div><h2 class="display-l">On testnet</h2><p class="muted">Recorded by our deploy workflow.</p></div>${txTable(r.txs, 'Transactions of this order')}</section>`;
+    <section><h2 class="heading">Transactions</h2>${txTable(r.txs, 'Transactions of this order')}</section>`;
 }

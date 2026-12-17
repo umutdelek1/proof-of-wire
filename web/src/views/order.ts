@@ -35,14 +35,14 @@ function panel(o: Order): Panel {
   const buyer = signer('The buyer', o.buyer), seller = signer('The seller', o.seller);
 
   if (c.status === 'Open') return {
-    title: 'The buyer takes the order', who: buyer, text: `${usdc} are locked in the contract. The buyer posts a ${bondB} bond and promises to pay from their own account.`,
+    title: 'The buyer takes the order', who: buyer, text: `${usdc} are locked. The buyer posts a ${bondB} bond.`,
     actions: button('primary', 'Take order', () => run(busyText(o.buyer, 'Taking the order'), () => take(o)), { disabled: off }),
   };
   if (c.status === 'Taken' && !o.payment) {
     const list = (Object.keys(SCENARIOS) as Scenario[]).filter((s) => SCENARIOS[s].rails.includes(o.rail));
     if (!list.includes(scenario)) scenario = 'exact';
     return {
-      title: `The buyer pays by ${R.short}`, who: html`The demo bank, which signs a record of whatever really happens`, text: html`The transfer must carry the reference <span class="chip">${o.reference}</span>: it names this order in this contract only. Choose what the buyer does. No real money moves.`,
+      title: `The buyer pays by ${R.short}`, text: html`Reference <span class="chip">${o.reference}</span>. No real money moves.`,
       extra: html`${askedBox(o, off)}<fieldset ?disabled=${off}><legend class="label">What the buyer does</legend><div class="choices">${list.map((s) => html`
         <label class="choice"><input type="radio" name="scenario" value=${s} .checked=${scenario === s} @change=${() => { scenario = s; refresh(); }}>
           <b>${SCENARIOS[s].title}</b><span class="body-s muted">${SCENARIOS[s].text}</span></label>`)}</div></fieldset>`,
@@ -50,21 +50,21 @@ function panel(o: Order): Panel {
     };
   }
   if (c.status === 'Taken') return {
-    title: 'The buyer claims the USDC', who: buyer, text: `The bank signed the payment. Claiming publishes only its hash. The seller then has ${WINDOW} seconds to challenge, so be ready.`,
+    title: 'The buyer claims the USDC', who: buyer, text: `Only the receipt’s hash is published. The seller then has ${WINDOW} seconds to challenge.`,
     actions: button('primary', 'Claim', () => run(busyText(o.buyer, 'Publishing the hash'), () => claim(o)), { disabled: off }),
   };
   if (c.status === 'Claimed') {
     const left = c.claimed_at + WINDOW - t;
     if (left < 0) return {
-      title: 'Nobody challenged', who: html`Anyone can call this`, text: 'The window closed without a dispute, so the contract releases the USDC. The bank document was never shown.',
+      title: 'Nobody challenged', who: html`Anyone can call this`, text: 'The bank document was never shown.',
       actions: button('primary', 'Release', () => run('Releasing', () => finalize(o)), { disabled: off }),
     };
     const fine = o.payment?.scenario === 'exact';
     const yes = () => run(busyText(o.seller, 'Confirming'), () => confirm(o)), no = () => run(busyText(o.seller, 'Challenging'), () => challenge(o));
     return {
       title: 'The seller checks their bank', who: seller,
-      text: fine ? `The money arrived with the reference ${o.reference}. Confirm to release now, or challenge anyway with a ${bondS} bond to see the contract check the bank’s signature.`
-        : `The money did not arrive as agreed. Challenge with a ${bondS} bond, and the buyer has to show the signed document.`,
+      text: fine ? `The money arrived. Confirm, or challenge anyway with a ${bondS} bond to see the contract check the bank’s signature.`
+        : `The money did not arrive as agreed. A challenge costs a ${bondS} bond.`,
       extra: notice('pending', html`Challenge window closes in <span class="chip">${countdown(left)}</span>`),
       actions: html`${button(fine ? 'primary' : 'secondary', 'Confirm payment', yes, { disabled: off })}${button(fine ? 'secondary' : 'primary', 'Challenge', no, { disabled: off })}`,
     };
@@ -77,12 +77,12 @@ function panel(o: Order): Panel {
     };
     const chip = notice('pending', html`The buyer must prove within <span class="chip">${countdown(left)}</span>`);
     if (failed) return {
-      title: 'The contract refused the document', who: html`Nothing was sent: testnet refused the call in simulation`, extra: chip,
-      text: 'The bank’s signature is real, but it signed the wrong facts. When the time runs out, the seller gets everything back.',
+      title: 'The contract refused the document', extra: chip,
+      text: 'The signature is real, the facts are wrong. When time runs out, the seller gets everything back.',
     };
     return {
       title: 'The buyer proves the payment', who: buyer, extra: chip,
-      text: o.verdicts.length ? 'The forged signature was refused in simulation, so nothing was sent. Now show the one the bank made.' : `The seller says the money never came. Show the document the bank signed, or first try one signed with a fake bank key.`,
+      text: o.verdicts.length ? 'Forgery refused. Now show the receipt the bank signed.' : 'Show the receipt the bank signed, or try a forged one first.',
       actions: html`${button('primary', 'Prove payment', () => run(busyText(o.buyer, 'Checking the bank’s signature on testnet'), () => prove(o, false)), { disabled: off, icon: icon.seal() })}
         ${o.verdicts.length ? '' : button('secondary', 'Try a forged signature', () => run('Trying the forged signature', () => prove(o, true)), { disabled: off })}`,
     };
@@ -90,10 +90,10 @@ function panel(o: Order): Panel {
   const again = html`<a class="pow-btn pow-btn--primary as-button" href="#/new">Open another order</a>`;
   if (c.status === 'Released') return {
     title: 'Released to the buyer', actions: again,
-    text: o.verdicts.some((v) => v.ok) ? `The contract verified the bank’s signature and paid the buyer ${usdc}, their bond, and the seller’s ${bondS} challenge bond.`
-      : `The buyer got ${usdc} and their bond back. The bank document never went on-chain.`,
+    text: o.verdicts.some((v) => v.ok) ? `The bank’s signature checked out. The buyer got ${usdc}, their bond and the seller’s ${bondS} bond.`
+      : `The buyer got ${usdc} and their bond. The bank document never went on-chain.`,
   };
-  return { title: 'Refunded to the seller', actions: again, text: `No valid bank document was shown in time. The seller got ${usdc} back plus the buyer’s ${bondB} bond.` };
+  return { title: 'Refunded to the seller', actions: again, text: `No valid receipt in time. The seller got ${usdc} back plus the buyer’s ${bondB} bond.` };
 }
 
 /** Before paying: does this order really pay out for the account the seller gave? */
@@ -117,8 +117,8 @@ export function order(id: string) {
   return html`
     ${stage(html`
       ${band(o)}
-      <div class="row between"><div><a class="open" href="#/">All orders</a><h1 class="display-l" tabindex="-1">Order ${o.id}</h1></div>${pill(o.chain.status)}</div>
-      <div class="deal">${amounts(o.usdc, o.fiat, R.fiat)}${rail(o.rail)}</div>
+      <div class="row between"><div><a class="open" href="#/">All orders</a><div class="row"><h1 class="display-l" tabindex="-1">Order ${o.id}</h1>${pill(o.chain.status)}</div></div>
+        <div class="deal">${amounts(o.usdc, o.fiat, R.fiat)}${rail(o.rail)}</div></div>
       ${timeline(steps(o))}
       <div class="bench">
         <div class="col">
@@ -131,7 +131,7 @@ export function order(id: string) {
           ${last && o.payment ? html`<div class="tick" id="checks">${[o.verdicts.length].map(() => checks(checklist(o.rail, o.payment!, last)))}</div>` : ''}
         </div>
         ${o.payment ? receipt({ issuer: R.issuer, doc: R.doc, code: R.code, scheme: R.scheme, docHash: o.payment.hash, fields: last ? fields(o.rail, o.payment) : undefined, stamp: stamp(last) })
-          : html`<p class="blank">The bank’s receipt appears here once the buyer pays.</p>`}
+          : html`<p class="blank">The bank’s receipt appears here</p>`}
       </div>`)}
-    <section class="side"><div><h2 class="display-l">On testnet</h2><p class="muted">Every step is a transaction. Open any of them on Stellar Expert.</p></div>${txTable(o.txs, 'Transactions of this order')}</section>`;
+    <section><h2 class="heading">Transactions</h2>${txTable(o.txs, 'Transactions of this order')}</section>`;
 }

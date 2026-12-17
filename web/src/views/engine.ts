@@ -52,7 +52,7 @@ export function engineView() {
   const max = Math.max(...DOCS.map((d) => d.cpu)), off = !!job.busy;
   return html`${stage(html`
     <div><h1 class="display-l" tabindex="-1">One engine, five kinds of signature</h1>
-      <p class="stage__lede">PoW Engine answers one question: did a registered issuer sign these exact bytes? Each check below runs on testnet, read-only and free.</p></div>
+      <p class="stage__lede">Did a registered issuer sign these exact bytes? Each check runs on testnet, free.</p></div>
     <div class="row">${button('primary', 'Verify all five', () => { at = ''; void run('Verifying on testnet', async () => { for (const d of DOCS) await verify(d, false); }); }, { disabled: off, icon: icon.seal() })}
       ${hash(deployment.contracts.engine, 'contract')}${link(`${EXPLORER}/contract/${deployment.contracts.engine}`, 'Stellar Expert')}</div>
     ${at ? '' : feedback()}`)}

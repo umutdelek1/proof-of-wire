@@ -52,11 +52,11 @@ function running(l: Lab) {
       <section class="act">
           <h2 class="act__title">Deposit pesos, mint wMXN</h2>
           ${!d || d.minted ? html`
-            <p>The depositor sends pesos to the reserve account <span class="chip">${mask(RESERVE)}</span> with the reference <span class="chip">${l.reference}</span>. No real money moves.</p>
+            <p>To <span class="chip">${mask(RESERVE)}</span>, reference <span class="chip">${l.reference}</span>. No real money moves.</p>
             ${money2('dep', 'Deposit', 'MXN', view.dep, (v) => { view.dep = v; })}
             <div class="row">${button('primary', 'Deposit by SPEI', () => start('deposit', 'The demo bank is signing', () => deposit(fix(view.dep))), { disabled: off || !valid(view.dep, 100000) })}
               ${valid(view.dep, 100000) ? '' : html`<span class="body-s muted">Up to 100,000.00 MXN, the contract’s daily cap</span>`}</div>`
-          : html`<p>The receiving bank has signed the receipt. The contract reads the amount from it; nobody types it in.</p>
+          : html`<p>The bank signed the receipt. The contract reads the amount from it.</p>
             <div class="row">${button('primary', 'Mint', () => start('deposit', 'Checking the bank’s signature on testnet', then(mintDeposit)), { disabled: off, icon: icon.seal() })}</div>`}
           ${from === 'deposit' ? feedback() : ''}
       </section>
@@ -72,7 +72,7 @@ function below(l: Lab) {
   const tried = (t: string) => l.attempts.find((a) => a.label === t);
   return html`<div class="pair">
         <section class="col">
-          <div><h2 class="display-l">Try to cheat the holders</h2><p class="muted">You hold the admin key of this mint. See whether it helps.</p></div>
+          <div><h2 class="heading">Try to cheat the holders</h2><p class="muted">You hold the admin key. See whether it helps.</p></div>
           ${from === 'cheat' ? feedback() : ''}
           <div>${(Object.keys(ATTACKS) as (keyof typeof ATTACKS)[]).map((k) => {
             const a = ATTACKS[k], t = tried(a.title), blocked = k === 'reuse' ? !l.lastMinted : false;
@@ -82,8 +82,8 @@ function below(l: Lab) {
           })}</div>
         </section>
         <section class="col">
-          <h2 class="display-l">Redeem for pesos</h2>
-          ${r && !r.paid ? html`<p>${money(r.amount)} wMXN are burned. The issuer now sends the pesos and proves it with the bank-signed receipt. If it misses the deadline, the holder is paid from the bond.</p>
+          <h2 class="heading">Redeem for pesos</h2>
+          ${r && !r.paid ? html`<p>${money(r.amount)} wMXN burned. The issuer must prove it sent the pesos, or the holder is paid from the bond.</p>
             <div class="row">${button('secondary', 'Pay and prove', () => start('redeem', 'Proving the payout on testnet', then(payout)), { disabled: off })}</div>`
           : html`${r ? html`<p class="row">${pill('Paid')} ${money(r.amount)} MXN went back to ${mask(DEPOSITOR)}, proven on-chain.</p>` : html`<p>The holder burns tokens and the issuer owes the pesos.</p>`}
             ${money2('red', 'Redeem', 'wMXN', view.red, (v) => { view.red = v; })}
@@ -92,29 +92,27 @@ function below(l: Lab) {
           ${from === 'redeem' ? feedback() : ''}
         </section>
     </div>
-    <section class="side"><div><h2 class="display-l">Your transactions</h2></div>${txTable([...l.txs].reverse(), 'Transactions of your mint')}</section>`;
+    <section><h2 class="heading">Your transactions</h2>${txTable([...l.txs].reverse(), 'Transactions of your mint')}</section>`;
 }
 
 /** The mint our workflow launched, read live from its contract. */
 const recordedBook = () => html`<div class="card">
-  <h2 class="title">A running mint, read from testnet</h2>
-  ${!view.rec ? html`<p class="muted">Reading the contract…</p>` : view.rec === 'unavailable' ? html`<p class="muted">Testnet did not answer just now. Its transactions still open on Stellar Expert.</p>` : ledger(view.rec)}
+  <h2 class="title">Our mint, live on testnet</h2>
+  ${!view.rec ? html`<p class="muted">Reading the contract…</p>` : view.rec === 'unavailable' ? html`<p class="muted">Testnet is not answering right now.</p>` : ledger(view.rec)}
   <span class="row">${hash(C.mint, 'contract')}${link(`${EXPLORER}/contract/${C.mint}`, 'Stellar Expert')}</span></div>`;
 
 export function mintView() {
   const l = state.lab, launching = !l?.account;
   return html`${stage(html`
     <div><h1 class="display-l" tabindex="-1">A peso stablecoin its admin key cannot print</h1>
-      <p class="stage__lede">wMXN is minted only against a bank-signed receipt of a deposit. The issuer’s admin key creates nothing.</p></div>
+      <p class="stage__lede">wMXN is minted only against a bank-signed receipt of a deposit.</p></div>
     ${launching ? html`<div class="bench"><section class="act">
-      <div><h2 class="act__title">Become the issuer</h2><p>Launch your own copy of PoW Mint on testnet and keep its admin key in this browser. It takes about a minute. Then try to cheat with it:</p></div>
-      <ul class="tries">${Object.values(ATTACKS).map((a) => html`<li>${a.title}</li>`)}</ul>
+      <div><h2 class="act__title">Become the issuer</h2><p>Launch your own copy, keep its admin key, then try to cheat with it. Takes about a minute.</p></div>
       ${l || job.busy ? progress(LAUNCH_STEPS, l?.stage ?? 0, !!job.busy) : ''}
       <div class="row">${button('primary', l && !job.busy ? 'Continue the launch' : 'Launch a mint', () => run(wallet.address ? 'Launching. Your wallet will ask for a few signatures' : 'Launching', then(launch)), { disabled: !!job.busy })}</div>
       ${feedback()}</section>${recordedBook()}</div>` : running(l!)}`)}
     ${launching ? '' : below(l!)}
-    <section class="side"><div><h2 class="display-l">Recorded on testnet</h2>
-      <p class="muted">The mint our deploy workflow launched. Its issuer account is locked, so only the contract can mint.</p></div>
+    <section><h2 class="heading">Recorded on testnet</h2>
       <div class="col">${launching ? '' : recordedBook()}
         ${txTable(recordedMint, 'Recorded mint transactions')}</div></section>`;
 }

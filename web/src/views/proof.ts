@@ -16,7 +16,7 @@ const TIME = 1_797_516_500; // when the bank signed it; any fixed time will do
 const make = (monto: string) => cep({ time: TIME, beneficiary: RAILS[0].seller, payer: RAILS[0].buyer, concepto: `PAGO ${order.reference}`, monto });
 
 type Verdict = { ok: boolean; by: 'contract' | 'browser'; name?: string };
-const s: { typed: string; verdict: Verdict; asking: boolean; print?: string; original?: string } =
+const s: { typed: string; verdict: Verdict; asking: boolean; print?: string } =
   { typed: SIGNED, verdict: { ok: true, by: 'contract' }, asking: true };
 let signature: Promise<Uint8Array<ArrayBuffer>> | undefined;
 let turn = 0, timer = 0;
@@ -31,7 +31,6 @@ async function fingerprint() {
   const at = turn, h = await sha256(make(amount(s.typed)));
   if (at !== turn) return;
   s.print = Array.from(h, (x) => x.toString(16).padStart(2, '0')).join('');
-  if (amount(s.typed) === SIGNED) s.original = s.print;
   refresh();
 }
 
@@ -74,10 +73,9 @@ export function enterHome() {
 export function proof() {
   const now = amount(s.typed), edited = now !== SIGNED;
   const tone = s.asking ? 'asking' : s.verdict.ok ? 'ok' : 'bad';
-  const source = s.asking ? 'Asking PoW Engine on Stellar testnet' : s.verdict.by === 'contract' ? 'PoW Engine on Stellar testnet, just now'
-    : 'Testnet did not answer, so your browser checked';
+  const source = s.asking ? 'Asking the contract on testnet' : s.verdict.by === 'contract' ? 'Answered by the contract on testnet'
+    : 'Testnet is not answering; checked in your browser';
   return html`
-    <div class="backdrop" aria-hidden="true"></div>
     <section class="proof" data-tone=${tone} aria-label="Try it: change what the bank signed">
       <article class="slip">
         <svg class="slip__print" viewBox="0 0 200 200" aria-hidden="true">${svg`<path d=${s.print ? rosette(s.print) : ''}/>`}</svg>
@@ -90,23 +88,17 @@ export function proof() {
         </label>
         <dl><div><dt>To</dt><dd>${mask(RAILS[0].seller)}</dd></div><div><dt>From</dt><dd>${mask(RAILS[0].buyer)}</dd></div><div><dt>Reference</dt><dd>${order.reference}</dd></div></dl>
         <footer>
-          <p>The pattern is drawn from the document’s fingerprint <code>${s.print ? `${s.print.slice(0, 6)}…${s.print.slice(-4)}` : ''}</code></p>
+<code title="Fingerprint of the document">${s.print ? `sha256 ${s.print.slice(0, 6)}…${s.print.slice(-4)}` : ''}</code>
           ${s.asking ? nothing : html`<b class="pow-stamp" data-tone=${s.verdict.ok ? 'verified' : 'refused'}>${s.verdict.ok ? icon.check() : icon.x()}${s.verdict.ok ? 'Signed' : 'Not signed'}</b>`}
         </footer>
       </article>
-      <div class="wire" aria-hidden="true"><i></i><span>${s.asking ? icon.clock() : s.verdict.ok ? icon.check() : icon.x()}</span><i></i></div>
       <div class="answer" role="status">
-        <p class="answer__say">${s.asking ? 'Checking the signature…' : s.verdict.ok ? 'The bank signed exactly this.' : 'The bank did not sign this.'}</p>
-        <p class="answer__then">${s.asking ? nothing : s.verdict.ok
-          ? html`Shown in a dispute, it releases the seller’s ${money('300')} USDC to the buyer.`
-          : html`<code>${s.verdict.name}</code> Shown in a dispute, it releases nothing.`}</p>
+        <div><p class="answer__say">${s.asking ? nothing : s.verdict.ok ? icon.check() : icon.x()}${s.asking ? 'Checking the signature…' : s.verdict.ok ? 'The bank signed exactly this.' : 'The bank did not sign this.'}</p>
+        <p class="answer__who">${s.asking || s.verdict.ok ? nothing : html`<code>${s.verdict.name}</code> `}${source}</p></div>
         <div class="answer__do">${edited
-          ? html`<button type="button" class="pow-btn answer__btn" @click=${() => change(SIGNED, 0)}>Put back ${money(SIGNED)}</button>`
-          : html`<button type="button" class="pow-btn answer__btn" @click=${() => change('15000.00', 0)}>Make it ${money('15000')}</button>`}</div>
-        <p class="answer__who">${source}</p>
+          ? html`<button type="button" class="pow-btn pow-btn--secondary" @click=${() => change(SIGNED, 0)}>Put back ${money(SIGNED)}</button>`
+          : html`<button type="button" class="pow-btn pow-btn--secondary" @click=${() => change('15000.00', 0)}>Try ${money('15000')}</button>`}</div>
       </div>
     </section>`;
 }
 
-/** The fingerprint of the untouched receipt, for the "how it runs" section. */
-export const signedPrint = () => s.original ?? '';

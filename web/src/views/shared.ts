@@ -29,7 +29,7 @@ export const recorded = flows.filter((f) => f.order_id).map((f) => {
   return {
     id: String(f.order_id), reference: f.reference ?? '', rail, usdc: '300.00', fiat: rail ? '250.00' : '1500.00', status: f.final_status ?? '', disputed,
     verdict: !disputed ? undefined : bad ? { ok: false, code: bad.contract_error ?? undefined, name: bad.error_name ?? undefined } : { ok: true },
-    title: !disputed ? 'Nobody disputed; the receipt stayed private' : bad ? 'Disputed with a forged receipt' : 'Disputed, then proven with the signed receipt',
+    title: !disputed ? 'Not disputed' : bad ? 'Disputed, forged receipt' : 'Disputed, proven',
     txs: rows(f),
   };
 });

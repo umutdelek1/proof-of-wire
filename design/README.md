@@ -43,7 +43,7 @@ Two themes from one token set: **Paper** (`light`, the default for the app and d
 
 ## Typography
 - **Families:**
-  - `display`: IBM Plex Sans Condensed 600. Headlines. The wordmark alone keeps Space Grotesk 600 (`--font-logo`).
+  - `display`: IBM Plex Sans 600. Headlines, kept small: the site is a tool, not a poster. The wordmark alone keeps Space Grotesk 600 (`--font-logo`).
   - `sans`: IBM Plex Sans 400/500/600. Interface and running text.
   - `mono`: IBM Plex Mono 400/500. Money, receipt fields, hashes, timestamps.
   - They load through `fonts.css`.

@@ -24,13 +24,12 @@ export function newOrder() {
   const preparing = !!job.busy && state.session?.stage !== 3;
   const ok = !bad.some(Boolean) && !pilot.on;
   return stage(html`
-    <div><h1 class="display-l" tabindex="-1">Open an order</h1>
-      <p class="stage__lede">The seller locks USDC in the contract and waits for a bank transfer.</p></div>
+    <div><h1 class="display-l" tabindex="-1">Open an order</h1></div>
     <div class="two">
       <form class="card" @submit=${(e: Event) => { e.preventDefault(); if (ok) go(); }}>
         <fieldset ?disabled=${!!job.busy}><legend class="label">Bank rail</legend>
           <div class="choices">${([0, 1] as Rail[]).map((r) => html`<label class="choice"><input type="radio" name="rail" value=${r} .checked=${draft.rail === r} @change=${() => pick(r)}>
-            <b>${RAILS[r].code} · ${RAILS[r].short}</b><span class="body-s muted">${r ? 'Open Banking response, signed by the payer’s bank' : 'CEP receipt, signed by the receiving bank'}</span></label>`)}</div></fieldset>
+            <b>${RAILS[r].code} · ${RAILS[r].short}</b><span class="body-s muted">${r ? 'Signed by the payer’s bank' : 'Signed by the receiving bank'}</span></label>`)}</div></fieldset>
         <fieldset ?disabled=${!!job.busy}><div class="fields">
           ${field('usdc', 'Seller locks', 'USDC', draft.usdc, (v) => { draft.usdc = v; }, bad[0])}
           ${field('fiat', 'Buyer pays', R.fiat, draft.fiat, (v) => { draft.fiat = v; }, bad[1])}</div></fieldset>
@@ -42,11 +41,10 @@ export function newOrder() {
       </form>
       <div class="col">
         ${preparing ? html`<section><h2 class="title">Setting up your demo, once</h2>${progress(SESSION_STEPS, state.session?.stage ?? 0, true)}</section>` : html`
-        <section class="rules"><h2 class="act__title">The rules this contract enforces</h2>
-          <p>The buyer posts a ${ok ? fromUnits(buyerBond(draft.usdc)) : '20%'} USDC bond to take the order.</p>
-          <p>After the buyer claims, the seller has ${WINDOW} seconds to challenge. Real orders would use hours.</p>
-          <p>If challenged, the buyer has ${REVEAL} seconds to show the signed document.</p>
-          <p class="muted">USDC here is a test asset made in this browser, not Circle’s. Bank accounts and payments are synthetic.</p></section>`}
+        <section class="rules"><h2 class="title">Rules of this order</h2>
+          <dl><div><dt>Buyer’s bond</dt><dd>${ok ? `${fromUnits(buyerBond(draft.usdc))} USDC` : '20%'}</dd></div>
+            <div><dt>Time to challenge</dt><dd>${WINDOW} s</dd></div><div><dt>Time to prove</dt><dd>${REVEAL} s</dd></div></dl>
+          <p class="muted body-s">Short times for the demo. USDC, accounts and payments are test data.</p></section>`}
       </div>
     </div>`);
 }
