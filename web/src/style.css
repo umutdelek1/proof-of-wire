@@ -276,6 +276,7 @@ td code { font: 400 14px/20px var(--font-mono); }
   .try .tick__icon { animation: tick 120ms ease-out both; animation-delay: calc(var(--start) + (var(--i) + 1) * var(--step) - 80ms); }
   .paper li[data-ok="false"] { animation: stop 160ms ease-out both; animation-delay: var(--wait); }
   @keyframes stop { from { background: #0000; } }
+  .paper li[data-ok="false"] code { animation: dim 160ms ease-out backwards; animation-delay: var(--wait); }
   .beam { animation: scan calc(var(--rows) * var(--step)) linear both; animation-delay: var(--start); }
   @keyframes scan { from { top: 0; opacity: 1; background: var(--accent-line); } 99% { opacity: 1; background: var(--accent-line); } }
   .paper .pow-stamp { animation: press 240ms cubic-bezier(.2, 1.4, .4, 1) both; animation-delay: calc(var(--wait) + 120ms); }
