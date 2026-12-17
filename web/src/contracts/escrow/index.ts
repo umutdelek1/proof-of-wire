@@ -101,7 +101,7 @@ export interface Params {
 buyer_bond_bps: i128;
   challenge_bond_bps: i128;
   /**
- * PoW Engine: verifies the Banxico signature and keeps the shared nullifier set.
+ * PoW Engine: verifies the bank's signature and keeps the shared nullifier set.
  */
 engine: string;
   /**

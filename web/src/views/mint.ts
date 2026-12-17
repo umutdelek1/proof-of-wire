@@ -56,7 +56,7 @@ function running(l: Lab) {
             ${money2('dep', 'Deposit', 'MXN', view.dep, (v) => { view.dep = v; })}
             <div class="row">${button('primary', 'Deposit by SPEI', () => run('The demo bank is signing', () => deposit(fix(view.dep))), { disabled: off || !valid(view.dep, 100000) })}
               ${valid(view.dep, 100000) ? '' : html`<span class="body-s muted">Up to 100,000.00 MXN, the contract’s daily cap</span>`}</div>`
-          : html`<p>Banxico’s receipt is signed. The contract reads the amount from it; nobody types it in.</p>
+          : html`<p>The receiving bank has signed the receipt. The contract reads the amount from it; nobody types it in.</p>
             <div class="row">${button('primary', 'Mint', () => run('Checking the bank’s signature on testnet', then(mintDeposit)), { disabled: off, icon: icon.seal() })}</div>`}
           ${feedback()}
         </section>
@@ -71,7 +71,7 @@ function running(l: Lab) {
         </section>
         <section class="card">
           <h2 class="title">Redeem for pesos</h2>
-          ${r && !r.paid ? html`<p>${money(r.amount)} wMXN are burned. The issuer now sends the pesos and proves it with Banxico’s receipt. If it misses the deadline, the holder is paid from the bond.</p>
+          ${r && !r.paid ? html`<p>${money(r.amount)} wMXN are burned. The issuer now sends the pesos and proves it with the bank-signed receipt. If it misses the deadline, the holder is paid from the bond.</p>
             <div class="row">${button('secondary', 'Pay and prove', () => run('Proving the payout on testnet', then(payout)), { disabled: off })}</div>`
           : html`${r ? html`<p class="row">${pill('Paid')} ${money(r.amount)} MXN went back to ${mask(DEPOSITOR)}, proven on-chain.</p>` : html`<p>The holder burns tokens and the issuer owes the pesos.</p>`}
             ${money2('red', 'Redeem', 'wMXN', view.red, (v) => { view.red = v; })}
@@ -80,7 +80,7 @@ function running(l: Lab) {
         </section>
       </div>
       <div class="col">
-        ${d ? receipt({ issuer: 'Banxico', doc: RAILS[0].doc, code: 'MX', scheme: 'RS512', stamp: d.minted ? { tone: 'verified', text: 'Minted' } : undefined,
+        ${d ? receipt({ issuer: RAILS[0].issuer, doc: RAILS[0].doc, code: 'MX', scheme: 'RS512', stamp: d.minted ? { tone: 'verified', text: 'Minted' } : undefined,
           fields: [['To', `${mask(RESERVE)} (reserve)`], ['From', mask(DEPOSITOR)], ['Amount', `${money(d.amount)} MXN`], ['Ref', l.reference!], ['Time', clock(d.time)]] })
           : html`<p class="notice body-s">The deposit receipt appears here.</p>`}
         <section><h2 class="title">On testnet</h2>${txTable([...l.txs].reverse(), 'Transactions of your mint')}</section>
@@ -92,7 +92,7 @@ export function mintView() {
   const l = state.lab, launching = !l?.account;
   return html`
     <div><h1 class="heading" tabindex="-1">A peso stablecoin its issuer cannot print</h1>
-      <p class="muted">wMXN is minted only against a Banxico-signed receipt of a deposit. The issuer’s admin key creates nothing.</p></div>
+      <p class="muted">wMXN is minted only against a bank-signed receipt of a deposit. The issuer’s admin key creates nothing.</p></div>
     ${launching ? html`<section class="card">
       <div><h2 class="title">Become the issuer</h2><p>Launch your own copy of PoW Mint on testnet and keep its admin key in this browser. It takes about a minute.</p></div>
       ${l || job.busy ? progress(LAUNCH_STEPS, l?.stage ?? 0, !!job.busy) : ''}

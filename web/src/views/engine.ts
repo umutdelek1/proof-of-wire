@@ -15,7 +15,7 @@ const vec = (name: string) => async (): Promise<Doc> => {
 };
 const K = deployment.keys, rec = deployment.engine_showcase;
 const DOCS: { id: string; code: string; title: string; who: string; scheme: string; key: string; cpu: number; make: () => Promise<Doc> }[] = [
-  { id: 'mx', code: 'MX', title: 'SPEI receipt', who: 'Banxico format, signed live by the demo key', scheme: 'RS512', key: K.mx_demo_banxico.key_id, cpu: rec[0].cpu_instructions,
+  { id: 'mx', code: 'MX', title: 'SPEI receipt', who: 'CEP format, signed live by the demo key', scheme: 'RS512', key: K.mx_demo_banxico.key_id, cpu: rec[0].cpu_instructions,
     make: async () => { const signed = cep({ time: now(), beneficiary: RAILS[0].seller, payer: RAILS[0].buyer, concepto: 'SHOWCASE', monto: '1.00' }); return { signed, sig: await signCep((await bankKeys()).mx, signed) }; } },
   { id: 'uk', code: 'UK', title: 'Open Banking payment', who: 'UK bank format, signed live by the demo key', scheme: 'PS256', key: K.gb_demo_bank.key_id, cpu: rec[1].cpu_instructions,
     make: async () => { const signed = ukPayment({ time: now(), creditor: RAILS[1].seller.split(':') as UkAccount, debtor: RAILS[1].buyer.split(':') as UkAccount, amount: '1.00', reference: 'SHOWCASE' }); return { signed, sig: await signPs256((await bankKeys()).uk, signed) }; } },

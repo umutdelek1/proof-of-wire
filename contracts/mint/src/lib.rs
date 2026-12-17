@@ -3,7 +3,7 @@
 //! This contract is the *only* admin of a Stellar Asset Contract (SAC). After the
 //! issuer calls `set_admin(<this contract>)` and locks its classic issuer account
 //! (master weight 0), the only way to create tokens is `mint`, and `mint` only works
-//! with a Banxico-signed CEP proving that pesos arrived in the issuer's reserve
+//! with a bank-signed CEP proving that pesos arrived in the issuer's reserve
 //! account, from the depositor's own KYC'd account, with the depositor's reference.
 //! The amount minted is read from the signed CEP, never passed in by anyone.
 //!
@@ -58,7 +58,7 @@ pub struct Config {
     pub sac: Address,
     /// USDC (or other) SAC the issuer's redemption bond is held in.
     pub bond_token: Address,
-    /// PoW Engine: checks the Banxico signature and keeps the shared one-use set.
+    /// PoW Engine: checks the bank's signature and keeps the shared one-use set.
     /// Bank keys live there, behind its delay and guardian: the stablecoin issuer
     /// itself cannot add a "bank".
     pub engine: Address,
@@ -243,7 +243,7 @@ impl PowMint {
         // The amount comes from the signed CEP; nobody passes it in.
         let centavos = parse_centavos(p.get(F_MONTO))?;
         Self::verify(&env, &cfg, &key_id, &msg, &sig)?;
-        // One transfer mints once, even if Banxico signs its receipt again with a new certificate:
+        // One transfer mints once, even if the bank signs its receipt again with a new certificate:
         // everything before the certificate number identifies the transfer.
         let paid = DataKey::Paid(env.crypto().sha256(&msg.slice(..p.s[F_CERT] as u32)).to_bytes());
         if env.storage().persistent().has(&paid) {

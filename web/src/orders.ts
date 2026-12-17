@@ -131,7 +131,7 @@ export function rules(rail: Rail, p: Facts, opt: { paidIn?: string } = {}): { te
     { text: 'Exact amount', why: `${money(p.amount)} ${R.fiat}`, codes: [8] },
     { text: 'Names this order and no other', why: p.reference, codes: [9] },
     { text: 'Paid in the time window', why: p.time ? clock(p.time) : opt.paidIn ?? 'in window', codes: [10, 11] },
-    { text: `Signed by ${R.bank}’s registered key`, why: R.scheme, codes: [3, 4, 5] },
+    { text: 'Signed by a registered bank key', why: R.scheme, codes: [3, 4, 5] },
     { text: 'Not used before', why: 'one use', codes: [2] },
   ];
 }

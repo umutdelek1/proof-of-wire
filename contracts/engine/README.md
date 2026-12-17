@@ -2,20 +2,23 @@
 
 Governments and payment rails already sign the documents that prove money moved or a sale
 happened. This contract verifies those signatures on-chain, so it needs no oracle and no
-off-chain attester. Apps built on it (the SPEI escrow, Proof-Mint, an invoice registry) parse
+off-chain attester. Apps built on it (PoW Escrow, PoW Mint, an invoice registry) parse
 the fields they care about; the engine answers only one question:
 
 > Were these exact bytes signed by registered issuer key K?
 
 | scheme | real-world signer | check | CPU (Soroban metering) |
 |---|---|---|---|
-| 0 RS512 | Mexico, Banxico SPEI receipt (CEP) | RSA-2048 PKCS#1 v1.5 + SHA-512 in WASM | 25.4M |
+| 0 RS512 | Mexico, SPEI receipt (CEP), signed by the receiving bank | RSA-2048 PKCS#1 v1.5 + SHA-512 in WASM | 25.4M |
 | 1 RS256 | India, IRP e-invoice JWT (also DKIM, CFDI) | RSA-2048 PKCS#1 v1.5 | 25.4M |
 | 2 PS256 | UK Open Banking `x-jws-signature` (FAPI) | RSA-2048 PSS, MGF1-SHA-256, salt 32 | 25.7M |
 | 3 ES256K | Saudi ZATCA-style e-invoice stamp | native `secp256k1_recover` | 2.4M (rid 0), about 4.7M (rid 1) |
 | 4 ES256 | P-256 JWS (FAPI / Open Finance profiles) | native `secp256r1_verify` | 3.1M |
 
-The transaction limit is 100M CPU, so even the RSA schemes leave room for the app's own logic.
+The transaction limit is 400M CPU on testnet (Stellar Lab, 16 December 2026), so even the RSA schemes leave room for the app's own logic.
+
+Issuer labels are free text set by the admin. `MX_BANXICO` marks keys for SPEI receipts: Banco de México
+publishes the receipt, and the receiving bank signs it.
 
 ## API
 - `propose_key(scheme, issuer, material, r2) -> key_id`

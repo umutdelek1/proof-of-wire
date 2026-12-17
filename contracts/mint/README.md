@@ -1,7 +1,7 @@
-# Proof-Mint: a peso stablecoin that a stolen key cannot print
+# PoW Mint: a peso stablecoin that a stolen key cannot print
 
-**One line:** the token is minted only when Mexico's central bank (Banxico) signs a
-receipt (CEP) showing that pesos arrived in the issuer's reserve account. The minted
+**One line:** the token is minted only when the bank that received the pesos signs a
+receipt (CEP, published by Banco de México) showing that pesos arrived in the issuer's reserve account. The minted
 amount is read from that receipt. If the issuer does not pay a redemption by
 SPEI within the deadline, the holder is paid from the issuer's USDC bond. The bond is a deterrent,
 not full cover: see Known limits.
@@ -36,7 +36,7 @@ administered through the contract. No other path to minting exists.
 |---|---|---|
 | Open account | `open_account(user, commit(own CLABE))` | Needs the issuer's KYC approval **and** the user's signature. The issuer must check that the commitment opens to an account it can pay. `deposit_reference(id)` is what the depositor writes. |
 | Deposit | (off-chain) | The user sends pesos by SPEI from their own account to the reserve CLABE, writing that reference in the concepto, and no other. |
-| Mint | `mint(id, key_id, cep, sig, salt)` | Anyone can submit. The CEP must show: into the reserve, from the user's own account, the right reference, after the account was opened. The PoW Engine then checks the Banxico RSA signature under an active key labelled `MX_BANXICO` and marks the CEP used. Refused above the daily cap, or if the bond does not back a tenth of the circulation. Tokens equal to the CEP amount go to the account owner. |
+| Mint | `mint(id, key_id, cep, sig, salt)` | Anyone can submit. The CEP must show: into the reserve, from the user's own account, the right reference, after the account was opened. The PoW Engine then checks the bank's RSA signature under an active key labelled `MX_BANXICO` and marks the CEP used. Refused above the daily cap, or if the bond does not back a tenth of the circulation. Tokens equal to the CEP amount go to the account owner. |
 | Redeem | `redeem(id, units)` | The holder burns tokens. Refused if the bond would not cover all open redemptions (120%). |
 | Payout | `prove_payout(rid, key_id, cep, sig, salt)` | CEP of a transfer from the reserve to the holder's account, exact amount, reference `payout_reference(rid)`, within the SLA. |
 | Default | `claim_default(rid)` | Anyone can call after SLA + 1 h. Pays the holder from the bond: 110% of fair value the first time, 100% after that. An account's first default halts minting. |
@@ -50,7 +50,7 @@ administered through the contract. No other path to minting exists.
   - Supply equals proven deposits minus burns.
   - Until a default, the bond covers every open redemption.
 - **Mutation testing:** before the review, 34 deliberate bugs, all caught; after it, 26 new ones on the changed code, all caught. Each survivor of an earlier round pointed to a missing test, which was then added (forged payout signature, payout already used elsewhere).
-- **Cost:** `mint` uses about **29M CPU** on testnet, roughly 29% of the 100M per-transaction limit.
+- **Cost:** `mint` uses about **29M CPU** on testnet, about 7% of the 400M per-transaction limit (testnet, Stellar Lab, 16 December 2026).
 
 Key results:
 
@@ -62,7 +62,7 @@ Key results:
 | m22, b02 | One receipt mints once, and nobody else can use it up first. |
 | b03, m17 | `withdraw_bond` needs notice and leaves the floor. |
 | b05 | A holder the issuer cannot pay can halt the mint once, not for ever. |
-| b10 | A receipt that Banxico signs again with a new certificate does not mint again. |
+| b10 | A receipt that the bank signs again with a new certificate does not mint again. |
 | m23 | Only RS512 proofs from keys labelled `MX_BANXICO` mint; a valid signature under another label or scheme is refused. |
 | m04 | A payout from the reserve cannot be passed off as a deposit. |
 | m14 | A deposit cannot be passed off as a payout. |
@@ -80,4 +80,4 @@ Run from the repo root: `cargo test --release -p pow_mint` (vectors: `vectors/ge
 - **One mint per reserve account.** Two mints that share a reserve CLABE could be deployed with the same reference tag, and one deposit would then count in both. Holders should check.
 - **Two identical deposits in the same second count once.** The CEP string has no field that tells them apart.
 - **One deposit above the daily cap can never mint.** Publish the cap as the largest deposit.
-- **Bank key rotation.** When Banxico rotates its certificate, minting pauses for `key_delay` unless the new key is proposed in advance.
+- **Bank key rotation.** When the reserve's bank rotates its certificate, minting pauses for `key_delay` unless the new key is proposed in advance. A payout is proven with a receipt signed by the holder's bank, so that bank's key must be registered too, or an honest payout counts as a default.

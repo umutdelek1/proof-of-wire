@@ -102,7 +102,7 @@ bond_token: string;
  */
 daily_cap: i128;
   /**
- * PoW Engine: checks the Banxico signature and keeps the shared one-use set.
+ * PoW Engine: checks the bank's signature and keeps the shared one-use set.
  * Bank keys live there, behind its delay and guardian: the stablecoin issuer
  * itself cannot add a "bank".
  */

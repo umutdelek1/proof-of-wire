@@ -28,12 +28,12 @@ export type Rail = 0 | 1;
 export const RAILS = {
   0: {
     code: 'MX', name: 'SPEI · Banxico CEP', short: 'SPEI', fiat: 'MXN', scheme: 'RS512', keyId: deployment.keys.mx_demo_banxico.key_id,
-    issuer: 'Banxico', doc: 'SPEI receipt (CEP)', bank: 'Banxico', seller: '012180000000000111', buyer: '646180000000000222',
+    issuer: 'Receiving bank', doc: 'SPEI receipt (CEP)', seller: '012180000000000111', buyer: '646180000000000222',
     third: '646180000000000999', defaultFiat: '1500.00',
   },
   1: {
     code: 'UK', name: 'Faster Payments · Open Banking', short: 'Faster Payments', fiat: 'GBP', scheme: 'PS256', keyId: deployment.keys.gb_demo_bank.key_id,
-    issuer: 'UK bank', doc: 'Open Banking payment', bank: 'the bank', seller: 'UK.OBIE.SortCodeAccountNumber:40400411223344',
+    issuer: 'UK bank', doc: 'Open Banking payment', seller: 'UK.OBIE.SortCodeAccountNumber:40400411223344',
     buyer: 'UK.OBIE.SortCodeAccountNumber:20203099887766', third: 'UK.OBIE.SortCodeAccountNumber:20203011110000', defaultFiat: '250.00',
   },
 } as const;

@@ -26,7 +26,7 @@ nothing here has held real money.
 | High, if a bank lets `\|` through | A `\|` in the payment concept could shift the amount field | A CEP must have exactly 46 separators | a06, b08 |
 | High (round 2) | A holder the issuer cannot pay could keep the mint halted, and its bond locked, for centavos | Only an account's first default halts, and a halt keeps its first date | b05, m26, m28 |
 | Medium (round 2) | A redemption could strand a deposit already on its way | Minting no longer depends on open redemptions | b09 |
-| Medium (round 2), if Banxico ever re-signs | The same transfer under a new certificate number could mint twice | The mint marks the transfer, not only the document | b10 |
+| Medium (round 2), if a bank ever re-signs | The same transfer under a new certificate number could mint twice | The mint marks the transfer, not only the document | b10 |
 | Low | Huge deadlines, custom tokens with fees, free forced reveals, repeated JSON objects, look-alike references | Deadline cap, Stellar assets only, the challenge bond goes to the buyer, repeats and look-alikes refused | a10, a11, a15, a16, a03 |
 
 ## Accepted limits
@@ -36,6 +36,10 @@ Those with a test are pinned by one named `l..`.
 - **The engine's admin and guardian are trusted.** The admin registers bank keys behind a delay;
   the guardian can revoke one at once. Revoking a *genuine* key while a dispute or redemption is
   open makes the honest side lose it (l08, l07). On testnet the delay is 0.
+- **Every registered bank is believed about every account.** In Mexico the receiving bank signs the
+  receipt. The contracts check that a registered key signed it, not that the key belongs to the bank
+  that holds the account. One dishonest or hacked registered bank could sign false receipts for
+  accounts elsewhere. Register few banks, and revoke fast.
 - **The mint's bond deters its issuer; it does not protect holders from a dishonest one.** It is paid
   out first come, first served, and the floor limits only `withdraw_bond`. An issuer who redeems
   through a friend and does not pay can take most of it within the SLA, without notice (l11). At the

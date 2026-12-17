@@ -2,14 +2,14 @@
 
 **Two rails, one contract.** Each order picks the payment rail it will be paid on:
 
-- `RAIL_SPEI`: Mexico. The Banxico-signed receipt (CEP) is checked with RS512 through PoW Engine.
+- `RAIL_SPEI`: Mexico. The receipt (CEP) signed by the receiving bank is checked with RS512 through PoW Engine.
 - `RAIL_FPS`: UK Faster Payments via Open Banking. The bank-signed payment response (detached JWS, PS256) is checked through the same engine.
 
 The bank document goes on-chain only when there is a dispute.
 
 
 **Problem it fixes.** In the proof-required escrow, every trade publishes the full
-Banxico CEP on-chain: names, CLABEs, RFCs. It also costs about 25M CPU for the RSA
+CEP on-chain: names, CLABEs, RFCs. It also costs about 25M CPU for the RSA
 check. Here, the normal path publishes only `sha256(CEP)`.
 
 ## Flow
@@ -37,7 +37,7 @@ check. Here, the normal path publishes only `sha256(CEP)`.
 - The reference names this order, in this contract, and nothing else: `reference(id)`, for example `BYBKQXMTFABCD12`.
 - Payment made after `take` and before the deadline, with 10 minutes of slack on each side. The calendar date is used, not the SPEI operation date.
 - Bank key active, with guardian revoke.
-- Valid Banxico RSA signature.
+- Valid RSA signature by a registered bank key.
 
 ## UK rail (Open Banking, PS256)
 The signed bytes are the JWS signing input `b64url(header).b64url(body)` (OB v3.1.4+ and v4).

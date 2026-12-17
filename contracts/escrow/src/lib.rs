@@ -6,7 +6,7 @@
 //! * the seller confirms -> instant release; or
 //! * nobody objects within `window` -> release (the optimistic path); or
 //! * the seller challenges (with a small bond) -> the buyer must reveal the CEP whose hash
-//!   was claimed, and the contract runs the full Banxico RSA check. If valid, the buyer
+//!   was claimed, and the contract runs the full RSA check. If valid, the buyer
 //!   wins everything including the challenge bond. If not revealed in time, the seller
 //!   gets the tokens back plus the buyer's bond.
 //!
@@ -48,7 +48,7 @@ pub enum Error {
 }
 
 /// Payment rail of an order.
-pub const RAIL_SPEI: u32 = 0; // Mexico: Banxico-signed CEP (RS512)
+pub const RAIL_SPEI: u32 = 0; // Mexico: CEP signed by the receiving bank (RS512)
 pub const RAIL_FPS: u32 = 1; // UK: Open Banking bank-signed payment response (PS256)
 const SCHEME_PS256: u32 = 2;
 
@@ -66,7 +66,7 @@ pub enum Status {
 #[contracttype]
 #[derive(Clone, Debug)]
 pub struct Params {
-    /// PoW Engine: verifies the Banxico signature and keeps the shared nullifier set.
+    /// PoW Engine: verifies the bank's signature and keeps the shared nullifier set.
     pub engine: Address,
     /// Issuer label the engine must report for SPEI receipts (e.g. MX_BANXICO).
     pub issuer: Symbol,

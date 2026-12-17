@@ -5,7 +5,7 @@
 //!
 //! | scheme | who signs                                   | how it is checked               |
 //! |--------|---------------------------------------------|---------------------------------|
-//! | 0 RS512 | Mexico: Banxico SPEI receipt (CEP)          | RSA-2048 PKCS#1 v1.5 in WASM    |
+//! | 0 RS512 | Mexico: SPEI receipt (CEP), receiving bank  | RSA-2048 PKCS#1 v1.5 in WASM    |
 //! | 1 RS256 | India: IRP e-invoice JWT; DKIM; CFDI sello  | RSA-2048 PKCS#1 v1.5 in WASM    |
 //! | 2 PS256 | UK Open Banking `x-jws-signature`, FAPI     | RSA-2048 PSS in WASM            |
 //! | 3 ES256K| Saudi ZATCA-style e-invoice stamp           | native secp256k1 recover        |

@@ -10,7 +10,7 @@ Proof of Wire turns a bank's own signature into something a Stellar contract can
 - **The verdict.** Every proof ends in a word: *Verified* (`verified`) or the failed check (`refused`). A verdict always comes as a word plus an icon, never as colour alone.
 
 ## Content fundamentals
-- **Voice:** precise, plain, confident. We state facts the contract checked. Write "Verified by Banxico's signature", not "trustless magic". Write "Released 2 h after claim; nobody challenged", not "Success!".
+- **Voice:** precise, plain, confident. We state facts the contract checked. Write "Verified by the bank's signature", not "trustless magic". Write "Released 2 h after claim; nobody challenged", not "Success!".
 - **Person:** address the user as *you*. The product is *Proof of Wire* (never "PoW" alone in user copy). Parts are *PoW Engine*, *PoW Escrow* and *PoW Mint* in docs and slides.
 - **Casing:** sentence case for headings, buttons and labels. Use uppercase only through the `label` style (field labels, pills, overlines).
 - **Money:** write the amount, two decimals, a space and the ISO code: `1,500.00 MXN`, `250.00 GBP`, `300.00 USDC`. Put the token leg first and the fiat leg second.

@@ -26,7 +26,7 @@ export function home() {
         <a class="pow-btn pow-btn--primary as-button" href="#/new">Open an order</a>
         <p class="body-s muted">No wallet needed: this page makes two testnet accounts and you play both sides. Connect a wallet to play one side yourself.</p>
       </div>
-      ${receipt({ issuer: 'Banxico', doc: RAILS[0].doc, code: 'MX', scheme: 'RS512', stamp: stamp({ ok: true }),
+      ${receipt({ issuer: RAILS[0].issuer, doc: RAILS[0].doc, code: 'MX', scheme: 'RS512', stamp: stamp({ ok: true }),
         fields: fields(0, { to: RAILS[0].seller, from: RAILS[0].buyer, amount: '1500.00', reference: example.reference, hash: '' }),
         note: `Synthetic bank key · testnet · recorded order ${example.id}` })}
     </div>

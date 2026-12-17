@@ -22,7 +22,7 @@ const EXPLORER = 'https://stellar.expert/explorer/testnet';
 const out = { network: 'testnet', rpc: RPC, generated_at: new Date().toISOString(),
   // Which contract sources are deployed: the web build refuses to publish against another version.
   contracts_tree: execFileSync('git', ['rev-parse', 'HEAD:contracts'], { cwd: ROOT, encoding: 'utf8' }).trim(), note:
-  'Demo deployment. The bank keys are synthetic test keys (deploy/demo-bank), not Banxico or a UK bank. key_delay is 0 here; production uses days.',
+  'Demo deployment. The bank keys are synthetic test keys (deploy/demo-bank), not any real bank. key_delay is 0 here; production uses days.',
   accounts: {}, contracts: {}, keys: {}, engine_showcase: [], flows: [] };
 const save = () => fs.writeFileSync(new URL('./testnet.json', import.meta.url), JSON.stringify(out, null, 2) + '\n');
 const log = (...a) => console.log(...a);
@@ -196,7 +196,7 @@ async function main() {
   const docA = cep({ time: now(), beneficiary: SELLER_MX, payer: BUYER_MX, concepto: `PAGO ${await orderRef(idA)}`, monto: '1500.00' });
   await call(fA.steps, esB, 'claim', { id: idA, cep_hash: sha256(docA) });
 
-  // 6b. SPEI, disputed, valid Banxico-signed receipt revealed: released to the buyer.
+  // 6b. SPEI, disputed, valid bank-signed receipt revealed: released to the buyer.
   const fB = flow('Escrow · MX SPEI · seller disputes, valid receipt revealed, released');
   const idB = await order(fB.steps, 0, 150000n, SELLER_MX, BUYER_MX);
   const docB = cep({ time: now(), beneficiary: SELLER_MX, payer: BUYER_MX, concepto: `PAGO ${await orderRef(idB)}`, monto: '1500.00' });

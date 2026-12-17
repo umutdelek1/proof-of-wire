@@ -2,11 +2,11 @@
 
 **The bank already signed it. Stellar checks it.**
 
-When money moves between bank accounts, the bank (or the central bank) already produces a
-digitally signed record of it:
+When money moves between bank accounts, a bank already produces a digitally signed record of it:
 
-- **Mexico:** every SPEI transfer has a Banxico-signed receipt (CEP).
-- **UK:** banks sign every Open Banking payment response.
+- **Mexico:** the receiving bank signs a confirmation of each SPEI credit. Banco de México publishes
+  it as a receipt, the CEP.
+- **UK:** the Open Banking standard has the payer's bank sign its payment responses.
 - **India and Saudi Arabia:** government systems sign every e-invoice.
 
 Proof of Wire verifies those signatures **inside Soroban smart contracts**. A contract can then
@@ -14,10 +14,11 @@ act on a fiat payment with no oracle, no arbiter and no screenshot. What you sti
 is who registers the bank keys (see [Honest limits](#honest-limits)).
 
 Built for the Rise In **Build Your Bridge** hackathon, track **Payments & Remittances**.
+By [Umut Delek](https://github.com/umutdelek1).
 
 ```mermaid
 flowchart LR
-  B[Bank / Banxico] -- signs --> R[Payment record]
+  B[Bank] -- signs --> R[Payment record]
   R -- "only if disputed" --> E[PoW Engine<br/>RSA / PSS / ECDSA on Soroban]
   E -- "valid + issuer + one-use" --> X[PoW Escrow<br/>USDC for MXN or GBP]
   E --> M[PoW Mint<br/>peso stablecoin backed by proven deposits]
@@ -41,7 +42,7 @@ Every push that changes the contracts or the deployment redeploys and replays th
 
 - **PoW Engine** verifies one document per scheme.
 - **SPEI order, released optimistically** (the receipt is never revealed).
-- **SPEI order, disputed and released** on the Banxico-format receipt.
+- **SPEI order, disputed and released** on a receipt in the real CEP format.
 - **SPEI order, forged receipt:** refused as `BadSignature`, then refunded to the seller.
 - **UK Faster Payments order, disputed and released** on the bank-signed Open Banking response.
 - **PoW Mint full cycle:** deposit proven, wMXN minted, part redeemed, payout proven, with the issuer account locked.
@@ -66,7 +67,7 @@ already signs what happened. Proof of Wire lets the chain read that signature.
 | [`contracts/engine`](contracts/engine) **PoW Engine** | Verifies bank- and government-signed documents. It supports five schemes: RS512 (Mexico CEP), RS256 (India e-invoice), PS256 (UK Open Banking), ES256K (Saudi ZATCA-style) and ES256 (P-256). Issuer keys live in a registry with an activation delay and a guardian. Each app gets its own one-use set, so nobody can use up a receipt in another app's name. |
 | [`contracts/reference`](contracts/reference) **PoW Reference** | The rule that makes one payment count once. The transfer carries a reference such as `BYBKQXMTFABCD12`: what it pays for, a tag of the contract, and a number. The contract accepts a payment only if it names exactly one thing, the right one. |
 | [`contracts/escrow`](contracts/escrow) **PoW Escrow** | Trades USDC (or any Stellar asset) for a bank transfer, on two rails: **Mexico SPEI** and **UK Faster Payments** (Open Banking). The happy path publishes only a hash. The bank document goes on-chain only if the seller disputes, and both sides post bonds. |
-| [`contracts/mint`](contracts/mint) **PoW Mint** | A peso stablecoin whose only minter is the contract. Tokens are minted only against a Banxico-signed deposit receipt, and the amount is read from the receipt. If a redemption is not paid within the SLA, the holder is paid from the issuer's USDC bond, and an account's first default halts minting. The bond is a deterrent, not full cover (see [`SECURITY.md`](SECURITY.md)). |
+| [`contracts/mint`](contracts/mint) **PoW Mint** | A peso stablecoin whose only minter is the contract. Tokens are minted only against a deposit receipt signed by the receiving bank, and the amount is read from the receipt. If a redemption is not paid within the SLA, the holder is paid from the issuer's USDC bond, and an account's first default halts minting. The bond is a deterrent, not full cover (see [`SECURITY.md`](SECURITY.md)). |
 | [`verifier`](verifier) | A dependency-free C implementation of RSA-2048 (PKCS#1 v1.5 SHA-512 and SHA-256, plus PSS), compiled to an 8 KB raw Soroban WASM. |
 | [`design`](design) | The brand and UI kit: colour tokens (Paper and Ink themes), type, components CSS (receipt, checklist, timeline, pills), logos and usage rules. |
 | [`vectors`](vectors) | Synthetic test vectors with fresh keys and invented accounts, the Google Wycheproof suites, and one public NIC sandbox e-invoice. |
@@ -84,7 +85,7 @@ already signs what happened. Proof of Wire lets the chain read that signature.
 | Tests | **112 passing**: engine 12, escrow 53, mint 40, payment reference 2, verifier harness 5. 32 of them replay attacks or pin limits from an [independent review](SECURITY.md) |
 | Independent crypto vectors | Google **Wycheproof**, run inside the Soroban host: **622/622** (PSS 108, RS256 257, RS512 257) |
 | Mutation testing | Deliberate bugs injected, and the tests must fail. After the review, on the changed code: **55/55** caught (contracts and payment reference). Before it, on the earlier version: engine 25/25, escrow SPEI 34/34, escrow UK 28/29 and PSS verifier 14/15 (each survivor is equivalent), mint 34/34 |
-| Cost (Soroban metering) | RSA check ≈ 25–26M CPU (limit 100M/tx). A whole dispute proof on testnet: ≈ 29M for SPEI, ≈ 50M for UK, which also reads the bank's JSON. ES256K ≈ 2.4–4.7M. ES256 ≈ 3.1M. Escrow happy path ≈ 0.4M |
+| Cost (Soroban metering) | RSA check ≈ 25–26M CPU (the limit per transaction is 400M on testnet, read in Stellar Lab on 16 December 2026). A whole dispute proof on testnet: ≈ 29M for SPEI, ≈ 50M for UK, which also reads the bank's JSON. ES256K ≈ 2.4–4.7M. ES256 ≈ 3.1M. Escrow happy path ≈ 0.4M |
 
 **Attack cases covered** (each one fails as intended):
 - Forged signatures.
@@ -114,7 +115,8 @@ The full list, with the attacks we closed, is in [`SECURITY.md`](SECURITY.md).
   public NIC sandbox document.
 - **Partners needed for production.**
   - **UK:** only a licensed PISP receives the bank-signed response. The PISP cannot forge it, but it is needed.
-  - **Mexico:** a real deployment registers Banxico's published CEP certificate key.
+  - **Mexico:** a real deployment registers the CEP certificate key of each receiving bank. A registered
+    bank is believed about any account, not only its own customers'.
 - **Certificate chains are not checked on-chain.** Issuer keys are registered by the engine admin
   behind a delay, and the guardian can revoke them. Both are trusted: revoking a genuine key while
   a dispute is open makes the honest side lose it.

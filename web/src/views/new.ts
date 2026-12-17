@@ -29,7 +29,7 @@ export function newOrder() {
       <form class="card" @submit=${(e: Event) => { e.preventDefault(); if (ok) go(); }}>
         <fieldset ?disabled=${!!job.busy}><legend class="label">Bank rail</legend>
           <div class="choices">${([0, 1] as Rail[]).map((r) => html`<label class="choice"><input type="radio" name="rail" value=${r} .checked=${draft.rail === r} @change=${() => pick(r)}>
-            <b>${RAILS[r].code} · ${RAILS[r].short}</b><span class="body-s muted">${r ? 'Open Banking response, signed by the UK bank' : 'CEP receipt, signed by Banxico'}</span></label>`)}</div></fieldset>
+            <b>${RAILS[r].code} · ${RAILS[r].short}</b><span class="body-s muted">${r ? 'Open Banking response, signed by the payer’s bank' : 'CEP receipt, signed by the receiving bank'}</span></label>`)}</div></fieldset>
         <fieldset ?disabled=${!!job.busy}><div class="fields">
           ${field('usdc', 'Seller locks', 'USDC', draft.usdc, (v) => { draft.usdc = v; }, bad[0])}
           ${field('fiat', 'Buyer pays', R.fiat, draft.fiat, (v) => { draft.fiat = v; }, bad[1])}</div></fieldset>
