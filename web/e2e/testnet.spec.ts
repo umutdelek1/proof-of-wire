@@ -12,6 +12,7 @@ async function toClaimed(p: Page, rail: 'MX' | 'UK', scenario = 'Pays correctly'
   await press(p, 'Open order');
   await press(p, 'Take order');
   await status(p, 'Taken');
+  await expect(p.locator('.asked')).toContainText('The contract confirms this is the account');
   await p.getByText(scenario).click();
   await press(p, rail === 'UK' ? 'Pay by Faster Payments' : 'Pay by SPEI');
   await press(p, 'Claim');
@@ -125,4 +126,23 @@ test('Engine: five schemes verify, altered documents do not; recorded order read
   await shot(page, 'engine');
   await page.goto('./#/recorded/3');
   await expect(page.getByText('The contract says')).toContainText('Refunded');
+});
+
+test('Watch a dispute: the page plays it to the end by itself', async ({ page }) => {
+  await page.goto('./');
+  await press(page, 'Watch a dispute');
+  await expect(page.locator('#checks')).toContainText('BadSignature', { timeout: 180_000 });
+  await status(page, 'Released');
+  await expect(page.locator('.band')).toContainText('The contract paid the buyer');
+  await expect(page.locator('#checks li[data-ok="true"]')).toHaveCount(8);
+  await shot(page, 'watched');
+});
+
+test('Before paying: the contract says which account it will accept', async ({ page }) => {
+  await page.goto('./#/new');
+  await press(page, 'Open order');
+  await press(page, 'Take order');
+  await expect(page.locator('.asked')).toContainText('Pay to ••••0111');
+  await press(page, 'Ask about a different account');
+  await expect(page.locator('.asked')).toContainText('Do not pay to ••••0999');
 });

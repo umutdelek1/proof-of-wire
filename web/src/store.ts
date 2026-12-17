@@ -15,6 +15,7 @@ export type ChainOrder = {
 export type Order = {
   id: string; reference: string; escrow: string; rail: Rail; usdc: string; fiat: string; seller: string; buyer: string; salt: string; created: number;
   txs: TxRecord[]; payment?: Payment; verdicts: Verdict[]; chain: ChainOrder;
+  asked?: { account: string; ok: boolean }; // the contract's answer to "does this order pay out for a transfer to this account?"
 };
 export type Session = { stage: 0 | 1 | 2 | 3; issuer: string; seller: string; buyer: string; usdc?: string }; // secrets: test accounts
 export type Deposit = { amount: string; doc: string; sig: string; time: number; minted: boolean };

@@ -1,7 +1,7 @@
 // Order logic: what the buyer's bank signs, which contract rule each error belongs to, and
 // the actions on PoW Escrow. No DOM here.
 import { cep, commit, sha256, signCep, signPs256, ukPayment, type UkAccount } from './bank.ts';
-import { ContractError, NAMES, addr, b64, buf, ensureSession, equipWallet, escrow, fromB64, fromHex, hex, now, randomSalt, send, simulate, sleep, syncClock, units } from './chain.ts';
+import { ContractError, NAMES, addr, b64, buf, ensureSession, equipWallet, escrow, fromB64, fromHex, hex, now, paysTo, randomSalt, send, simulate, sleep, syncClock, units } from './chain.ts';
 import { BUYER_BOND_BPS, CHALLENGE_BOND_BPS, ERROR_TEXT, RAILS, bankKeys, deployment, type Rail } from './config.ts';
 import type { Escrow as ChainEscrow } from './contracts/escrow/index.ts';
 import { save, state, type ChainOrder, type Order, type Payment, type Scenario } from './store.ts';
@@ -27,12 +27,12 @@ export async function sync(o: Order) {
   if (JSON.stringify(next) !== JSON.stringify(o.chain)) { o.chain = next; save(); }
 }
 
-export type Draft = { rail: Rail; usdc: string; fiat: string; walletRole: 'buyer' | 'seller' };
+export type Draft = { rail: Rail; usdc: string; fiat: string; walletRole: 'buyer' | 'seller'; demo?: boolean }; // demo: use the demo accounts even if a wallet is connected
 
 export async function open(d: Draft): Promise<Order> {
   const s = await ensureSession();
   const [S, B] = [addr(s.seller), addr(s.buyer)];
-  const mine = wallet.address;
+  const mine = d.demo ? undefined : wallet.address;
   const seller = mine && d.walletRole === 'seller' ? mine : S;
   const buyer = mine && d.walletRole === 'buyer' ? mine : B;
   if (mine) await equipWallet(mine, units(d.usdc) * 2n);
@@ -58,8 +58,16 @@ const act = async (o: Order, fn: string, who: string, make: (c: ReturnType<typeo
 };
 type Any = Promise<never>;
 
-export const take = async (o: Order) => act(o, 'take', o.buyer, async (c, opt) =>
-  c.take({ id: BigInt(o.id), buyer: o.buyer, payer_commit: buf(await commit(fromHex(o.salt), RAILS[o.rail].buyer)) }, opt) as unknown as Any);
+export async function take(o: Order) {
+  await act(o, 'take', o.buyer, async (c, opt) =>
+    c.take({ id: BigInt(o.id), buyer: o.buyer, payer_commit: buf(await commit(fromHex(o.salt), RAILS[o.rail].buyer)) }, opt) as unknown as Any);
+  await askAccount(o, RAILS[o.rail].seller).catch(() => {}); // only advice; the order goes on without it
+}
+/** The order holds only a hash of the seller's account, so a careful buyer asks before paying. */
+export async function askAccount(o: Order, account: string) {
+  o.asked = { account, ok: await paysTo(o.escrow, o.id, account, o.salt) };
+  save();
+}
 export const claim = (o: Order) => act(o, 'claim', o.buyer, (c, opt) => c.claim({ id: BigInt(o.id), cep_hash: fromHex(o.payment!.hash) }, opt) as unknown as Any);
 export const confirm = (o: Order) => act(o, 'confirm', o.seller, (c, opt) => c.confirm({ id: BigInt(o.id) }, opt) as unknown as Any);
 export const challenge = (o: Order) => act(o, 'challenge', o.seller, (c, opt) => c.challenge({ id: BigInt(o.id) }, opt) as unknown as Any);

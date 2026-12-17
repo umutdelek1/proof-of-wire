@@ -1,11 +1,12 @@
 import { html, type TemplateResult } from 'lit-html';
 import { isWallet, now } from '../chain.ts';
+import { dismiss, line, pilot, stop, total } from '../pilot.ts';
 import { RAILS } from '../config.ts';
 import { feedback, job, run } from '../job.ts';
-import { SCENARIOS, buyerBond, challenge, challengeBond, checklist, claim, confirm, fields, finalize, pay, prove, stamp, take, terminal } from '../orders.ts';
+import { SCENARIOS, askAccount, buyerBond, challenge, challengeBond, checklist, claim, confirm, fields, finalize, pay, prove, stamp, take, terminal } from '../orders.ts';
 import { WINDOW } from '../config.ts';
 import { refresh, state, type Order, type Scenario } from '../store.ts';
-import { amounts, button, checks, clock, countdown, fromUnits, icon, money, notice, pill, rail, receipt, timeline, type Step } from '../ui.ts';
+import { amounts, button, checks, clock, countdown, fromUnits, icon, mask, money, notice, pill, rail, receipt, timeline, type Step } from '../ui.ts';
 import { signer, txTable } from './shared.ts';
 
 let scenario: Scenario = 'exact';
@@ -29,7 +30,7 @@ type Panel = { title: string; who?: TemplateResult; text: TemplateResult | strin
 const busyText = (who: string, text: string) => (isWallet(who) ? `${text}. Check your wallet for a signature` : text);
 
 function panel(o: Order): Panel {
-  const c = o.chain, R = RAILS[o.rail], t = now(), off = !!job.busy;
+  const c = o.chain, R = RAILS[o.rail], t = now(), off = !!job.busy || pilot.on;
   const usdc = `${money(o.usdc)} USDC`, bondB = `${fromUnits(buyerBond(o.usdc))} USDC`, bondS = `${fromUnits(challengeBond(o.usdc))} USDC`;
   const buyer = signer('The buyer', o.buyer), seller = signer('The seller', o.seller);
 
@@ -42,7 +43,7 @@ function panel(o: Order): Panel {
     if (!list.includes(scenario)) scenario = 'exact';
     return {
       title: `The buyer pays by ${R.short}`, who: html`The demo bank, which signs a record of whatever really happens`, text: html`The transfer must carry the reference <span class="chip">${o.reference}</span>: it names this order in this contract only. Choose what the buyer does. No real money moves.`,
-      extra: html`<fieldset ?disabled=${off}><legend class="label">What the buyer does</legend><div class="choices">${list.map((s) => html`
+      extra: html`${askedBox(o, off)}<fieldset ?disabled=${off}><legend class="label">What the buyer does</legend><div class="choices">${list.map((s) => html`
         <label class="choice"><input type="radio" name="scenario" value=${s} .checked=${scenario === s} @change=${() => { scenario = s; refresh(); }}>
           <b>${SCENARIOS[s].title}</b><span class="body-s muted">${SCENARIOS[s].text}</span></label>`)}</div></fieldset>`,
       actions: button('primary', `Pay by ${R.short}`, () => run('The demo bank is signing', () => pay(o, scenario)), { disabled: off }),
@@ -95,11 +96,26 @@ function panel(o: Order): Panel {
   return { title: 'Refunded to the seller', actions: again, text: `No valid bank document was shown in time. The seller got ${usdc} back plus the buyer’s ${bondB} bond.` };
 }
 
+/** Before paying: does this order really pay out for the account the seller gave? */
+function askedBox(o: Order, off: boolean) {
+  const a = o.asked, R = RAILS[o.rail], other = a && a.account !== R.seller;
+  if (!a) return '';
+  return html`<div class="asked">
+    ${checks([a.ok ? { text: `Pay to ${mask(a.account)}. The contract confirms this is the account it will accept.`, why: 'pays_to', ok: true }
+      : { text: `Do not pay to ${mask(a.account)}`, why: '', ok: false, error: 'pays_to: false', plain: 'A real receipt for this account would prove nothing here' }])}
+    ${button('ghost', other ? 'Ask about the seller’s account' : 'Ask about a different account', () => run('Asking the contract', () => askAccount(o, other ? R.seller : R.third)), { disabled: off })}</div>`;
+}
+
+const band = (o: Order) => (pilot.id !== o.id ? '' : html`<div class="band" role="status">
+  <span class="chip">${pilot.at + 1} of ${total}</span><p>${line()}</p>
+  ${pilot.on ? button('secondary', 'Take over', stop) : button('secondary', 'Close', dismiss)}</div>`);
+
 export function order(id: string) {
   const o = state.orders.find((x) => x.id === id);
   if (!o) return html`<div><h1 class="heading" tabindex="-1">Order not found</h1><p class="muted">Orders are kept in the browser that opened them.</p></div><a class="open" href="#/">All orders ${icon.arrow()}</a>`;
   const R = RAILS[o.rail], p = panel(o), last = o.verdicts.at(-1);
   return html`
+    ${band(o)}
     <div class="row between"><div><a class="open" href="#/">All orders</a><h1 class="heading" tabindex="-1">Order ${o.id}</h1></div>${pill(o.chain.status)}</div>
     <div class="two">
       <div class="col">

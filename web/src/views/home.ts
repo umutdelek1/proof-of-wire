@@ -3,7 +3,8 @@ import { EXPLORER, RAILS, REPO, deployment } from '../config.ts';
 import { rosette } from '../guilloche.ts';
 import { terminal } from '../orders.ts';
 import { state } from '../store.ts';
-import { amounts, checks, link, pill } from '../ui.ts';
+import { amounts, button, checks, link, pill } from '../ui.ts';
+import { watch } from '../pilot.ts';
 import { proof, signedPrint } from './proof.ts';
 import { recorded } from './shared.ts';
 
@@ -21,7 +22,8 @@ export function home() {
       <h1 class="display-xl" tabindex="-1">The bank already signed it. <span>Stellar checks it.</span></h1>
       <div class="stage__side">
         <p>Trade USDC for a bank transfer without trusting a screenshot. If the seller disputes, the contract reads the bank’s own signature and decides.</p>
-        <div class="row"><a class="pow-btn pow-btn--primary as-button" href="#/new">Open an order</a><span class="body-s muted">On testnet. No wallet needed.</span></div>
+        <div class="row"><a class="pow-btn pow-btn--primary as-button" href="#/new">Open an order</a>${button('secondary', 'Watch a dispute', () => void watch())}
+          <span class="body-s muted stage__note">Real testnet transactions, no wallet needed.</span></div>
       </div>
       ${proof()}
     </div>

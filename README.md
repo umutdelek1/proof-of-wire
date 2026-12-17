@@ -86,6 +86,10 @@ issuer's USDC bond, and an account's first default halts minting.
 Open the [live demo](https://proof-of-wire.vercel.app/). The page makes its own testnet accounts and you
 play both sides. You can also connect Varial (formerly Freighter), xBull or Albedo and play one side yourself.
 
+**Only a minute?** Press **Watch a dispute**. The page plays a whole order by itself, with real transactions: a forged
+receipt is refused, then the signed one releases the USDC. Or change the amount on the receipt on the first page, and
+the engine contract tells you that the bank did not sign that.
+
 1. **Orders:** open an order, take it, pay, claim, then challenge. Press **Try a forged signature**: the contract
    answers `BadSignature`. Press **Prove payment**: it releases the USDC.
 2. **UK rail:** choose "Payment still pending". The contract answers `NotSettled`.
@@ -141,7 +145,7 @@ Each claim, and where to check it:
 | **The RSA verifier is correct:** 622 of 622 Google Wycheproof vectors, run inside the Soroban host | [`verifier/harness`](verifier/harness/src/lib.rs) |
 | It agrees with OpenSSL on valid, forged and badly padded signatures: 20,000 compared, 0 differences | [`tools/compare_openssl.py`](tools/compare_openssl.py); ci runs 3,000 |
 | The tests notice bugs: 26 planted in the latest changes, 26 caught | [`tools/mutants.py`](tools/mutants.py) |
-| **The whole product works on testnet:** 12 browser tests, 7 of them with real transactions | [`web/e2e`](web/e2e), [web runs](https://github.com/umutdelek1/proof-of-wire/actions/workflows/pages.yml) |
+| **The whole product works on testnet:** 14 browser tests, 9 of them with real transactions | [`web/e2e`](web/e2e), [web runs](https://github.com/umutdelek1/proof-of-wire/actions/workflows/pages.yml) |
 | A forged or altered receipt is refused | `o06`, `m06`, `u02`; order 3 in [`TESTNET.md`](deploy/TESTNET.md) |
 | One transfer cannot pay for two orders, or for an order and a mint | `a03`, `b06`; [`contracts/reference`](contracts/reference/src/lib.rs) |
 | A stolen mint admin key cannot print tokens | `m03` in [`contracts/mint`](contracts/mint/src/test.rs) |
@@ -226,7 +230,7 @@ The full list is in [`SECURITY.md`](SECURITY.md). The ones that matter most:
 - **You trust the mint's issuer with the pesos.** The contract sees deposits and payouts, not the bank balance. The
   bond deters, but does not fully cover.
 - **A buyer must check the seller's account before paying.** The order stores only its hash. `pays_to` on the
-  contract answers the question; the demo does not call it yet.
+  contract answers the question, and the demo asks it before the buyer pays.
 - **A dispute publishes the bank document.** Without a dispute, only its hash goes on-chain.
 - **No real personal data is in this repository.** The Mexican and UK records are invented.
 

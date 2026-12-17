@@ -1,6 +1,6 @@
 // Everything that touches Stellar testnet: accounts, the demo USDC, contract calls.
 import { Buffer } from 'buffer';
-import { Asset, BASE_FEE, Contract, Keypair, Operation, TransactionBuilder, nativeToScVal, scValToNative, rpc } from '@stellar/stellar-sdk';
+import { Account, Asset, BASE_FEE, Contract, Keypair, Operation, TransactionBuilder, nativeToScVal, scValToNative, rpc } from '@stellar/stellar-sdk';
 import { basicNodeSigner, type AssembledTransaction } from '@stellar/stellar-sdk/contract';
 import { FRIENDBOT_URL, PASSPHRASE, RPC_URL, deployment } from './config.ts';
 import { Client as Engine, Errors as EngineErrors } from './contracts/engine/index.ts';
@@ -102,6 +102,18 @@ export async function simulate<T>(make: (o: typeof callOptions) => Promise<Assem
   if (failed) throw toError(failed, names) ?? new Error(failed);
   return { tx, value: unwrap<T>(tx.result), cpu: cpuOf(tx) };
 }
+
+/** A read-only call by name, for contract functions newer than the generated clients. */
+export async function read<T>(contractId: string, fn: string, names: Record<number, { message: string }>, ...args: ReturnType<typeof nativeToScVal>[]): Promise<T> {
+  const nobody = new Account('GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF', '0');
+  const tx = new TransactionBuilder(nobody, { fee: FEE, networkPassphrase: PASSPHRASE }).addOperation(new Contract(contractId).call(fn, ...args)).setTimeout(30).build();
+  const r = await server.simulateTransaction(tx);
+  if (rpc.Api.isSimulationError(r)) throw toError(r.error, names) ?? new Error(r.error);
+  return scValToNative(r.result!.retval) as T;
+}
+/** Does this order pay out for a transfer to `account`? */
+export const paysTo = (contractId: string, id: string, account: string, salt: string) => read<boolean>(contractId, 'pays_to', NAMES.escrow,
+  nativeToScVal(BigInt(id), { type: 'u64' }), nativeToScVal(Buffer.from(account)), nativeToScVal(fromHex(salt)));
 
 /** Simulate, sign with the caller's key or wallet, send, and wait for the ledger. */
 export async function send<T>(fn: string, make: (o: typeof callOptions) => Promise<AssembledTransaction<unknown>>,

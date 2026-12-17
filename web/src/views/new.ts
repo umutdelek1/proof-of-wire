@@ -5,6 +5,7 @@ import { feedback, job, run } from '../job.ts';
 import { buyerBond, open, type Draft } from '../orders.ts';
 import { refresh, state } from '../store.ts';
 import { button, fromUnits, progress } from '../ui.ts';
+import { pilot } from '../pilot.ts';
 import { wallet } from '../wallet.ts';
 
 const draft: Draft = { rail: 0, usdc: '300.00', fiat: RAILS[0].defaultFiat, walletRole: 'buyer' };
@@ -21,7 +22,7 @@ export function newOrder() {
   const bad = [problem(draft.usdc, 5000), problem(draft.fiat, 100000)];
   const pick = (r: Rail) => { draft.rail = r; draft.fiat = RAILS[r].defaultFiat; refresh(); };
   const preparing = !!job.busy && state.session?.stage !== 3;
-  const ok = !bad.some(Boolean);
+  const ok = !bad.some(Boolean) && !pilot.on;
   return html`
     <div><h1 class="heading" tabindex="-1">Open an order</h1>
       <p class="muted">The seller locks USDC in the contract and waits for a bank transfer.</p></div>
