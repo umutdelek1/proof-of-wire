@@ -24,7 +24,7 @@ Two themes from one token set: **Paper** (`light`, the default for the app and d
 
 - **Grounds:**
   - Page: `surface-100`. White in Paper, ink-black in Ink.
-  - Top area of every page: `surface-300`, so the white receipt stands out on it. The document’s rosette is drawn on the receipt, not behind text.
+  - Top area of every page: `surface-300`. On it lies one deep navy panel (`#141d33`, `data-theme="dark"`) where the money and the document meet; the white receipt inside it keeps `data-theme="light"`.
   - Cards and receipts: `surface-200`.
   - Field rows, hash wells and stripes: `surface-300`.
 - **Text:**

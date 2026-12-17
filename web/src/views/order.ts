@@ -119,7 +119,7 @@ export function order(id: string) {
       ${band(o)}
       <div class="row between"><div><a class="open" href="#/">All orders</a><div class="row"><h1 class="display-l" tabindex="-1">Order ${o.id}</h1>${pill(o.chain.status)}</div></div>
         <div class="deal">${amounts(o.usdc, o.fiat, R.fiat)}${rail(o.rail)}</div></div>
-      ${timeline(steps(o))}
+      <div class="panel" data-theme="dark">${timeline(steps(o))}
       <div class="bench">
           <section class="act" aria-live="polite">
             <div><h2 class="act__title">${p.title}</h2>${p.who ? html`<p class="body-s muted">${p.who}</p>` : ''}</div>
@@ -130,6 +130,6 @@ export function order(id: string) {
         ${o.payment ? receipt({ issuer: R.issuer, doc: R.doc, code: R.code, scheme: R.scheme, docHash: o.payment.hash, stamp: stamp(last),
           marks: last && html`<div class="tick" id="checks">${[o.verdicts.length].map(() => checks(checklist(o.rail, o.payment!, last)))}</div>` })
           : html`<p class="blank">The bank’s receipt appears here</p>`}
-      </div>`)}
+      </div></div>`)}
     <section><h2 class="heading">Transactions</h2>${txTable(o.txs, 'Transactions of this order')}</section>`;
 }

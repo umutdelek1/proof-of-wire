@@ -1,4 +1,4 @@
-import { html } from 'lit-html';
+import { html, nothing } from 'lit-html';
 import { ERROR_TEXT, EXPLORER, RAILS, deployment } from '../config.ts';
 import { feedback, job, run } from '../job.ts';
 import { ATTACKS, DEPOSITOR, LAUNCH_STEPS, RESERVE, attack, books, coverFor, deposit, launch, mintDeposit, payout, redeem, type Books } from '../lab.ts';
@@ -46,7 +46,7 @@ const fix = (v: string) => Number(v).toFixed(2);
 /** The first screen of a live mint: its books, the next deposit, and the bank's receipt beside them. */
 function running(l: Lab) {
   const off = !!job.busy, d = l.deposit;
-  return html`<div class="bench"><div class="col">
+  return html`<div class="bench panel" data-theme="dark"><div class="col">
       <section class="act"><div class="row between"><h2 class="act__title">Your mint</h2><span class="row">${hash(l.mint!, 'contract')}${link(`${EXPLORER}/contract/${l.mint}`, 'Stellar Expert')}</span></div>
         ${view.lab ? ledger(view.lab) : html`<p class="muted">Reading the contract…</p>`}</section>
       <section class="act">
@@ -96,7 +96,7 @@ function below(l: Lab) {
 }
 
 /** The mint our workflow launched, read live from its contract. */
-const recordedBook = () => html`<div class="card">
+const recordedBook = () => html`<div class="card" data-theme=${state.lab?.account ? nothing : 'light'}>
   <h2 class="title">Our mint, live on testnet</h2>
   ${!view.rec ? html`<p class="muted">Reading the contract…</p>` : view.rec === 'unavailable' ? html`<p class="muted">Testnet is not answering right now.</p>` : ledger(view.rec)}
   <span class="row">${hash(C.mint, 'contract')}${link(`${EXPLORER}/contract/${C.mint}`, 'Stellar Expert')}</span></div>`;
@@ -106,7 +106,7 @@ export function mintView() {
   return html`${stage(html`
     <div><h1 class="display-l" tabindex="-1">A peso stablecoin its admin key cannot print</h1>
       <p class="stage__lede">wMXN is minted only against a bank-signed receipt of a deposit.</p></div>
-    ${launching ? html`<div class="bench"><section class="act">
+    ${launching ? html`<div class="bench panel" data-theme="dark"><section class="act">
       <div><h2 class="act__title">Become the issuer</h2><p>Launch your own copy, keep its admin key, then try to cheat with it. Takes about a minute.</p></div>
       ${l || job.busy ? progress(LAUNCH_STEPS, l?.stage ?? 0, !!job.busy) : ''}
       <div class="row">${button('primary', l && !job.busy ? 'Continue the launch' : 'Launch a mint', () => run(wallet.address ? 'Launching. Your wallet will ask for a few signatures' : 'Launching', then(launch)), { disabled: !!job.busy })}</div>

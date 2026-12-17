@@ -63,7 +63,7 @@ export const SYNTHETIC = 'Synthetic bank key · testnet';
 
 /** A signed bank document. `marks`: the contract’s checks, ticked on the paper itself. Neither `fields` nor `marks`: the chain only has its hash. */
 export const receipt = (o: { issuer: string; doc: string; code: string; scheme: string; fields?: Row[]; docHash?: string; stamp?: Stamp; marks?: TemplateResult; note?: string }) => html`
-  <article class="pow-receipt" aria-label=${`${o.issuer} receipt`}>
+  <article class="pow-receipt" data-theme="light" aria-label=${`${o.issuer} receipt`}>
     ${o.docHash ? html`<span class="receipt-print" aria-hidden="true"><svg viewBox="0 0 200 200"><path d=${rosette(o.docHash)}/></svg></span>` : nothing}
     <header class="pow-receipt__head">
       <div><div class="pow-receipt__issuer">${o.issuer}</div><div class="pow-receipt__doc">${o.doc}</div></div>

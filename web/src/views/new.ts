@@ -25,8 +25,8 @@ export function newOrder() {
   const ok = !bad.some(Boolean) && !pilot.on;
   return stage(html`
     <div><h1 class="display-l" tabindex="-1">Open an order</h1></div>
-    <div class="two">
-      <form class="card" @submit=${(e: Event) => { e.preventDefault(); if (ok) go(); }}>
+    <div class="two panel" data-theme="dark">
+      <form class="card" data-theme="light" @submit=${(e: Event) => { e.preventDefault(); if (ok) go(); }}>
         <fieldset ?disabled=${!!job.busy}><legend class="label">Bank rail</legend>
           <div class="choices">${([0, 1] as Rail[]).map((r) => html`<label class="choice"><input type="radio" name="rail" value=${r} .checked=${draft.rail === r} @change=${() => pick(r)}>
             <b>${RAILS[r].code} · ${RAILS[r].short}</b><span class="body-s muted">${r ? 'Signed by the payer’s bank' : 'Signed by the receiving bank'}</span></label>`)}</div></fieldset>

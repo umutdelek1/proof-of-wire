@@ -23,7 +23,7 @@ export function recordedOrder(id: string) {
     ${stage(html`
       <div class="row between"><div><a class="open" href="#/">All orders</a><div class="row"><h1 class="display-l" tabindex="-1">Recorded order ${r.id}</h1>${pill(r.status)}</div></div>
         <div class="deal">${amounts(r.usdc, r.fiat, R.fiat)}${rail(r.rail)}</div></div>
-      ${timeline(line)}
+      <div class="panel" data-theme="dark">${timeline(line)}
       <div class="bench">
         <div class="col">
           <section class="act"><h2 class="act__title">${r.title}</h2>
@@ -33,6 +33,6 @@ export function recordedOrder(id: string) {
         </div>
         ${receipt({ issuer: R.issuer, doc: R.doc, code: R.code, scheme: R.scheme, stamp: stamp(r.verdict),
           marks: r.verdict && html`<div class="tick" id="checks">${checks(checklist(r.rail, facts, r.verdict))}</div>` })}
-      </div>`)}
+      </div></div>`)}
     <section><h2 class="heading">Transactions</h2>${txTable(r.txs, 'Transactions of this order')}</section>`;
 }
