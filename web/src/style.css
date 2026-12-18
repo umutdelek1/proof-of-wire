@@ -12,7 +12,7 @@ a:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid
 .skip { position: absolute; left: -999px; }
 .skip:focus { left: var(--space-4); top: var(--space-4); background: var(--surface-200); padding: var(--space-2); z-index: 2; }
 h1:focus { outline: none; }
-h1, h2 { text-wrap: balance; }
+h1:not(.display-xl), h2 { text-wrap: balance; }
 
 .top { background: var(--surface-300); }
 .top .wrap { display: flex; align-items: center; gap: var(--space-6); min-height: 72px; flex-wrap: wrap; }
