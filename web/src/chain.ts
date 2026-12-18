@@ -7,11 +7,12 @@ import { Client as Engine, Errors as EngineErrors } from './contracts/engine/ind
 import { Client as Escrow, Errors as EscrowErrors } from './contracts/escrow/index.ts';
 import { Client as Mint, Errors as MintErrors } from './contracts/mint/index.ts';
 import { save, state, type Session, type TxRecord } from './store.ts';
+import { again, patient } from './patient.ts';
 import { signWithWallet, wallet } from './wallet.ts';
 import { m, t } from './i18n.ts';
 
 export { Mint };
-export const server = new rpc.Server(RPC_URL);
+export const server = patient(new rpc.Server(RPC_URL));
 const FEE = String(Number(BASE_FEE) * 1000); // inclusion bid; testnet lumens
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -129,12 +130,19 @@ export const paysTo = (contractId: string, id: string, account: string, salt: st
 /** Simulate, sign with the caller's key or wallet, send, and wait for the ledger. */
 export async function send<T>(fn: string, make: (o: typeof callOptions) => Promise<AssembledTransaction<unknown>>,
   names: Record<number, { message: string }>, log: TxRecord[], cosigner?: string): Promise<T> {
-  const { tx, cpu } = await simulate<T>(make, names);
-  if (cosigner) {
-    const kp = localKey(cosigner)!;
-    await tx.signAuthEntries({ address: cosigner, signAuthEntry: basicNodeSigner(kp, PASSPHRASE).signAuthEntry });
-  }
-  const sent = await tx.signAndSend();
+  // One server behind the RPC address can be a ledger late. It then refuses a good transaction for its
+  // sequence number, and nothing has happened yet: build it again. A wallet is not asked twice.
+  let cpu: number | undefined, wallets = false;
+  const sent = await again(async () => {
+    const s = await simulate<T>(make, names), tx = s.tx;
+    cpu = s.cpu;
+    wallets = isWallet(tx.options.publicKey ?? '');
+    if (cosigner) {
+      const kp = localKey(cosigner)!;
+      await tx.signAuthEntries({ address: cosigner, signAuthEntry: basicNodeSigner(kp, PASSPHRASE).signAuthEntry });
+    }
+    return tx.signAndSend();
+  }, [2000, 4000], (e) => !wallets && /Sending the transaction to the network failed/.test(String((e as Error).message)));
   const status = sent.getTransactionResponse?.status;
   if (status === 'FAILED') throw new Error(t('The {fn} transaction failed on the ledger.', { fn }));
   log.push({ fn, hash: sent.sendTransactionResponse!.hash, cpu });

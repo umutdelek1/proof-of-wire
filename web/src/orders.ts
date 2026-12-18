@@ -6,6 +6,7 @@ import { BUYER_BOND_BPS, CHALLENGE_BOND_BPS, ERROR_TEXT, RAILS, bankKeys, deploy
 import type { Escrow as ChainEscrow } from './contracts/escrow/index.ts';
 import { save, state, type ChainOrder, type Order, type Payment, type Scenario } from './store.ts';
 import { clock, mask, money, type Check, type Row, type Stamp } from './ui.ts';
+import { again } from './patient.ts';
 import { wallet } from './wallet.ts';
 import { m, t } from './i18n.ts';
 
@@ -65,7 +66,8 @@ export async function open(d: Draft): Promise<Order> {
 }
 
 const act = async (o: Order, fn: string, who: string, make: (c: ReturnType<typeof escrow>, opt: { fee: string; timeoutInSeconds: number }) => Promise<never>) => {
-  await send(fn, (opt) => make(escrow(o.escrow, who), opt), E, o.txs);
+  // A late server may not have seen the step before this one: it answers WrongState. Ask again.
+  await again(() => send(fn, (opt) => make(escrow(o.escrow, who), opt), E, o.txs), [2000, 3000], (e) => e instanceof ContractError && e.contractName === 'WrongState');
   await sync(o);
 };
 type Any = Promise<never>;

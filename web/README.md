@@ -28,7 +28,7 @@ In English and Spanish (`?lang=es`, the switch in the header, or the browser's l
 ```bash
 npm ci --ignore-scripts
 npm run dev        # http://localhost:5173
-npm test           # demo bank vs deploy/bank.mjs, and the Spanish text
+npm test           # demo bank vs deploy/bank.mjs, the Spanish text, and retries
 npm run build
 npm run e2e        # Playwright on real testnet, about 12 minutes
 ```

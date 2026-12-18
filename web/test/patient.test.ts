@@ -1,0 +1,27 @@
+// A dropped request is asked again; an answer from the network never is.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { again, lost, patient } from '../src/patient.ts';
+
+const none = [0, 0, 0];
+const fails = (n: number, e: unknown, then: unknown) => { let i = 0; return async () => { if (i++ < n) throw e; return then; }; };
+const server = (o: Record<string, unknown>) => patient({ getAccount: async () => 1, getLatestLedger: async () => 1, getLedgerEntries: async () => 1, getTransaction: async () => 1, simulateTransaction: async () => 1, sendTransaction: async () => 1, ...o } as never, none) as Record<string, (...a: unknown[]) => Promise<{ status: string }>>;
+
+test('lost requests are told from answers', () => {
+  for (const m of ['Failed to fetch', 'Network Error', 'Request failed with status code 503', 'timeout of 5000ms exceeded']) assert.ok(lost(new Error(m)), m);
+  assert.ok(lost({ message: 'x', response: { status: 429 } }));
+  for (const m of ['Account not found: G', 'HostError: Error(Contract, #5)', 'Request failed with status code 400']) assert.ok(!lost(new Error(m)), m);
+});
+test('asks again up to four times, and only for lost requests', async () => {
+  assert.equal(await again(fails(3, new Error('Failed to fetch'), 'yes') as never, none), 'yes');
+  await assert.rejects(again(fails(4, new Error('Failed to fetch'), 'yes') as never, none));
+  await assert.rejects(again(fails(1, new Error('Error(Contract, #5)'), 'yes') as never, none), /Contract, #5/);
+});
+test('the RPC client waits out a busy network, and knows its own duplicate', async () => {
+  const seen = ['TRY_AGAIN_LATER', 'TRY_AGAIN_LATER', 'PENDING'];
+  assert.equal((await server({ sendTransaction: async () => ({ status: seen.shift() }) }).sendTransaction('tx')).status, 'PENDING');
+  let n = 0;
+  const twice = server({ sendTransaction: async () => { if (!n++) throw new Error('Failed to fetch'); return { status: 'DUPLICATE', hash: 'h' }; } });
+  assert.deepEqual(await twice.sendTransaction('tx'), { status: 'PENDING', hash: 'h' });
+  assert.equal((await server({ sendTransaction: async () => ({ status: 'ERROR' }) }).sendTransaction('tx')).status, 'ERROR');
+});
