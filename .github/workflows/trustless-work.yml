@@ -6,6 +6,7 @@ name: trustless-work
 on:
   workflow_dispatch:
   push:
+    branches-ignore: [main] # a change is run and recorded on its branch, before it is merged
     paths: ["adapters/**", "!adapters/**/*.md", "!adapters/trustless-work/testnet.json", ".github/workflows/trustless-work.yml"]
 
 permissions:
