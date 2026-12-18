@@ -146,3 +146,22 @@ test('Before paying: the contract says which account it will accept', async ({ p
   await press(page, 'Ask about a different account');
   await expect(page.locator('.asked')).toContainText('Do not pay to ••••0999');
 });
+
+test('Registry: the five keys are in the contract, the forger\u2019s is not; a dispute in Spanish', async ({ page }) => {
+  await page.goto('./#/engine/keys');
+  await expect(page.locator('.registered .pow-pill', { hasText: 'Active' })).toHaveCount(5);
+  await expect(page.locator('.registered li').last()).toContainText('Not registered');
+  await expect(page.locator('.roles')).toContainText('0 seconds');
+  await shot(page, 'registry');
+
+  await page.goto('./?lang=es#/new');
+  await press(page, 'Abrir orden');
+  await press(page, 'Tomar orden');
+  await press(page, 'Pagar por SPEI');
+  await press(page, 'Reclamar');
+  await press(page, 'Impugnar');
+  await press(page, 'Probar el pago');
+  await status(page, 'Liberada');
+  await expect(page.locator('.pow-stamp')).toHaveText('Verificado');
+  await shot(page, 'spei-es');
+});

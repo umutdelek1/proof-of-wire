@@ -8,6 +8,7 @@ import { Client as Escrow, Errors as EscrowErrors } from './contracts/escrow/ind
 import { Client as Mint, Errors as MintErrors } from './contracts/mint/index.ts';
 import { save, state, type Session, type TxRecord } from './store.ts';
 import { signWithWallet, wallet } from './wallet.ts';
+import { m, t } from './i18n.ts';
 
 export { Mint };
 export const server = new rpc.Server(RPC_URL);
@@ -55,9 +56,9 @@ const toError = (text: string, names: Record<number, { message: string }>) => {
 export function explain(e: unknown): string {
   const any = e as { message?: string; code?: number };
   const m = String(any?.message ?? e);
-  if (/declin|reject|denied|cancel|closed the modal/i.test(m)) return 'You declined it in your wallet. Nothing was sent.';
-  if (/Failed to fetch|NetworkError|Load failed|timeout|ECONN/i.test(m)) return 'Stellar testnet did not answer. Check your connection and try again.';
-  if (/Account not found/i.test(m)) return 'That account does not exist on testnet. Reset the demo accounts at the bottom of the page.';
+  if (/declin|reject|denied|cancel|closed the modal/i.test(m)) return t('You declined it in your wallet. Nothing was sent.');
+  if (/Failed to fetch|NetworkError|Load failed|timeout|ECONN/i.test(m)) return t('Stellar testnet did not answer. Check your connection and try again.');
+  if (/Account not found/i.test(m)) return t('That account does not exist on testnet. Reset the demo accounts at the bottom of the page.');
   return m.split('\n')[0].slice(0, 220);
 }
 
@@ -77,7 +78,7 @@ async function signXdr(xdr: string, address: string): Promise<string> {
     tx.sign(kp);
     return tx.toXDR();
   }
-  if (wallet.address !== address) throw new Error(`Connect the wallet that holds ${address.slice(0, 4)}…${address.slice(-4)} to continue.`);
+  if (wallet.address !== address) throw new Error(t('Connect the wallet that holds {who} to continue.', { who: `${address.slice(0, 4)}…${address.slice(-4)}` }));
   return signWithWallet(xdr, address);
 }
 const options = (contractId: string, who?: string) => ({
@@ -111,6 +112,12 @@ export async function read<T>(contractId: string, fn: string, names: Record<numb
   if (rpc.Api.isSimulationError(r)) throw toError(r.error, names) ?? new Error(r.error);
   return scValToNative(r.result!.retval) as T;
 }
+/** The key registry of PoW Engine: who may change it, and one key. */
+export type Registry = { admin: string; guardian: string; verifier: string; key_delay: bigint };
+export const registryConfig = () => read<Registry>(deployment.contracts.engine, 'config', NAMES.engine);
+export const registeredKey = (id: string) => read<{ issuer: string; scheme: number; active_from: bigint } | null | undefined>(
+  deployment.contracts.engine, 'key', NAMES.engine, nativeToScVal(fromHex(id)));
+
 /** Does this order pay out for a transfer to `account`? */
 export const paysTo = (contractId: string, id: string, account: string, salt: string) => read<boolean>(contractId, 'pays_to', NAMES.escrow,
   nativeToScVal(BigInt(id), { type: 'u64' }), nativeToScVal(Buffer.from(account)), nativeToScVal(fromHex(salt)));
@@ -125,7 +132,7 @@ export async function send<T>(fn: string, make: (o: typeof callOptions) => Promi
   }
   const sent = await tx.signAndSend();
   const status = sent.getTransactionResponse?.status;
-  if (status === 'FAILED') throw new Error(`The ${fn} transaction failed on the ledger.`);
+  if (status === 'FAILED') throw new Error(t('The {fn} transaction failed on the ledger.', { fn }));
   log.push({ fn, hash: sent.sendTransactionResponse!.hash, cpu });
   save();
   return unwrap<T>(sent.result);
@@ -142,9 +149,9 @@ export async function sendOps(fn: string, source: string, ops: ReturnType<typeof
   // Local keys first, so a wallet always sees the final transaction.
   for (const a of [...signers].sort((x, y) => Number(isWallet(x)) - Number(isWallet(y)))) xdr = await signXdr(xdr, a);
   const res = await server.sendTransaction(TransactionBuilder.fromXDR(xdr, PASSPHRASE));
-  if (res.status === 'ERROR') throw new Error(`Testnet refused the ${fn} transaction.`);
+  if (res.status === 'ERROR') throw new Error(t('Testnet refused the {fn} transaction.', { fn }));
   const done = await server.pollTransaction(res.hash, { attempts: 40, sleepStrategy: () => 1000 });
-  if (done.status !== 'SUCCESS') throw new Error(`The ${fn} transaction did not succeed (${done.status}).`);
+  if (done.status !== 'SUCCESS') throw new Error(t('The {fn} transaction did not succeed ({status}).', { fn, status: done.status }));
   log?.push({ fn, hash: res.hash });
   save();
   return done;
@@ -155,7 +162,7 @@ export async function balance(token: string, who: string): Promise<bigint> {
   const tx = new TransactionBuilder(await server.getAccount(source), { fee: FEE, networkPassphrase: PASSPHRASE })
     .addOperation(new Contract(token).call('balance', nativeToScVal(who, { type: 'address' }))).setTimeout(30).build();
   const sim = await server.simulateTransaction(tx);
-  if (!rpc.Api.isSimulationSuccess(sim) || !sim.result) throw new Error('Could not read the token balance.');
+  if (!rpc.Api.isSimulationSuccess(sim) || !sim.result) throw new Error(t('Could not read the token balance.'));
   return scValToNative(sim.result.retval) as bigint;
 }
 
@@ -166,15 +173,15 @@ const exists = (a: string) => server.getAccount(a).then(() => true, (e) => { if 
 /** Friendbot, then wait until RPC sees the account. */
 async function fund(address: string) {
   const r = await fetch(`${FRIENDBOT_URL}?addr=${encodeURIComponent(address)}`);
-  if (!r.ok && r.status !== 400) throw new Error(`Friendbot could not fund the account (HTTP ${r.status}). Try again in a minute.`);
+  if (!r.ok && r.status !== 400) throw new Error(t('Friendbot could not fund the account (HTTP {code}). Try again in a minute.', { code: r.status }));
   for (let i = 0; i < 20; i++) {
     if (await exists(address)) return;
     await sleep(1000);
   }
-  throw new Error('Friendbot did not fund the account in time. Try again.');
+  throw new Error(t('Friendbot did not fund the account in time. Try again.'));
 }
 
-export const SESSION_STEPS = ['Fund a testnet account', 'Create the seller, the buyer and demo USDC', 'Deploy the USDC contract'];
+export const SESSION_STEPS = [m('Fund a testnet account'), m('Create the seller, the buyer and demo USDC'), m('Deploy the USDC contract')];
 let running: Promise<Session> | undefined;
 
 /**

@@ -14,6 +14,17 @@ export async function importBankKey(pem: string): Promise<BankKey> {
   return { rs512: await load('RSASSA-PKCS1-v1_5', 'SHA-512'), ps256: await load('RSA-PSS', 'SHA-256') };
 }
 
+/** The id PoW Engine gives a key: sha256(scheme || modulus). `pem` is a private test key. */
+export async function keyId(pem: string, scheme: number): Promise<Bytes> {
+  const der = Uint8Array.from(atob(pem.replace(/-----[^-]+-----|\s/g, '')), (c) => c.charCodeAt(0));
+  const { n } = await crypto.subtle.exportKey('jwk', await crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-512' }, true, ['sign']));
+  const modulus = Uint8Array.from(atob(n!.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+  const pre = new Uint8Array(4 + modulus.length);
+  new DataView(pre.buffer).setUint32(0, scheme);
+  pre.set(modulus, 4);
+  return sha256(pre);
+}
+
 export const signCep = async (key: BankKey, doc: Bytes): Promise<Bytes> =>
   new Uint8Array(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key.rs512, doc));
 

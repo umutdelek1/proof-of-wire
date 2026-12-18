@@ -7,6 +7,7 @@ import type { Escrow as ChainEscrow } from './contracts/escrow/index.ts';
 import { save, state, type ChainOrder, type Order, type Payment, type Scenario } from './store.ts';
 import { clock, mask, money, type Check, type Row, type Stamp } from './ui.ts';
 import { wallet } from './wallet.ts';
+import { m, t } from './i18n.ts';
 
 const E = NAMES.escrow;
 export const terminal = (o: Order) => o.chain.status === 'Released' || o.chain.status === 'Refunded';
@@ -118,38 +119,38 @@ export async function prove(o: Order, forged: boolean) {
 
 // ------------------------------------------------------------ what the contract checked
 export const SCENARIOS: Record<Scenario, { title: string; text: string; rails: Rail[] }> = {
-  exact: { title: 'Pays correctly', text: 'Exact amount, own account, right reference', rails: [0, 1] },
-  short: { title: 'Pays half', text: 'The bank signs a smaller amount', rails: [0, 1] },
-  third: { title: 'Someone else pays', text: 'A third party’s account, the triangulation scam', rails: [0, 1] },
-  double: { title: 'Names two orders', text: 'One transfer, two order references', rails: [0, 1] },
-  pending: { title: 'Payment still pending', text: 'The bank signs it as not settled', rails: [1] },
+  exact: { title: m('Pays correctly'), text: m('Exact amount, own account, right reference'), rails: [0, 1] },
+  short: { title: m('Pays half'), text: m('The bank signs a smaller amount'), rails: [0, 1] },
+  third: { title: m('Someone else pays'), text: m('A third party’s account, the triangulation scam'), rails: [0, 1] },
+  double: { title: m('Names two orders'), text: m('One transfer, two order references'), rails: [0, 1] },
+  pending: { title: m('Payment still pending'), text: m('The bank signs it as not settled'), rails: [1] },
 };
 
 type Facts = Pick<Payment, 'to' | 'from' | 'amount' | 'reference' | 'hash' | 'status'> & { time?: number };
-const SHORT_STATUS: Record<string, string> = { AcceptedSettlementCompleted: 'Settlement completed', AcceptedSettlementInProcess: 'Settlement in process' };
+const SHORT_STATUS: Record<string, string> = { AcceptedSettlementCompleted: m('Settlement completed'), AcceptedSettlementInProcess: m('Settlement in process') };
 
 /** The contract's own order of checks (contracts/escrow/src/lib.rs), with the errors each can raise. */
 export function rules(rail: Rail, p: Facts, opt: { paidIn?: string } = {}): { text: string; why: string; codes: number[] }[] {
   const R = RAILS[rail];
   return [
-    { text: 'Same document as claimed', why: p.hash ? `sha256 ${p.hash.slice(0, 6)}…` : 'sha256', codes: [14] },
-    ...(rail === 1 ? [{ text: 'Settled by the bank', why: SHORT_STATUS[p.status ?? 'AcceptedSettlementCompleted'], codes: [18, 6] }] : []),
-    { text: 'Paid to the seller', why: mask(p.to), codes: [7] },
-    { text: 'Paid from the buyer', why: mask(p.from), codes: [16] },
-    { text: 'Exact amount', why: `${money(p.amount)} ${R.fiat}`, codes: [8] },
-    { text: 'Names only this order', why: p.reference, codes: [9] },
-    { text: 'Paid in time', why: p.time ? clock(p.time) : opt.paidIn ?? 'in window', codes: [10, 11] },
-    { text: 'Signed by the bank', why: R.scheme, codes: [3, 4, 5] },
-    { text: 'Not used before', why: 'one use', codes: [2] },
+    { text: t('Same document as claimed'), why: p.hash ? `sha256 ${p.hash.slice(0, 6)}…` : 'sha256', codes: [14] },
+    ...(rail === 1 ? [{ text: t('Settled by the bank'), why: t(SHORT_STATUS[p.status ?? 'AcceptedSettlementCompleted']), codes: [18, 6] }] : []),
+    { text: t('Paid to the seller'), why: mask(p.to), codes: [7] },
+    { text: t('Paid from the buyer'), why: mask(p.from), codes: [16] },
+    { text: t('Exact amount'), why: `${money(p.amount)} ${R.fiat}`, codes: [8] },
+    { text: t('Names only this order'), why: p.reference, codes: [9] },
+    { text: t('Paid in time'), why: p.time ? clock(p.time) : opt.paidIn ?? t('in window'), codes: [10, 11] },
+    { text: t('Signed by the bank'), why: R.scheme, codes: [3, 4, 5] },
+    { text: t('Not used before'), why: t('one use'), codes: [2] },
   ];
 }
 export function checklist(rail: Rail, p: Facts, verdict: { ok: boolean; code?: number; name?: string }): Check[] {
   const list = rules(rail, p);
   const at = verdict.ok ? list.length : list.findIndex((r) => r.codes.includes(verdict.code ?? -1));
-  if (at < 0) return [{ text: 'The contract refused this call', why: '', ok: false, error: verdict.name, plain: ERROR_TEXT[verdict.name ?? ''] }];
+  if (at < 0) return [{ text: t('The contract refused this call'), why: '', ok: false, error: verdict.name, plain: t(ERROR_TEXT[verdict.name ?? ''] ?? '') }];
   return list.slice(0, verdict.ok ? undefined : at + 1).map((r, i) => (verdict.ok || i < at ? { ...r, ok: true }
-    : { ...r, ok: false, error: verdict.name, plain: ERROR_TEXT[verdict.name ?? ''] }));
+    : { ...r, ok: false, error: verdict.name, plain: t(ERROR_TEXT[verdict.name ?? ''] ?? '') }));
 }
-const STAMPS: Record<string, string> = { BadSignature: 'Forged', WrongPayer: 'Wrong payer', WrongAmount: 'Wrong amount', NotSettled: 'Not settled', MissingReference: 'Wrong reference', TooLate: 'Too late' };
+const STAMPS: Record<string, string> = { BadSignature: m('Forged'), WrongPayer: m('Wrong payer'), WrongAmount: m('Wrong amount'), NotSettled: m('Not settled'), MissingReference: m('Wrong reference'), TooLate: m('Too late') };
 export const stamp = (v?: { ok: boolean; name?: string }): Stamp | undefined =>
-  v && (v.ok ? { tone: 'verified', text: 'Verified' } : { tone: 'refused', text: STAMPS[v.name ?? ''] ?? 'Refused' });
+  v && (v.ok ? { tone: 'verified', text: t('Verified') } : { tone: 'refused', text: t(STAMPS[v.name ?? ''] ?? 'Refused') });

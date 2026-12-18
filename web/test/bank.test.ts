@@ -38,3 +38,9 @@ test('commitments match', async () => {
   const salt = crypto.randomBytes(32);
   eq(await web.commit(salt, mx.payer), ref.commit(salt, mx.payer));
 });
+
+test('keyId gives the ids PoW Engine derived on testnet', async () => {
+  const d = JSON.parse(fs.readFileSync(new URL('../../deploy/testnet.json', import.meta.url), 'utf8'));
+  for (const [file, k] of [['mx-demo-banxico', d.keys.mx_demo_banxico], ['gb-demo-bank', d.keys.gb_demo_bank]] as const)
+    assert.equal(Buffer.from(await web.keyId(pem(file), k.scheme)).toString('hex'), k.key_id);
+});

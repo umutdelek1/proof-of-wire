@@ -51,7 +51,7 @@ jobs:
           stellar --version
       - name: Build
         run: |
-          for p in pow_engine pow_escrow pow_mint; do stellar contract build --package $p; done
+          for p in pow_engine pow_escrow pow_mint bank_approval; do stellar contract build --package $p; done
       - name: Collect
         run: |
           mkdir -p out

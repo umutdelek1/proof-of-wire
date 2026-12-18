@@ -45,3 +45,39 @@ test('four receipts: the real one pays the buyer, the others send the USDC back'
     await expect(scene).toHaveAttribute('data-end', 'seller');
   }
 });
+
+test('Spanish: from the address, from the switch, and after a reload', async ({ page }) => {
+  await page.goto('./?lang=es');
+  await expect(page.locator('h1')).toContainText('El banco ya lo firmó.');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+  await expect(page.locator('.answer')).toContainText('El comprador recibe los USDC');
+  await page.goto('./#/engine');
+  await page.getByRole('button', { name: 'English' }).click();
+  await expect(page.locator('h1')).toHaveText('One engine, five kinds of signature');
+  await page.getByRole('button', { name: 'Español' }).click();
+  await page.reload();
+  await expect(page.locator('h1')).toHaveText('Un motor, cinco tipos de firma');
+  for (const width of [360, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const r of ['', 'new', 'recorded/3', 'recorded/4', 'mint', 'engine']) {
+      await page.goto(`./#/${r}`);
+      await page.reload();
+      await expect(page.locator('h1')).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${width} ${r}`).toBeLessThanOrEqual(0);
+    }
+  }
+});
+
+test.describe('a browser in Spanish', () => {
+  test.use({ locale: 'es-CL' });
+  test('opens the site in Spanish', async ({ page }) => {
+    await page.goto('./');
+    await expect(page.locator('h1')).toContainText('El banco ya lo firmó.');
+  });
+});
+
+test('the example for builders is the tested file', async ({ page }) => {
+  await page.goto('./#/engine/build');
+  await expect(page.locator('#build')).toBeInViewport();
+  await expect(page.locator('#build pre')).toContainText('engine.consume(&me, &key_id, &signed, &sig)');
+});

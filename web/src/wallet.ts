@@ -2,6 +2,7 @@
 // The kit is loaded on first use, so the demo opens fast for people without a wallet.
 import { PASSPHRASE } from './config.ts';
 import { refresh } from './store.ts';
+import { t } from './i18n.ts';
 
 export const wallet: { address?: string; name?: string; error?: string } = {};
 type Kit = typeof import('@creit.tech/stellar-wallets-kit/sdk')['StellarWalletsKit'];
@@ -40,7 +41,7 @@ export async function connect() {
   const net = await k.getNetwork().catch(() => undefined);
   if (net?.networkPassphrase && net.networkPassphrase !== PASSPHRASE) {
     await k.disconnect().catch(() => {});
-    throw new Error('Your wallet is on another network. Switch it to Testnet and connect again.');
+    throw new Error(t('Your wallet is on another network. Switch it to Testnet and connect again.'));
   }
   wallet.address = address;
   wallet.name = k.selectedModule.productName;

@@ -9,6 +9,7 @@ import { WINDOW } from '../config.ts';
 import { refresh, state, type Order, type Scenario } from '../store.ts';
 import { amounts, button, checks, clock, countdown, fromUnits, icon, mask, money, notice, pill, rail, receipt, stage, timeline, track, type Step } from '../ui.ts';
 import { signer, txTable } from './shared.ts';
+import { t, th } from '../i18n.ts';
 
 let scenario: Scenario = 'exact';
 
@@ -20,81 +21,81 @@ export function steps(o: Order, brief = false): Step[] {
   const at = over ? names.length : ({ Open: 1, Taken: o.payment ? 3 : 2, Claimed: 4, Challenged: proven ? 6 : 5 } as Record<string, number>)[c.status];
   const note = (i: number) => {
     if (brief || over || i !== at) return undefined;
-    if (c.status === 'Claimed') return `window ends ${clock(c.claimed_at + WINDOW)}`;
-    if (c.status === 'Challenged') return `reveal by ${clock(c.reveal_by)}`;
-    return `by ${clock(c.deadline)}`;
+    if (c.status === 'Claimed') return t('window ends {time}', { time: clock(c.claimed_at + WINDOW) });
+    if (c.status === 'Challenged') return t('reveal by {time}', { time: clock(c.reveal_by) });
+    return t('by {time}', { time: clock(c.deadline) });
   };
-  return names.map((name, i) => ({ name, state: i < at ? 'done' as const : i === at ? 'now' as const : undefined, note: note(i) }));
+  return names.map((name, i) => ({ name: t(name), state: i < at ? 'done' as const : i === at ? 'now' as const : undefined, note: note(i) }));
 }
 
 type Panel = { title: string; who?: TemplateResult; text: TemplateResult | string; extra?: TemplateResult | string; actions?: TemplateResult };
-const busyText = (who: string, text: string) => (isWallet(who) ? `${text}. Check your wallet for a signature` : text);
+const busyText = (who: string, text: string) => (isWallet(who) ? `${text}. ${t('Check your wallet for a signature')}` : text);
 
 function panel(o: Order): Panel {
-  const c = o.chain, R = RAILS[o.rail], t = now(), off = !!job.busy || pilot.on;
+  const c = o.chain, R = RAILS[o.rail], time = now(), off = !!job.busy || pilot.on;
   const usdc = `${money(o.usdc)} USDC`, bondB = `${fromUnits(buyerBond(o.usdc))} USDC`, bondS = `${fromUnits(challengeBond(o.usdc))} USDC`;
-  const buyer = signer('The buyer', o.buyer), seller = signer('The seller', o.seller);
+  const buyer = signer(t('The buyer'), o.buyer), seller = signer(t('The seller'), o.seller);
 
   if (c.status === 'Open') return {
-    title: 'The buyer takes the order', who: buyer, text: `${usdc} are locked. The buyer posts a ${bondB} bond.`,
-    actions: button('primary', 'Take order', () => run(busyText(o.buyer, 'Taking the order'), () => take(o)), { disabled: off }),
+    title: t('The buyer takes the order'), who: buyer, text: t('{usdc} are locked. The buyer posts a {bond} bond.', { usdc, bond: bondB }),
+    actions: button('primary', t('Take order'), () => run(busyText(o.buyer, t('Taking the order')), () => take(o)), { disabled: off }),
   };
   if (c.status === 'Taken' && !o.payment) {
     const list = (Object.keys(SCENARIOS) as Scenario[]).filter((s) => SCENARIOS[s].rails.includes(o.rail));
     if (!list.includes(scenario)) scenario = 'exact';
     return {
-      title: `The buyer pays by ${R.short}`, text: html`Reference <span class="chip">${o.reference}</span>. No real money moves.`,
-      extra: html`${askedBox(o, off)}<fieldset ?disabled=${off}><legend class="label">What the buyer does</legend><div class="choices">${list.map((s) => html`
+      title: t('The buyer pays by {rail}', { rail: R.short }), text: html`${th('Reference {ref}. No real money moves.', { ref: html`<span class="chip">${o.reference}</span>` })}`,
+      extra: html`${askedBox(o, off)}<fieldset ?disabled=${off}><legend class="label">${t('What the buyer does')}</legend><div class="choices">${list.map((s) => html`
         <label class="choice"><input type="radio" name="scenario" value=${s} .checked=${scenario === s} @change=${() => { scenario = s; refresh(); }}>
-          <b>${SCENARIOS[s].title}</b><span class="body-s muted">${SCENARIOS[s].text}</span></label>`)}</div></fieldset>`,
-      actions: button('primary', `Pay by ${R.short}`, () => run('The demo bank is signing', () => pay(o, scenario)), { disabled: off }),
+          <b>${t(SCENARIOS[s].title)}</b><span class="body-s muted">${t(SCENARIOS[s].text)}</span></label>`)}</div></fieldset>`,
+      actions: button('primary', t('Pay by {rail}', { rail: R.short }), () => run(t('The demo bank is signing'), () => pay(o, scenario)), { disabled: off }),
     };
   }
   if (c.status === 'Taken') return {
-    title: 'The buyer claims the USDC', who: buyer, text: `Only the receipt’s hash is published. The seller then has ${WINDOW} seconds to challenge.`,
-    actions: button('primary', 'Claim', () => run(busyText(o.buyer, 'Publishing the hash'), () => claim(o)), { disabled: off }),
+    title: t('The buyer claims the USDC'), who: buyer, text: t('Only the receipt’s hash is published. The seller then has {n} seconds to challenge.', { n: WINDOW }),
+    actions: button('primary', t('Claim'), () => run(busyText(o.buyer, t('Publishing the hash')), () => claim(o)), { disabled: off }),
   };
   if (c.status === 'Claimed') {
-    const left = c.claimed_at + WINDOW - t;
+    const left = c.claimed_at + WINDOW - time;
     if (left < 0) return {
-      title: 'Nobody challenged', who: html`Anyone can call this`, text: 'The bank document was never shown.',
-      actions: button('primary', 'Release', () => run('Releasing', () => finalize(o)), { disabled: off }),
+      title: t('Nobody challenged'), who: html`${t('Anyone can call this')}`, text: t('The bank document was never shown.'),
+      actions: button('primary', t('Release'), () => run(t('Releasing'), () => finalize(o)), { disabled: off }),
     };
     const fine = o.payment?.scenario === 'exact';
-    const yes = () => run(busyText(o.seller, 'Confirming'), () => confirm(o)), no = () => run(busyText(o.seller, 'Challenging'), () => challenge(o));
+    const yes = () => run(busyText(o.seller, t('Confirming')), () => confirm(o)), no = () => run(busyText(o.seller, t('Challenging')), () => challenge(o));
     return {
-      title: 'The seller checks their bank', who: seller,
-      text: fine ? `The money arrived. Confirm, or challenge anyway with a ${bondS} bond to see the contract check the bank’s signature.`
-        : `The money did not arrive as agreed. A challenge costs a ${bondS} bond.`,
-      extra: notice('pending', html`Challenge window closes in <span class="chip">${countdown(left)}</span>`),
-      actions: html`${button(fine ? 'primary' : 'secondary', 'Confirm payment', yes, { disabled: off })}${button(fine ? 'secondary' : 'primary', 'Challenge', no, { disabled: off })}`,
+      title: t('The seller checks their bank'), who: seller,
+      text: fine ? t('The money arrived. Confirm, or challenge anyway with a {bond} bond to see the contract check the bank’s signature.', { bond: bondS })
+        : t('The money did not arrive as agreed. A challenge costs a {bond} bond.', { bond: bondS }),
+      extra: notice('pending', html`${th('Challenge window closes in {left}', { left: html`<span class="chip">${countdown(left)}</span>` })}`),
+      actions: html`${button(fine ? 'primary' : 'secondary', t('Confirm payment'), yes, { disabled: off })}${button(fine ? 'secondary' : 'primary', t('Challenge'), no, { disabled: off })}`,
     };
   }
   if (c.status === 'Challenged') {
-    const left = c.reveal_by - t, failed = o.verdicts.find((v) => !v.ok && !v.forged);
+    const left = c.reveal_by - time, failed = o.verdicts.find((v) => !v.ok && !v.forged);
     if (left < 0) return {
-      title: 'No valid proof in time', who: html`Anyone can call this`, text: `The contract returns the ${usdc} to the seller, plus the buyer’s ${bondB} bond.`,
-      actions: button('primary', 'Refund the seller', () => run('Refunding', () => finalize(o)), { disabled: off }),
+      title: t('No valid proof in time'), who: html`${t('Anyone can call this')}`, text: t('The contract returns the {usdc} to the seller, plus the buyer’s {bond} bond.', { usdc, bond: bondB }),
+      actions: button('primary', t('Refund the seller'), () => run(t('Refunding'), () => finalize(o)), { disabled: off }),
     };
-    const chip = notice('pending', html`The buyer must prove within <span class="chip">${countdown(left)}</span>`);
+    const chip = notice('pending', html`${th('The buyer must prove within {left}', { left: html`<span class="chip">${countdown(left)}</span>` })}`);
     if (failed) return {
-      title: 'The contract refused the document', extra: notice('pending', html`The seller can be refunded in <span class="chip">${countdown(left)}</span>`),
-      text: 'The signature is real, the facts are wrong. When time runs out, the seller gets everything back.',
+      title: t('The contract refused the document'), extra: notice('pending', html`${th('The seller can be refunded in {left}', { left: html`<span class="chip">${countdown(left)}</span>` })}`),
+      text: t('The signature is real, the facts are wrong. When time runs out, the seller gets everything back.'),
     };
     return {
-      title: 'The buyer proves the payment', who: buyer, extra: chip,
-      text: o.verdicts.length ? 'Forgery refused. Now show the receipt the bank signed.' : 'Show the receipt the bank signed, or try a forged one first.',
-      actions: html`${button('primary', 'Prove payment', () => run(busyText(o.buyer, 'Checking the bank’s signature on testnet'), () => prove(o, false)), { disabled: off, icon: icon.seal() })}
-        ${o.verdicts.length ? '' : button('secondary', 'Try a forged signature', () => run('Trying the forged signature', () => prove(o, true)), { disabled: off })}`,
+      title: t('The buyer proves the payment'), who: buyer, extra: chip,
+      text: o.verdicts.length ? t('Forgery refused. Now show the receipt the bank signed.') : t('Show the receipt the bank signed, or try a forged one first.'),
+      actions: html`${button('primary', t('Prove payment'), () => run(busyText(o.buyer, t('Checking the bank’s signature on testnet')), () => prove(o, false)), { disabled: off, icon: icon.seal() })}
+        ${o.verdicts.length ? '' : button('secondary', t('Try a forged signature'), () => run(t('Trying the forged signature'), () => prove(o, true)), { disabled: off })}`,
     };
   }
-  const again = html`<a class="pow-btn pow-btn--primary as-button" href="#/new">Open another order</a>`;
+  const again = html`<a class="pow-btn pow-btn--primary as-button" href="#/new">${t('Open another order')}</a>`;
   if (c.status === 'Released') return {
-    title: 'Released to the buyer', actions: again,
-    text: o.verdicts.some((v) => v.ok) ? `The bank’s signature checked out. The buyer got ${usdc}, their bond and the seller’s ${bondS} bond.`
-      : `The buyer got ${usdc} and their bond. The bank document never went on-chain.`,
+    title: t('Released to the buyer'), actions: again,
+    text: o.verdicts.some((v) => v.ok) ? t('The bank’s signature checked out. The buyer got {usdc}, their bond and the seller’s {bond} bond.', { usdc, bond: bondS })
+      : t('The buyer got {usdc} and their bond. The bank document never went on-chain.', { usdc }),
   };
-  return { title: 'Refunded to the seller', actions: again, text: `No valid receipt in time. The seller got ${usdc} back plus the buyer’s ${bondB} bond.` };
+  return { title: t('Refunded to the seller'), actions: again, text: t('No valid receipt in time. The seller got {usdc} back plus the buyer’s {bond} bond.', { usdc, bond: bondB }) };
 }
 
 /** Before paying: does this order really pay out for the account the seller gave? */
@@ -102,23 +103,23 @@ function askedBox(o: Order, off: boolean) {
   const a = o.asked, R = RAILS[o.rail], other = a && a.account !== R.seller;
   if (!a) return '';
   return html`<div class="asked">
-    ${checks([a.ok ? { text: `Pay to ${mask(a.account)}. The contract confirms this is the account it will accept.`, why: 'pays_to', ok: true }
-      : { text: `Do not pay to ${mask(a.account)}`, why: '', ok: false, error: 'pays_to: false', plain: 'A real receipt for this account would prove nothing here' }])}
-    ${button('ghost', other ? 'Ask about the seller’s account' : 'Ask about a different account', () => run('Asking the contract', () => askAccount(o, other ? R.seller : R.third)), { disabled: off })}</div>`;
+    ${checks([a.ok ? { text: t('Pay to {account}. The contract confirms this is the account it will accept.', { account: mask(a.account) }), why: 'pays_to', ok: true }
+      : { text: t('Do not pay to {account}', { account: mask(a.account) }), why: '', ok: false, error: 'pays_to: false', plain: t('A real receipt for this account would prove nothing here') }])}
+    ${button('ghost', other ? t('Ask about the seller’s account') : t('Ask about a different account'), () => run(t('Asking the contract'), () => askAccount(o, other ? R.seller : R.third)), { disabled: off })}</div>`;
 }
 
 const band = (o: Order) => (pilot.id !== o.id ? '' : html`<div class="band" role="status">
-  <span class="chip">${pilot.at + 1} of ${total}</span><p>${line()}</p>
-  ${pilot.on ? button('secondary', 'Take over', stop) : button('secondary', 'Close', dismiss)}</div>`);
+  <span class="chip">${t('{n} of {total}', { n: pilot.at + 1, total })}</span><p>${line()}</p>
+  ${pilot.on ? button('secondary', t('Take over'), stop) : button('secondary', t('Close'), dismiss)}</div>`);
 
 export function order(id: string) {
   const o = state.orders.find((x) => x.id === id);
-  if (!o) return stage(html`<h1 class="display-l" tabindex="-1">Order not found</h1><p>Orders are kept in the browser that opened them.</p><p><a class="open" href="#/">All orders</a></p>`);
+  if (!o) return stage(html`<h1 class="display-l" tabindex="-1">${t('Order not found')}</h1><p>${t('Orders are kept in the browser that opened them.')}</p><p><a class="open" href="#/">${t('All orders')}</a></p>`);
   const R = RAILS[o.rail], p = panel(o), last = o.verdicts.at(-1);
   return html`
     ${stage(html`
       ${band(o)}
-      <div class="row between"><div><a class="open" href="#/">All orders</a><div class="row"><h1 class="display-l" tabindex="-1">Order ${o.id}</h1>${pill(o.chain.status)}</div></div>
+      <div class="row between"><div><a class="open" href="#/">${t('All orders')}</a><div class="row"><h1 class="display-l" tabindex="-1">${t('Order {id}', { id: o.id })}</h1>${pill(o.chain.status)}</div></div>
         <div class="deal">${amounts(o.usdc, o.fiat, R.fiat)}${rail(o.rail)}</div></div>
       <div class="panel" data-theme="dark">${timeline(steps(o))}
       <div class="bench">
@@ -131,7 +132,7 @@ export function order(id: string) {
           ${track(o.usdc, o.chain.status === 'Released' ? 'buyer' : o.chain.status === 'Refunded' ? 'seller' : 'none', last && o.payment ? checklist(o.rail, o.payment, last).length : 0)}</div>
         ${o.payment ? keyed(o.verdicts.length, receipt({ issuer: R.issuer, doc: R.doc, code: R.code, scheme: R.scheme, docHash: o.payment.hash, stamp: stamp(last),
           marks: last && checklist(o.rail, o.payment, last) }))
-          : html`<p class="blank">The bank’s receipt appears here</p>`}
+          : html`<p class="blank">${t('The bank’s receipt appears here')}</p>`}
       </div></div>`)}
-    <section><h2 class="heading">Transactions</h2>${txTable(o.txs, 'Transactions of this order')}</section>`;
+    <section><h2 class="heading">${t('Transactions')}</h2>${txTable(o.txs, t('Transactions of this order'))}</section>`;
 }

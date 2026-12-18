@@ -12,16 +12,17 @@ import { pilot } from '../pilot.ts';
 import { refresh } from '../store.ts';
 import { icon, mask, money } from '../ui.ts';
 import { recorded } from './shared.ts';
+import { m, t } from '../i18n.ts';
 
 const R = RAILS[0], AGREED = '1500.00';
 const order = recorded.find((r) => r.rail === 0 && r.verdict?.ok)!;
 const TIME = 1_797_516_500; // when the bank signed it; any fixed time will do
 type Show = { tab: string; from: string; signed: string; shown: string };
 const CASES = {
-  real: { tab: 'Real receipt', from: R.buyer, signed: AGREED, shown: AGREED },
-  half: { tab: 'Paid half', from: R.buyer, signed: '750.00', shown: '750.00' },
-  third: { tab: 'Someone else paid', from: R.third, signed: AGREED, shown: AGREED },
-  edited: { tab: 'Edited receipt', from: R.buyer, signed: '150.00', shown: AGREED },
+  real: { tab: m('Real receipt'), from: R.buyer, signed: AGREED, shown: AGREED },
+  half: { tab: m('Paid half'), from: R.buyer, signed: '750.00', shown: '750.00' },
+  third: { tab: m('Someone else paid'), from: R.third, signed: AGREED, shown: AGREED },
+  edited: { tab: m('Edited receipt'), from: R.buyer, signed: '150.00', shown: AGREED },
 } satisfies Record<string, Show>;
 type Case = keyof typeof CASES;
 
@@ -31,8 +32,8 @@ const s: { pick: Case; turn: number; done: Partial<Record<Case, Result>> } = { p
 
 const make = (c: Show, monto: string) => cep({ time: TIME, beneficiary: R.seller, payer: c.from, concepto: `PAGO ${order.reference}`, monto });
 const rows = (c: Show): [string, string][] => [
-  ['Paid to the seller', mask(R.seller)], ['Paid from the buyer', mask(c.from)], ['Exact amount', `${money(c.shown)} ${R.fiat}`],
-  ['Names this order', order.reference], ['Signed by the bank', R.scheme]];
+  [t('Paid to the seller'), mask(R.seller)], [t('Paid from the buyer'), mask(c.from)], [t('Exact amount'), `${money(c.shown)} ${R.fiat}`],
+  [t('Names this order'), order.reference], [t('Signed by the bank'), R.scheme]];
 const PAYER = 1, AMOUNT = 2, SIGNATURE = 4, ALL = 5;
 
 async function check(c: Show): Promise<Result> {
@@ -74,41 +75,41 @@ function next() {
 const choose = (k: Case) => { auto = false; clearTimeout(timer); void show(k); };
 export function enterHome() { if (!s.turn) void show('real').then(next); }
 
-const BY = { contract: 'Signature checked by the contract on testnet', browser: 'Testnet is not answering; signature checked in your browser', facts: 'Compared with the order, the way the contract does' };
+const BY = { contract: m('Signature checked by the contract on testnet'), browser: m('Testnet is not answering; signature checked in your browser'), facts: m('Compared with the order, the way the contract does') };
 
 const TEXT: Record<Case, string> = {
-  real: 'The bank signed it. The buyer gets the USDC.',
-  half: 'The bank signed 750.00, not 1,500.00. The seller keeps the USDC.',
-  third: 'The money came from a stranger’s account. The seller keeps the USDC.',
-  edited: 'The bank never signed this version. The seller keeps the USDC.',
+  real: m('The bank signed it. The buyer gets the USDC.'),
+  half: m('The bank signed 750.00, not 1,500.00. The seller keeps the USDC.'),
+  third: m('The money came from a stranger’s account. The seller keeps the USDC.'),
+  edited: m('The bank never signed this version. The seller keeps the USDC.'),
 };
 
 /** The choice of receipts, beside the headline on wide screens. */
-export const tabs = () => html`<div class="tabs" role="group" aria-label="The buyer shows">${(Object.keys(CASES) as Case[]).map((k) => html`
-  <button type="button" aria-pressed=${String(k === s.pick)} data-auto=${String(auto)} @click=${() => choose(k)}>${CASES[k].tab}</button>`)}</div>`;
+export const tabs = () => html`<div class="tabs" role="group" aria-label=${t('The buyer shows')}>${(Object.keys(CASES) as Case[]).map((k) => html`
+  <button type="button" aria-pressed=${String(k === s.pick)} data-auto=${String(auto)} @click=${() => choose(k)}>${t(CASES[k].tab)}</button>`)}</div>`;
 
 export function proof() {
   const c = CASES[s.pick], r = s.done[s.pick], list = rows(c), paid = r?.at === ALL;
   const end = r ? (paid ? 'buyer' : 'seller') : 'none';
   return html`
-    <section class="try" data-end=${end} aria-label="Which receipt does the buyer show?">
+    <section class="try" data-end=${end} aria-label=${t('Which receipt does the buyer show?')}>
       ${keyed(`${s.pick}${r ? 1 : 0}`, html`<div class="scene" style=${`--rows:${r ? Math.min(r.at + 1, ALL) : 0}`}>
         <svg class="scene__print" viewBox="0 0 200 200" aria-hidden="true">${svg`<path d=${r ? rosette(r.print) : ''}/>`}</svg>
         <article class="paper" data-theme="light">
-          <header><div><b>Receiving bank</b><span>SPEI receipt</span></div>
-            ${r ? html`<b class="pow-stamp" data-tone=${paid ? 'verified' : 'refused'}>${paid ? icon.check() : icon.x()}${paid ? 'Verified' : 'Refused'}</b>` : nothing}</header>
+          <header><div><b>${t('Receiving bank')}</b><span>${t('SPEI receipt')}</span></div>
+            ${r ? html`<b class="pow-stamp" data-tone=${paid ? 'verified' : 'refused'}>${paid ? icon.check() : icon.x()}${t(paid ? 'Verified' : 'Refused')}</b>` : nothing}</header>
           <div class="scan"><ul>${list.map(([text, value], i) => html`<li data-ok=${!r || i > r.at ? nothing : String(i < r.at)} style=${`--i:${i}`}>
             <span class="tick__icon">${!r || i > r.at ? nothing : i < r.at ? icon.check() : icon.x()}</span><span>${text}</span><code>${value}</code></li>`)}</ul>
             ${r ? html`<i class="beam" aria-hidden="true"></i>` : nothing}</div>
-          <footer><code title="Fingerprint of the document">${r ? `sha256 ${r.print.slice(0, 6)}…${r.print.slice(-4)}` : ''}</code></footer>
+          <footer><code title=${t('Fingerprint of the document')}>${r ? `sha256 ${r.print.slice(0, 6)}…${r.print.slice(-4)}` : ''}</code></footer>
         </article>
         <div class="track">
-          <span data-who="seller">Seller</span>
+          <span data-who="seller">${t('Seller')}</span>
           <div class="rail"><b class="coin">300<small>USDC</small></b></div>
-          <span data-who="buyer">Buyer</span>
+          <span data-who="buyer">${t('Buyer')}</span>
         </div>
       </div>
-      <div class="answer" role="status" style=${`--rows:${r ? Math.min(r.at + 1, ALL) : 0}`}><p>${r ? TEXT[s.pick] : 'Checking the receipt…'}</p>
-        <span>${r ? html`${r.error ? html`<code>${r.error}</code> ` : nothing}${BY[r.by]}` : ''}</span></div>`)}
+      <div class="answer" role="status" style=${`--rows:${r ? Math.min(r.at + 1, ALL) : 0}`}><p>${r ? t(TEXT[s.pick]) : t('Checking the receipt…')}</p>
+        <span>${r ? html`${r.error ? html`<code>${r.error}</code> ` : nothing}${t(BY[r.by])}` : ''}</span></div>`)}
     </section>`;
 }

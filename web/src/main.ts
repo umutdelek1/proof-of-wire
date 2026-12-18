@@ -20,8 +20,10 @@ import { enterMint, mintView } from './views/mint.ts';
 import { newOrder } from './views/new.ts';
 import { order } from './views/order.ts';
 import { enterHome } from './views/proof.ts';
+import { enterRegistry } from './views/registry.ts';
 import { enterRecorded, recordedOrder } from './views/recorded.ts';
 import { connect, disconnect, wallet } from './wallet.ts';
+import { lang, t } from './i18n.ts';
 
 const root = document.getElementById('app')!;
 const route = () => location.hash.replace(/^#\/?/, '').split('/');
@@ -39,22 +41,24 @@ const nav = (href: string, text: string, pages: string[]) => html`<a href=${href
 
 function draw() {
   document.documentElement.dataset.theme = state.theme;
+  document.documentElement.lang = lang();
   const dark = state.theme === 'dark';
   render(html`
-    <a class="skip" href="#main" @click=${(e: Event) => { e.preventDefault(); document.querySelector('h1')?.focus(); }}>Skip to content</a>
+    <a class="skip" href="#main" @click=${(e: Event) => { e.preventDefault(); document.querySelector('h1')?.focus(); }}>${t('Skip to content')}</a>
     <header class="top" data-theme="dark"><div class="wrap">
       <a class="pow-wordmark" href="#/"><img src=${markDark} alt="" width="28" height="28">Proof of Wire</a>
-      <nav aria-label="Main">${nav('#/', 'Orders', ['', 'new', 'order', 'recorded'])}${nav('#/mint', 'Mint', ['mint'])}${nav('#/engine', 'Engine', ['engine'])}</nav>
+      <nav aria-label=${t('Main')}>${nav('#/', t('Orders'), ['', 'new', 'order', 'recorded'])}${nav('#/mint', t('Mint'), ['mint'])}${nav('#/engine', t('Engine'), ['engine'])}</nav>
+      <div class="langs" role="group" aria-label=${t('Language')}>${(['en', 'es'] as const).map((l) => html`<button type="button" lang=${l} aria-label=${l === 'en' ? 'English' : 'Español'} aria-pressed=${String(lang() === l)} @click=${() => { state.lang = l; save(); }}>${l.toUpperCase()}</button>`)}</div>
       <div class="wallet">${wallet.address
-        ? html`<span class="pow-hash" title=${wallet.address}>${wallet.name} ${wallet.address.slice(0, 4)}…${wallet.address.slice(-4)}</span>${button('ghost', 'Disconnect', () => run('Disconnecting', disconnect), { disabled: !!job.busy })}`
-        : button('secondary', 'Connect wallet', () => { connect().catch((e) => { const m = String(e?.message ?? e); if (!/closed/i.test(m)) { wallet.error = m; refresh(); } }); }, { id: 'connect', disabled: !!job.busy })}</div>
+        ? html`<span class="pow-hash" title=${wallet.address}>${wallet.name} ${wallet.address.slice(0, 4)}…${wallet.address.slice(-4)}</span>${button('ghost', t('Disconnect'), () => run(t('Disconnecting'), disconnect), { disabled: !!job.busy })}`
+        : button('secondary', t('Connect wallet'), () => { connect().catch((e) => { const m = String(e?.message ?? e); if (!/closed/i.test(m)) { wallet.error = m; refresh(); } }); }, { id: 'connect', disabled: !!job.busy })}</div>
     </div></header>
     <main id="main"><div class="wrap">${wallet.error ? notice('refused', wallet.error) : ''}${view()}</div></main>
     <footer class="foot"><div class="wrap">
-      <p class="body-s muted">Stellar testnet only. Bank keys, accounts and payments are synthetic. Contracts deployed ${deployment.generated_at.slice(0, 10)}.</p>
-      ${link(REPO, 'Source code')}
-      ${button('ghost', dark ? 'Paper theme' : 'Ink theme', () => { state.theme = dark ? 'light' : 'dark'; save(); })}
-      ${state.session ? button('ghost', 'Reset demo accounts', () => { if (confirm('Forget the demo accounts, orders and mint kept in this browser?')) { reset(); location.hash = '#/'; } }, { disabled: !!job.busy }) : ''}
+      <p class="body-s muted">${t('Stellar testnet only. Bank keys, accounts and payments are synthetic. Contracts deployed {date}.', { date: deployment.generated_at.slice(0, 10) })}</p>
+      ${link(REPO, t('Source code'))}
+      ${button('ghost', t(dark ? 'Paper theme' : 'Ink theme'), () => { state.theme = dark ? 'light' : 'dark'; save(); })}
+      ${state.session ? button('ghost', t('Reset demo accounts'), () => { if (confirm(t('Forget the demo accounts, orders and mint kept in this browser?'))) { reset(); location.hash = '#/'; } }, { disabled: !!job.busy }) : ''}
     </div></footer>`, root);
 }
 
@@ -64,6 +68,7 @@ function enter() {
   if (!page) enterHome();
   if (page === 'recorded') void enterRecorded(id);
   if (page === 'mint') void enterMint();
+  if (page === 'engine') void enterRegistry();
   if (page === 'order') void poll(true);
   refresh();
 }
@@ -77,12 +82,21 @@ async function poll(force = false) {
 setInterval(() => { if (route()[0] === 'order') refresh(); }, 1000);
 setInterval(poll, 5000);
 
+/** A new page starts at its top, or at the part its address names (#/engine/keys). */
+function arrive() {
+  const [page, part] = route(), at = page === 'engine' && part ? document.getElementById(part) : null;
+  if (at) return at.scrollIntoView();
+  scrollTo(0, 0);
+  document.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
+}
+
 const theme = new URLSearchParams(location.search).get('theme');
 if (theme === 'dark' || theme === 'light') state.theme = theme;
 onChange(draw);
 addEventListener('hashchange', () => {
   enter();
-  requestAnimationFrame(() => requestAnimationFrame(() => { scrollTo(0, 0); document.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true }); }));
+  requestAnimationFrame(() => requestAnimationFrame(arrive));
 });
 draw();
 enter();
+if (route()[0] === 'engine' && route()[1]) requestAnimationFrame(() => requestAnimationFrame(arrive));

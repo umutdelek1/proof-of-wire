@@ -7,6 +7,7 @@ import { PASSPHRASE, RAILS, RPC_URL, bankKeys, deployment } from './config.ts';
 import type { Stats } from './contracts/mint/index.ts';
 import { save, state, type Lab } from './store.ts';
 import { wallet } from './wallet.ts';
+import { m, t } from './i18n.ts';
 
 const M = NAMES.mint;
 export const RESERVE = '646180000000000100', DEPOSITOR = '012180000000000002';
@@ -15,8 +16,8 @@ const CFG = deployment.mint_config;
 export const RATE = BigInt(CFG.rate);
 export const coverFor = (centavos: bigint) => (centavos * RATE * 120n) / 100n;
 
-export const LAUNCH_STEPS = ['Prepare the demo accounts', 'Create issuer, admin and depositor', 'Create the wMXN token contract', 'Deploy PoW Mint from the same WASM',
-  'Make the contract the only minter', 'Lock the issuer account for good', 'Post a 1,000.00 USDC redemption bond', 'Open the depositor’s account'] as const;
+export const LAUNCH_STEPS = [m('Prepare the demo accounts'), m('Create issuer, admin and depositor'), m('Create the wMXN token contract'), m('Deploy PoW Mint from the same WASM'),
+  m('Make the contract the only minter'), m('Lock the issuer account for good'), m('Post a 1,000.00 USDC redemption bond'), m('Open the depositor’s account')] as const;
 
 const wmxn = (l: Lab) => new Asset('WMXN', addr(l.issuer));
 
@@ -57,7 +58,7 @@ export async function launch() {
   }
   if (l.stage === 3) {
     const instance = await server.getContractInstance(deployment.contracts.mint);
-    if (instance.executable.type !== 'contractExecutableWasm') throw new Error('The recorded PoW Mint is missing on testnet.');
+    if (instance.executable.type !== 'contractExecutableWasm') throw new Error(t('The recorded PoW Mint is missing on testnet.'));
     const client = mint(deployment.contracts.mint, A); // only to reuse its signer
     const tx = await Mint.deploy({
       admin: A,
@@ -113,10 +114,10 @@ export async function mintDeposit() {
 }
 
 export const ATTACKS = {
-  self: { title: 'Sign a deposit yourself', text: 'A perfect receipt for 100,000.00 MXN, signed with a key you made' },
-  edit: { title: 'Edit the amount', text: 'The bank’s real receipt, changed to 100,000.00 MXN' },
-  reuse: { title: 'Use a receipt twice', text: 'The receipt that already minted once' },
-  bond: { title: 'Take the bond', text: 'Withdraw the whole 1,000.00 USDC bond right now' },
+  self: { title: m('Sign a deposit yourself'), text: m('A perfect receipt for 100,000.00 MXN, signed with a key you made') },
+  edit: { title: m('Edit the amount'), text: m('The bank’s real receipt, changed to 100,000.00 MXN') },
+  reuse: { title: m('Use a receipt twice'), text: m('The receipt that already minted once') },
+  bond: { title: m('Take the bond'), text: m('Withdraw the whole 1,000.00 USDC bond right now') },
 } as const;
 
 /** Try to mint with the issuer's own admin key and no new deposit. Simulated: a refusal costs nothing. */

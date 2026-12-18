@@ -96,6 +96,10 @@ at all: pick one of four receipts, real, half paid, paid by a stranger or edited
 3. **Mint:** launch your own stablecoin and keep its admin key. Then try to sign your own deposit, edit an amount,
    reuse a receipt or take the bond. All four are refused.
 4. **Engine:** verify one document for each of five signature schemes, then the same document with one bit flipped.
+5. **Who adds the bank's key:** on the [Engine page](https://proof-of-wire.vercel.app/#/engine/keys), the key registry read
+   live from the contract: who can add a key, who can revoke one, and that the forger's key is not in it.
+
+The whole site is also [in Spanish](https://proof-of-wire.vercel.app/?lang=es).
 
 Every contract call, signature check and transaction is real. The bank is simulated with public test keys. A refusal
 is the contract's own answer in a testnet simulation, so it leaves no transaction.
@@ -141,11 +145,11 @@ Each claim, and where to check it:
 
 | Claim | Check |
 |---|---|
-| **132 tests pass:** engine 18, escrow 61, mint 46, payment reference 2, verifier harness 5 | `cargo test --release`, or the [ci runs](https://github.com/umutdelek1/proof-of-wire/actions/workflows/ci.yml) |
+| **136 tests pass:** engine 18, escrow 61, mint 46, payment reference 2, verifier harness 5, example for builders 4 | `cargo test --release`, or the [ci runs](https://github.com/umutdelek1/proof-of-wire/actions/workflows/ci.yml) |
 | **The RSA verifier is correct:** 622 of 622 Google Wycheproof vectors, run inside the Soroban host | [`verifier/harness`](verifier/harness/src/lib.rs) |
 | It agrees with OpenSSL on valid, forged and badly padded signatures: 20,000 compared, 0 differences | [`tools/compare_openssl.py`](tools/compare_openssl.py); ci runs 3,000 |
 | The tests notice bugs: 26 planted in the latest changes, 26 caught | [`tools/mutants.py`](tools/mutants.py) |
-| **The whole product works on testnet:** 14 browser tests, 9 of them with real transactions | [`web/e2e`](web/e2e), [web runs](https://github.com/umutdelek1/proof-of-wire/actions/workflows/pages.yml) |
+| **The whole product works on testnet:** 18 browser tests, 10 of them with real transactions | [`web/e2e`](web/e2e), [web runs](https://github.com/umutdelek1/proof-of-wire/actions/workflows/pages.yml) |
 | A forged or altered receipt is refused | `o06`, `m06`, `u02`; order 3 in [`TESTNET.md`](deploy/TESTNET.md) |
 | One transfer cannot pay for two orders, or for an order and a mint | `a03`, `b06`; [`contracts/reference`](contracts/reference/src/lib.rs) |
 | A stolen mint admin key cannot print tokens | `m03` in [`contracts/mint`](contracts/mint/src/test.rs) |
@@ -161,12 +165,24 @@ line ourselves. They found 3 critical and 4 high-severity holes, among others. A
 [`SECURITY.md`](SECURITY.md) lists each one with the test that now keeps it closed. This is not a
 professional audit.
 
+## Use it in your own contract
+
+Any Soroban contract can accept a bank's signature with one call:
+
+```rust
+let proof = engine.consume(&me, &key_id, &signed, &sig); // fails unless a registered key signed these exact bytes
+```
+
+Each document counts once per contract. The engine says who signed; your contract still checks the account, the amount
+and its own reference. [`examples/bank-approval`](examples/bank-approval) is a complete contract with four tests, and
+the [Engine page](https://proof-of-wire.vercel.app/#/engine/build) shows the same code to copy.
+
 ## Run it
 
 ```bash
 # Contracts: Rust (stable)
 git clone https://github.com/umutdelek1/proof-of-wire && cd proof-of-wire
-cargo test --release             # 132 tests
+cargo test --release             # 136 tests
 cargo test --release a03         # one claim from the table above
 
 # Web app against the live testnet contracts: Node 22
@@ -181,7 +197,7 @@ verifier/build.sh                # rebuild the RSA verifier from C; needs clang 
 vectors/generate.sh              # new synthetic keys and receipts; needs Python 3 and `cryptography`
 FUZZ=1000 cargo test --release fuzz   # longer random runs
 python3 tools/mutants.py         # plant 26 bugs, one at a time; about 25 minutes
-cd web && npm run e2e            # browser tests on testnet, about 8 minutes
+cd web && npm run e2e            # browser tests on testnet, about 12 minutes
 ```
 
 To deploy your own copy to testnet, see [`deploy/README.md`](deploy/README.md).
@@ -194,6 +210,7 @@ To deploy your own copy to testnet, see [`deploy/README.md`](deploy/README.md).
 | [`contracts/escrow`](contracts/escrow) | **PoW Escrow.** Orders, bonds, disputes, and the readers for both bank formats |
 | [`contracts/mint`](contracts/mint) | **PoW Mint.** Deposits, redemptions, the issuer's bond and the daily cap |
 | [`contracts/reference`](contracts/reference) | The rule that makes one payment count for one thing only |
+| [`examples/bank-approval`](examples/bank-approval) | The smallest contract of your own that accepts a bank's signature, with tests |
 | [`verifier`](verifier) | RSA-2048 in C without dependencies, 8 KB of WASM |
 | [`web`](web) | The demo: Vite, TypeScript and lit-html, with no backend |
 | [`deploy`](deploy) | Testnet deployment, recorded transactions and demo bank keys |

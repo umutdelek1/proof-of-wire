@@ -3,19 +3,20 @@
 import { job, run } from './job.ts';
 import { challenge, claim, open, pay, prove, take } from './orders.ts';
 import { refresh, type Order } from './store.ts';
+import { m, t } from './i18n.ts';
 
 const LINES = [
-  'The seller locks 300.00 USDC in the contract.',
-  'The buyer posts a bond and takes the order.',
-  'The buyer pays 1,500.00 pesos by bank, and the bank signs a receipt.',
-  'The buyer claims. Only the receipt’s fingerprint goes on-chain.',
-  'The seller says the money never came, and disputes.',
-  'The buyer tries a forged receipt first. The contract asks whose signature it is.',
-  'Now the receipt the bank really signed.',
-  'The contract paid the buyer. No arbiter took part, and every step is a transaction you can open below.',
+  m('The seller locks 300.00 USDC in the contract.'),
+  m('The buyer posts a bond and takes the order.'),
+  m('The buyer pays 1,500.00 pesos by bank, and the bank signs a receipt.'),
+  m('The buyer claims. Only the receipt’s fingerprint goes on-chain.'),
+  m('The seller says the money never came, and disputes.'),
+  m('The buyer tries a forged receipt first. The contract asks whose signature it is.'),
+  m('Now the receipt the bank really signed.'),
+  m('The contract paid the buyer. No arbiter took part, and every step is a transaction you can open below.'),
 ];
 export const pilot: { on: boolean; at: number; id?: string } = { on: false, at: 0 };
-export const line = () => LINES[pilot.at];
+export const line = () => t(LINES[pilot.at]);
 export const total = LINES.length;
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -43,7 +44,7 @@ export async function watch() {
   };
   Object.assign(pilot, { on: true, at: 0, id: undefined });
   location.hash = '#/new'; // shows the one-time set-up while the demo accounts are made
-  await step(0, 'Opening the order on testnet', async () => {
+  await step(0, t('Opening the order on testnet'), async () => {
     o = await open({ rail: 0, usdc: '300.00', fiat: '1500.00', walletRole: 'buyer', demo: true });
     pilot.id = o.id;
     location.hash = `#/order/${o.id}`;
@@ -51,12 +52,12 @@ export async function watch() {
   if (!o) return;
   const order = o;
   await wait(300);
-  await step(1, 'Taking the order', () => take(order));
-  await step(2, 'The demo bank is signing', () => pay(order, 'exact'), '.pow-receipt');
-  await step(3, 'Publishing the hash', () => claim(order));
-  await step(4, 'Challenging', () => challenge(order));
-  await step(5, 'Trying the forged signature', () => prove(order, true), '#checks');
-  await step(6, 'Checking the bank’s signature on testnet', () => prove(order, false), '#checks');
+  await step(1, t('Taking the order'), () => take(order));
+  await step(2, t('The demo bank is signing'), () => pay(order, 'exact'), '.pow-receipt');
+  await step(3, t('Publishing the hash'), () => claim(order));
+  await step(4, t('Challenging'), () => challenge(order));
+  await step(5, t('Trying the forged signature'), () => prove(order, true), '#checks');
+  await step(6, t('Checking the bank’s signature on testnet'), () => prove(order, false), '#checks');
   if (pilot.on) Object.assign(pilot, { on: false, at: LINES.length - 1 });
   refresh();
 }

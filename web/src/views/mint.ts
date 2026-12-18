@@ -6,6 +6,7 @@ import { refresh, state, type Lab } from '../store.ts';
 import { amount, button, checks, clock, fromUnits, hash, icon, link, mask, money, pill, progress, receipt, stage } from '../ui.ts';
 import { wallet } from '../wallet.ts';
 import { recordedMint, txTable } from './shared.ts';
+import { t, th } from '../i18n.ts';
 
 const view: { rec?: Books | 'unavailable'; lab?: Books; dep: string; red: string } = { dep: '1500.00', red: '500.00' };
 const C = deployment.contracts;
@@ -30,12 +31,12 @@ const then = (f: () => Promise<unknown>) => async () => { await f(); await reloa
 const ledger = (b: Books) => {
   const c = (v: bigint) => fromUnits(v, 2), need = coverFor(b.open), used = b.bond ? Number((need * 100n) / b.bond) : 0;
   return html`<div class="figures">
-      <div><span class="label">Proven deposits</span>${amount(c(b.minted), 'MXN')}</div>
-      <div><span class="label">wMXN in circulation</span>${amount(fromUnits(b.held), 'wMXN')}<span class="body-s muted">Read from the token contract</span></div>
-      <div><span class="label">Paid back out</span>${amount(c(b.paid_out), 'MXN')}</div>
+      <div><span class="label">${t('Proven deposits')}</span>${amount(c(b.minted), 'MXN')}</div>
+      <div><span class="label">${t('wMXN in circulation')}</span>${amount(fromUnits(b.held), 'wMXN')}<span class="body-s muted">${t('Read from the token contract')}</span></div>
+      <div><span class="label">${t('Paid back out')}</span>${amount(c(b.paid_out), 'MXN')}</div>
     </div>
-    <div class="col" style="gap: var(--space-2)"><div class="row between body-s"><span>Open redemptions use ${used}% of the bond</span><span class="chip">${fromUnits(need)} / ${fromUnits(b.bond)} USDC</span></div>
-      <div class="meter" role="meter" aria-label="Bond in use" aria-valuemin="0" aria-valuemax="100" aria-valuenow=${used}><i style=${`width:${Math.min(100, used)}%`}></i></div></div>`;
+    <div class="col" style="gap: var(--space-2)"><div class="row between body-s"><span>${t('Open redemptions use {n}% of the bond', { n: used })}</span><span class="chip">${fromUnits(need)} / ${fromUnits(b.bond)} USDC</span></div>
+      <div class="meter" role="meter" aria-label=${t('Bond in use')} aria-valuemin="0" aria-valuemax="100" aria-valuenow=${used}><i style=${`width:${Math.min(100, used)}%`}></i></div></div>`;
 };
 
 const money2 = (id: string, label: string, unit: string, value: string, set: (v: string) => void) => html`<label class="field" for=${id}><span class="label">${label}</span>
@@ -47,72 +48,72 @@ const fix = (v: string) => Number(v).toFixed(2);
 function running(l: Lab) {
   const off = !!job.busy, d = l.deposit;
   return html`<div class="bench panel" data-theme="dark"><div class="col">
-      <section class="act"><div class="row between"><h2 class="act__title">Your mint</h2><span class="row">${hash(l.mint!, 'contract')}${link(`${EXPLORER}/contract/${l.mint}`, 'Stellar Expert')}</span></div>
-        ${view.lab ? ledger(view.lab) : html`<p class="muted">Reading the contract…</p>`}</section>
+      <section class="act"><div class="row between"><h2 class="act__title">${t('Your mint')}</h2><span class="row">${hash(l.mint!, t('contract'))}${link(`${EXPLORER}/contract/${l.mint}`, 'Stellar Expert')}</span></div>
+        ${view.lab ? ledger(view.lab) : html`<p class="muted">${t('Reading the contract…')}</p>`}</section>
       <section class="act">
-          <h2 class="act__title">Deposit pesos, mint wMXN</h2>
+          <h2 class="act__title">${t('Deposit pesos, mint wMXN')}</h2>
           ${!d || d.minted ? html`
-            <p>To <span class="chip">${mask(RESERVE)}</span>, reference <span class="chip">${l.reference}</span>. No real money moves.</p>
-            ${money2('dep', 'Deposit', 'MXN', view.dep, (v) => { view.dep = v; })}
-            <div class="row">${button('primary', 'Deposit by SPEI', () => start('deposit', 'The demo bank is signing', () => deposit(fix(view.dep))), { disabled: off || !valid(view.dep, 100000) })}
-              ${valid(view.dep, 100000) ? '' : html`<span class="body-s muted">Up to 100,000.00 MXN, the contract’s daily cap</span>`}</div>`
-          : html`<p>The bank signed the receipt. The contract reads the amount from it.</p>
-            <div class="row">${button('primary', 'Mint', () => start('deposit', 'Checking the bank’s signature on testnet', then(mintDeposit)), { disabled: off, icon: icon.seal() })}</div>`}
+            <p>${th('To {account}, reference {ref}. No real money moves.', { account: html`<span class="chip">${mask(RESERVE)}</span>`, ref: html`<span class="chip">${l.reference}</span>` })}</p>
+            ${money2('dep', t('Deposit'), 'MXN', view.dep, (v) => { view.dep = v; })}
+            <div class="row">${button('primary', t('Deposit by SPEI'), () => start('deposit', t('The demo bank is signing'), () => deposit(fix(view.dep))), { disabled: off || !valid(view.dep, 100000) })}
+              ${valid(view.dep, 100000) ? '' : html`<span class="body-s muted">${t('Up to 100,000.00 MXN, the contract’s daily cap')}</span>`}</div>`
+          : html`<p>${t('The bank signed the receipt. The contract reads the amount from it.')}</p>
+            <div class="row">${button('primary', t('Mint'), () => start('deposit', t('Checking the bank’s signature on testnet'), then(mintDeposit)), { disabled: off, icon: icon.seal() })}</div>`}
           ${from === 'deposit' ? feedback() : ''}
       </section>
     </div>
-        ${d ? receipt({ issuer: RAILS[0].issuer, doc: RAILS[0].doc, code: 'MX', scheme: 'RS512', stamp: d.minted ? { tone: 'verified', text: 'Minted' } : undefined,
-          fields: [['To', `${mask(RESERVE)} (reserve)`], ['From', mask(DEPOSITOR)], ['Amount', `${money(d.amount)} MXN`], ['Ref', l.reference!], ['Time', clock(d.time)]] })
-          : html`<p class="blank">The deposit receipt appears here.</p>`}
+        ${d ? receipt({ issuer: RAILS[0].issuer, doc: RAILS[0].doc, code: 'MX', scheme: 'RS512', stamp: d.minted ? { tone: 'verified', text: t('Minted') } : undefined,
+          fields: [[t('To'), `${mask(RESERVE)} ${t('(reserve)')}`], [t('From'), mask(DEPOSITOR)], [t('Amount'), `${money(d.amount)} MXN`], [t('Ref'), l.reference!], [t('Time'), clock(d.time)]] })
+          : html`<p class="blank">${t('The deposit receipt appears here.')}</p>`}
   </div>`;
 }
 
 function below(l: Lab) {
   const off = !!job.busy, r = l.redemption, held = view.lab ? Number(view.lab.held) / 1e7 : 0;
-  const tried = (t: string) => l.attempts.find((a) => a.label === t);
+  const tried = (title: string) => l.attempts.find((a) => a.label === title);
   return html`<div class="pair">
         <section class="col">
-          <div><h2 class="heading">Try to cheat the holders</h2><p class="muted">You hold the admin key. See whether it helps.</p></div>
+          <div><h2 class="heading">${t('Try to cheat the holders')}</h2><p class="muted">${t('You hold the admin key. See whether it helps.')}</p></div>
           ${from === 'cheat' ? feedback() : ''}
           <div>${(Object.keys(ATTACKS) as (keyof typeof ATTACKS)[]).map((k) => {
-            const a = ATTACKS[k], t = tried(a.title), blocked = k === 'reuse' ? !l.lastMinted : false;
-            return html`<div class="attack"><span><b>${a.title}</b><br><span class="body-s muted">${blocked ? 'Mint once first, then try this' : a.text}</span></span>
-              ${button('secondary', 'Try it', () => start('cheat', `Trying: ${a.title.toLowerCase()}`, () => attack(k)), { disabled: off || blocked })}
-              ${t ? checks([t.ok ? { text: 'The contract accepted it', why: '', ok: true } : { text: 'Refused', why: '', ok: false, error: t.name, plain: ERROR_TEXT[t.name ?? ''] }]) : ''}</div>`;
+            const a = ATTACKS[k], last = tried(a.title), blocked = k === 'reuse' ? !l.lastMinted : false;
+            return html`<div class="attack"><span><b>${t(a.title)}</b><br><span class="body-s muted">${blocked ? t('Mint once first, then try this') : t(a.text)}</span></span>
+              ${button('secondary', t('Try it'), () => start('cheat', t('Trying: {what}', { what: t(a.title).toLowerCase() }), () => attack(k)), { disabled: off || blocked })}
+              ${last ? checks([last.ok ? { text: t('The contract accepted it'), why: '', ok: true } : { text: t('Refused'), why: '', ok: false, error: last.name, plain: t(ERROR_TEXT[last.name ?? ''] ?? '') }]) : ''}</div>`;
           })}</div>
         </section>
         <section class="col">
-          <h2 class="heading">Redeem for pesos</h2>
-          ${r && !r.paid ? html`<p>${money(r.amount)} wMXN burned. The issuer must prove it sent the pesos, or the holder is paid from the bond.</p>
-            <div class="row">${button('secondary', 'Pay and prove', () => start('redeem', 'Proving the payout on testnet', then(payout)), { disabled: off })}</div>`
-          : html`${r ? html`<p class="row">${pill('Paid')} ${money(r.amount)} MXN went back to ${mask(DEPOSITOR)}, proven on-chain.</p>` : html`<p>The holder burns tokens and the issuer owes the pesos.</p>`}
-            ${money2('red', 'Redeem', 'wMXN', view.red, (v) => { view.red = v; })}
-            <div class="row">${button('secondary', 'Redeem', () => start('redeem', wallet.address === l.depositor ? 'Redeeming. Check your wallet for a signature' : 'Redeeming', then(() => redeem(fix(view.red)))), { disabled: off || !valid(view.red, held) })}
-              ${valid(view.red, held) ? '' : html`<span class="body-s muted">${held ? `You hold ${money(held.toFixed(2))} wMXN` : 'Mint some wMXN first'}</span>`}</div>`}
+          <h2 class="heading">${t('Redeem for pesos')}</h2>
+          ${r && !r.paid ? html`<p>${t('{amount} wMXN burned. The issuer must prove it sent the pesos, or the holder is paid from the bond.', { amount: money(r.amount) })}</p>
+            <div class="row">${button('secondary', t('Pay and prove'), () => start('redeem', t('Proving the payout on testnet'), then(payout)), { disabled: off })}</div>`
+          : html`${r ? html`<p class="row">${pill('Paid')} ${t('{amount} MXN went back to {account}, proven on-chain.', { amount: money(r.amount), account: mask(DEPOSITOR) })}</p>` : html`<p>${t('The holder burns tokens and the issuer owes the pesos.')}</p>`}
+            ${money2('red', t('Redeem'), 'wMXN', view.red, (v) => { view.red = v; })}
+            <div class="row">${button('secondary', t('Redeem'), () => start('redeem', wallet.address === l.depositor ? t('Redeeming. Check your wallet for a signature') : t('Redeeming'), then(() => redeem(fix(view.red)))), { disabled: off || !valid(view.red, held) })}
+              ${valid(view.red, held) ? '' : html`<span class="body-s muted">${held ? t('You hold {amount} wMXN', { amount: money(held.toFixed(2)) }) : t('Mint some wMXN first')}</span>`}</div>`}
           ${from === 'redeem' ? feedback() : ''}
         </section>
     </div>
-    <section><h2 class="heading">Your transactions</h2>${txTable([...l.txs].reverse(), 'Transactions of your mint')}</section>`;
+    <section><h2 class="heading">${t('Your transactions')}</h2>${txTable([...l.txs].reverse(), t('Transactions of your mint'))}</section>`;
 }
 
 /** The mint our workflow launched, read live from its contract. */
 const recordedBook = () => html`<div class="card" data-theme=${state.lab?.account ? nothing : 'light'}>
-  <h2 class="title">Our mint, live on testnet</h2>
-  ${!view.rec ? html`<p class="muted">Reading the contract…</p>` : view.rec === 'unavailable' ? html`<p class="muted">Testnet is not answering right now.</p>` : ledger(view.rec)}
-  <span class="row">${hash(C.mint, 'contract')}${link(`${EXPLORER}/contract/${C.mint}`, 'Stellar Expert')}</span></div>`;
+  <h2 class="title">${t('Our mint, live on testnet')}</h2>
+  ${!view.rec ? html`<p class="muted">${t('Reading the contract…')}</p>` : view.rec === 'unavailable' ? html`<p class="muted">${t('Testnet is not answering right now.')}</p>` : ledger(view.rec)}
+  <span class="row">${hash(C.mint, t('contract'))}${link(`${EXPLORER}/contract/${C.mint}`, 'Stellar Expert')}</span></div>`;
 
 export function mintView() {
   const l = state.lab, launching = !l?.account;
   return html`${stage(html`
-    <div><h1 class="display-l" tabindex="-1">A peso stablecoin its admin key cannot print</h1>
-      <p class="stage__lede">wMXN is minted only against a bank-signed receipt of a deposit.</p></div>
+    <div><h1 class="display-l" tabindex="-1">${t('A peso stablecoin its admin key cannot print')}</h1>
+      <p class="stage__lede">${t('wMXN is minted only against a bank-signed receipt of a deposit.')}</p></div>
     ${launching ? html`<div class="bench panel" data-theme="dark"><section class="act">
-      <div><h2 class="act__title">Become the issuer</h2><p>Launch your own copy, keep its admin key, then try to cheat with it. Takes about a minute.</p></div>
+      <div><h2 class="act__title">${t('Become the issuer')}</h2><p>${t('Launch your own copy, keep its admin key, then try to cheat with it. Takes about a minute.')}</p></div>
       ${l || job.busy ? progress(LAUNCH_STEPS, l?.stage ?? 0, !!job.busy) : ''}
-      <div class="row">${button('primary', l && !job.busy ? 'Continue the launch' : 'Launch a mint', () => run(wallet.address ? 'Launching. Your wallet will ask for a few signatures' : 'Launching', then(launch)), { disabled: !!job.busy })}</div>
+      <div class="row">${button('primary', l && !job.busy ? t('Continue the launch') : t('Launch a mint'), () => run(wallet.address ? t('Launching. Your wallet will ask for a few signatures') : t('Launching'), then(launch)), { disabled: !!job.busy })}</div>
       ${feedback()}</section>${recordedBook()}</div>` : running(l!)}`)}
     ${launching ? '' : below(l!)}
-    <section><h2 class="heading">Recorded on testnet</h2>
+    <section><h2 class="heading">${t('Recorded on testnet')}</h2>
       <div class="col">${launching ? '' : recordedBook()}
-        ${txTable(recordedMint, 'Recorded mint transactions')}</div></section>`;
+        ${txTable(recordedMint, t('Recorded mint transactions'))}</div></section>`;
 }

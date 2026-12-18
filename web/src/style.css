@@ -107,7 +107,7 @@ main .wrap:has(.stage) { gap: 64px; }
 .split5 { gap: var(--space-8); }
 .split5 > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: var(--space-4); }
 .prints { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-6) var(--space-4); }
-.prints li { display: grid; gap: 2px; }
+.prints li { display: grid; gap: 2px; align-content: start; }
 .prints .seal { width: 100%; height: auto; margin-bottom: var(--space-3); }
 .prints .seal path { stroke: var(--ink); stroke-width: .32; }
 .prints b { font: 600 20px/26px var(--font-display); }
@@ -162,7 +162,7 @@ main .col > .card { box-shadow: none; border-radius: 0; background: var(--surfac
 
 .ledger { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
 .ledger li { border-bottom: 1px solid var(--line); }
-.ledger a { display: grid; grid-template-columns: 190px minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: var(--space-1) var(--space-6); align-items: center; padding: var(--space-3) var(--space-2); color: inherit; text-decoration: none; }
+.ledger a { display: grid; grid-template-columns: 190px minmax(0, 1.2fr) minmax(0, 1fr) 130px; gap: var(--space-1) var(--space-6); align-items: center; padding: var(--space-3) var(--space-2); color: inherit; text-decoration: none; }
 .ledger a:hover { background: var(--surface-300); }
 .entry__rail { font-weight: 600; }
 .entry__foot { color: var(--ink-muted); }
@@ -346,7 +346,8 @@ td code { font: 400 14px/20px var(--font-mono); }
   .pow-amount__c { font-size: 12px; margin-left: 4px; }
   .pow-receipt { padding-left: var(--space-4); padding-right: var(--space-4); }
   .top .wrap { gap: var(--space-2) var(--space-4); padding-top: var(--space-3); }
-  .top nav { order: 3; width: 100%; }
+  .top nav { order: 3; flex: 1 1 auto; }
+  .top .langs { order: 4; }
   .top .pow-wordmark { margin-right: auto; font-size: 20px; }
   .wide { display: none; }
   .narrow { display: grid; }
@@ -366,3 +367,44 @@ td code { font: 400 14px/20px var(--font-mono); }
 .choice { align-content: start; }
 h1 + p, h2 + p { margin-top: var(--space-1); }
 .foot .link { font: 600 15px/20px var(--font-sans); }
+
+/* Language */
+.langs { display: flex; gap: 2px; }
+.langs button { min-width: 40px; min-height: 40px; border: 0; background: none; color: var(--ink-muted); font: 600 15px/20px var(--font-sans); cursor: pointer; border-bottom: 2px solid transparent; }
+.langs button:hover { color: var(--ink); }
+.langs button[aria-pressed="true"] { color: var(--ink); border-bottom-color: var(--accent-line); }
+
+/* Who adds the bank's key */
+.registry { gap: var(--space-8); scroll-margin-top: var(--space-6); }
+.registry > div { display: grid; gap: var(--space-3); }
+.registry > div p { max-width: 62ch; }
+.roles { margin: 0; display: grid; grid-template-columns: 1fr 1fr 1.6fr; gap: var(--space-6); }
+.roles div { border-top: 3px solid var(--accent); padding-top: var(--space-3); }
+.roles dt { color: var(--ink-muted); }
+.roles dd { margin: 0; display: grid; gap: var(--space-1); justify-items: start; }
+.roles b { font: 600 20px/28px var(--font-sans); }
+.registered { list-style: none; margin: 0; padding: 0; }
+.registered li { display: grid; grid-template-columns: 64px minmax(0, 1fr) minmax(0, 1.2fr) 150px; gap: var(--space-1) var(--space-4); align-items: center; padding: var(--space-3) 0; border-top: 1px solid var(--line); }
+.registered .seal { width: 56px; height: 56px; }
+.registered .seal path { stroke: var(--ink); stroke-width: .7; }
+.registered li[data-known="false"] .seal path { stroke: var(--refused); }
+.registered li > span:nth-child(2) { display: grid; }
+.registered code { color: var(--ink-muted); overflow-wrap: anywhere; }
+.registered .pow-pill { justify-self: end; }
+
+/* Use it in your own contract */
+.build { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--space-8) var(--space-12, 48px); align-items: start; }
+.build > div { display: grid; gap: var(--space-4); }
+.build pre { margin: 0; padding: var(--space-4) 0; overflow-x: auto; background: none; border-left: 3px solid var(--accent); padding-left: var(--space-6); font: 400 14px/22px var(--font-mono); color: var(--ink); tab-size: 4; }
+.build pre code { font: inherit; }
+.build pre span { display: block; min-width: max-content; }
+.build pre [data-kind="note"] { color: var(--ink-muted); }
+.build pre [data-kind="call"] { color: var(--accent); }
+@media (max-width: 900px) {
+  .roles, .build { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .registered li { grid-template-columns: 56px minmax(0, 1fr) auto; }
+  .registered li > span:nth-child(3) { grid-column: 2 / -1; grid-row: 2; }
+  .build pre { font-size: 12.5px; line-height: 20px; padding-left: var(--space-4); }
+}

@@ -25,7 +25,7 @@ export type Lab = {
   stage: number; admin: string; issuer: string; depositor: string; depositorSecret?: string; salt: string; sac?: string; mint?: string;
   account?: string; reference?: string; deposit?: Deposit; lastMinted?: Deposit; attempts: Attempt[]; redemption?: Redemption; txs: TxRecord[];
 };
-export type State = { session?: Session; orders: Order[]; lab?: Lab; theme: 'light' | 'dark' };
+export type State = { session?: Session; orders: Order[]; lab?: Lab; theme: 'light' | 'dark'; lang?: 'en' | 'es' };
 
 const KEY = 'proof-of-wire/v2'; // v2: references carry the contract's tag
 export const state: State = load();

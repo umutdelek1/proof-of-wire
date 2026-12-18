@@ -3,6 +3,7 @@ import { html, nothing, svg, type TemplateResult } from 'lit-html';
 import { EXPLORER, RAILS, type Rail } from './config.ts';
 import { rosette } from './guilloche.ts';
 import { refresh } from './store.ts';
+import { m, t } from './i18n.ts';
 
 const line = (inner: TemplateResult) => html`<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
 export const icon = {
@@ -31,24 +32,25 @@ const TONES: Record<string, [string, TemplateResult | typeof nothing]> = {
   Open: ['', nothing], Taken: ['active', nothing], Claimed: ['pending', icon.clock()], Challenged: ['pending', icon.clock()],
   Released: ['verified', icon.check()], Minted: ['verified', icon.check()], Paid: ['verified', icon.check()], Verified: ['verified', icon.check()],
   Refunded: ['refused', icon.x()], Refused: ['refused', icon.x()],
+  Active: ['verified', icon.check()], 'Not active yet': ['pending', icon.clock()], 'Not registered': ['refused', icon.x()],
 };
 export const pill = (status: string) => {
   const [tone, i] = TONES[status] ?? ['', nothing];
-  return html`<span class="pow-pill" data-tone=${tone}>${i}${status}</span>`;
+  return html`<span class="pow-pill" data-tone=${tone}>${i}${t(status)}</span>`;
 };
 export const rail = (r: Rail) => html`<span class="pow-rail"><span class="pow-rail__code">${RAILS[r].code}</span><span class="pow-rail__name">${RAILS[r].name}</span></span>`;
 const leg = (v: string, c: string) => html`<span><span class="pow-amount__v">${money(v)}</span><span class="pow-amount__c">${c}</span></span>`;
 export const amounts = (usdc: string, fiat: string, code: string) =>
-  html`<span class="pow-amount">${leg(usdc, 'USDC')}<span class="pow-amount__x" aria-label="for">⇄</span>${leg(fiat, code)}</span>`;
+  html`<span class="pow-amount">${leg(usdc, 'USDC')}<span class="pow-amount__x" aria-label=${t('for')}>⇄</span>${leg(fiat, code)}</span>`;
 export const amount = (v: string, code: string) => html`<span class="pow-amount">${leg(v, code)}</span>`;
 
 const copied = new Set<string>();
 export const hash = (value: string, label = '') => html`<span class="pow-hash" title=${value}>${label ? `${label} ` : ''}${value.slice(0, 6)}…${value.slice(-5)}
-  <button type="button" aria-label=${`Copy ${label || 'ID'}`} @click=${async () => {
+  <button type="button" aria-label=${t('Copy {what}', { what: label || 'ID' })} @click=${async () => {
     await navigator.clipboard?.writeText(value).catch(() => {});
     copied.add(value); refresh();
     setTimeout(() => { copied.delete(value); refresh(); }, 2000);
-  }}>${copied.has(value) ? 'Copied' : 'Copy'}</button></span>`;
+  }}>${copied.has(value) ? t('Copied') : t('Copy')}</button></span>`;
 
 export const link = (href: string, text: string) => html`<a class="link" href=${href} target="_blank" rel="noopener">${text}${icon.external()}</a>`;
 export const txLink = (h: string) => link(`${EXPLORER}/tx/${h}`, `${h.slice(0, 8)}…`);
@@ -59,25 +61,25 @@ export const button = (kind: ButtonKind, text: string, onClick: () => void, o: {
 
 export type Row = [label: string, value: string];
 export type Stamp = { tone: 'verified' | 'refused'; text: string };
-export const SYNTHETIC = 'Synthetic bank key · testnet';
+export const SYNTHETIC = m('Synthetic bank key · testnet');
 
 /** A signed bank document. `marks`: the contract’s checks, ticked on the paper itself. Neither `fields` nor `marks`: the chain only has its hash. */
 export const receipt = (o: { issuer: string; doc: string; code: string; scheme: string; fields?: Row[]; docHash?: string; stamp?: Stamp; marks?: Check[]; note?: string }) => html`
-  <article class="pow-receipt" data-theme="light" style=${o.marks ? `--rows:${o.marks.length}` : nothing} aria-label=${`${o.issuer} receipt`}>
+  <article class="pow-receipt" data-theme="light" style=${o.marks ? `--rows:${o.marks.length}` : nothing} aria-label=${t('Receipt')}>
     ${o.docHash ? html`<span class="receipt-print" aria-hidden="true"><svg viewBox="0 0 200 200"><path d=${rosette(o.docHash)}/></svg></span>` : nothing}
     <header class="pow-receipt__head">
-      <div><div class="pow-receipt__issuer">${o.issuer}</div><div class="pow-receipt__doc">${o.doc}</div></div>
+      <div><div class="pow-receipt__issuer">${t(o.issuer)}</div><div class="pow-receipt__doc">${t(o.doc)}</div></div>
       ${o.stamp ? html`<b class="pow-stamp" data-tone=${o.stamp.tone}>${o.stamp.tone === 'verified' ? icon.check() : icon.x()}${o.stamp.text}</b>`
         : html`<span class="pow-rail"><span class="pow-rail__code">${o.code}</span></span>`}
     </header>
     ${o.marks ? scan(o.marks) : (o.fields ? html`<dl class="pow-receipt__rows">${o.fields.map(([k, v]) => html`<div class="pow-receipt__row"><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`
-      : html`<p class="body-s muted">The contract holds only this fingerprint. Nobody on-chain can see the accounts or the amount.</p>`)}
+      : html`<p class="body-s muted">${t('The contract holds only this fingerprint. Nobody on-chain can see the accounts or the amount.')}</p>`)}
     ${o.docHash && !o.marks ? html`<div class="receipt-hash">${hash(o.docHash, 'sha256')}</div>` : nothing}
     ${o.marks ? nothing : html`<footer class="pow-receipt__sig">
       <span>${o.scheme}</span>
-      ${o.stamp || o.fields ? nothing : html`<span class="pow-pill">Hash only</span>`}
+      ${o.stamp || o.fields ? nothing : html`<span class="pow-pill">${t('Hash only')}</span>`}
     </footer>`}
-    <p class="body-s muted synthetic">${o.note ?? SYNTHETIC}</p>
+    <p class="body-s muted synthetic">${t(o.note ?? SYNTHETIC)}</p>
   </article>`;
 
 /** The tinted top area of a page. */
@@ -88,8 +90,8 @@ export const seal = (docHash: string) => html`<svg class="seal" viewBox="0 0 200
 /** The contract's checks on the receipt, read by the beam. The list ends where the contract stopped. */
 export const scan = (rows: Check[]) => html`<div class="scan whole" id="checks" data-ok=${String(rows.every((r) => r.ok))}>${checks(rows)}<i class="beam" aria-hidden="true"></i></div>`;
 /** Where the USDC is: in the middle while the contract holds it, then with whoever is right. */
-export const track = (usdc: string, end: 'none' | 'buyer' | 'seller', rows = 0) => html`<div class="track" data-end=${end} style=${`--rows:${rows}`} role="img" aria-label=${end === 'none' ? `The contract holds ${money(usdc)} USDC` : `The ${end} has the ${money(usdc)} USDC`}>
-  <span data-who="seller">Seller</span><div class="rail"><b class="coin">${money(usdc).replace(/\.00$/, '')}<small>USDC</small></b></div><span data-who="buyer">Buyer</span></div>`;
+export const track = (usdc: string, end: 'none' | 'buyer' | 'seller', rows = 0) => html`<div class="track" data-end=${end} style=${`--rows:${rows}`} role="img" aria-label=${end === 'none' ? t('The contract holds {usdc} USDC', { usdc: money(usdc) }) : end === 'buyer' ? t('The buyer has the {usdc} USDC', { usdc: money(usdc) }) : t('The seller has the {usdc} USDC', { usdc: money(usdc) })}>
+  <span data-who="seller">${t('Seller')}</span><div class="rail"><b class="coin">${money(usdc).replace(/\.00$/, '')}<small>USDC</small></b></div><span data-who="buyer">${t('Buyer')}</span></div>`;
 
 export type Check = { text: string; why: string; ok: boolean; error?: string; plain?: string };
 /** Rows tick in one by one (CSS delay); the contract stops at the first failure, so do we. */
@@ -106,13 +108,13 @@ export function timeline(list: Step[]) {
   const done = list.filter((s) => s.state === 'done').length;
   const all = done === list.length;
   const fold = all ? done - 1 : done;
-  const short = fold > 1 ? [{ name: `${fold} done`, state: 'done' as const }, ...list.slice(fold)] : list;
+  const short = fold > 1 ? [{ name: t('{n} done', { n: fold }), state: 'done' as const }, ...list.slice(fold)] : list;
   return html`${steps(list, 'wide')}${steps(short, 'narrow')}`;
 }
 
-export const progress = (titles: readonly string[], at: number, busy: boolean) => html`<ol class="progress">${titles.map((t, i) => html`
-  <li data-state=${i < at ? 'done' : i === at && busy ? 'now' : 'todo'}>${i < at ? icon.check() : icon.clock()}<span>${t}</span>
-  <span class="mono-s muted">${i < at ? 'Done' : i === at && busy ? 'Working' : 'Waiting'}</span></li>`)}</ol>`;
+export const progress = (titles: readonly string[], at: number, busy: boolean) => html`<ol class="progress">${titles.map((title, i) => html`
+  <li data-state=${i < at ? 'done' : i === at && busy ? 'now' : 'todo'}>${i < at ? icon.check() : icon.clock()}<span>${t(title)}</span>
+  <span class="mono-s muted">${i < at ? t('Done') : i === at && busy ? t('Working') : t('Waiting')}</span></li>`)}</ol>`;
 
 export const notice = (tone: 'pending' | 'refused' | '', text: string | TemplateResult) =>
   html`<p class="notice body-s" data-tone=${tone} role=${tone === 'refused' ? 'alert' : 'status'}>${text}</p>`;
