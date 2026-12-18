@@ -1,0 +1,77 @@
+{
+  "generated_at": "2026-12-18T17:21:36.460Z",
+  "copy_of": "CB7Z3552EN4TK2EADDPZ7X5FCIPUTQFARXD62ONGM6EOSXQALUUYUBUC",
+  "key_delay": 120,
+  "admin": "GDOXONX3MBDO3SSSG2RFL4XYPGYETXYYNPHVWY62VDPN45O7MUC4MLNU",
+  "guardian": "GARFV7BSLM43OE2DQJV7BE7UINIBM557T7Q2LM7IHXJLLPCHLXA2ACBV",
+  "steps": [
+    {
+      "what": "Give the admin account three signers and switch its own key off",
+      "who": "admin",
+      "tx": "10a4d837bfc6eb8db464d66a38ef90986b733a100d86410de3e4c071d1845466"
+    },
+    {
+      "what": "One person tries to add a bank key",
+      "who": "ana",
+      "refused": "txBadAuth"
+    },
+    {
+      "what": "Two people add it",
+      "who": "ana and bruno",
+      "tx": "3c562c5b28a65b63a8a18073c7e066015e7a0b211a5278125391407d1923796b"
+    },
+    {
+      "what": "A receipt signed with that key, during the waiting time",
+      "who": "anyone",
+      "refused": "KeyNotActive"
+    },
+    {
+      "what": "Two people are fooled into adding the forger’s key",
+      "who": "bruno and carla",
+      "tx": "68f8ffb1c6b0bc7172e6e3e416559341a23bcb62de482bb7fb8ff8a2dd9b1dbe"
+    },
+    {
+      "what": "The guardian sees it waiting and revokes it, alone",
+      "who": "guardian",
+      "tx": "c5946e62639ce6a7b31a20affe5c98203ee834f4d26894309625253f439a4bd3"
+    },
+    {
+      "what": "The bank’s receipt, after the waiting time",
+      "who": "anyone",
+      "ok": "MX_BANXICO"
+    },
+    {
+      "what": "The forger’s receipt",
+      "who": "anyone",
+      "refused": "UnknownKey"
+    },
+    {
+      "what": "Carla loses her key. The other two put Dario in her place",
+      "who": "ana and bruno",
+      "tx": "813d5c0ff4d0e36273bcdba7f6366803bc6ef60ef4e61983dd7c77ab227f321f"
+    },
+    {
+      "what": "Carla’s old key, together with a good one",
+      "who": "ana and carla",
+      "refused": "txBadAuth"
+    }
+  ],
+  "wasm_sha256": "4c775f44f2483261ceb4b328c4e93fc3324caaddacbcbed3cb5f888093b962dc",
+  "engine": "CDCKWCJAJJWPCZFQTWGHV7IHLBJBTAPW7NMWXOH3ATACFWVLI4OTH5CS",
+  "signers_before": {
+    "needs": 2,
+    "signers": [
+      "ana",
+      "bruno",
+      "carla"
+    ]
+  },
+  "signers_after": {
+    "needs": 2,
+    "signers": [
+      "ana",
+      "bruno",
+      "dario"
+    ]
+  }
+}
