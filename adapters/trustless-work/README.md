@@ -1,0 +1,77 @@
+# A bank's signature for Trustless Work escrows
+
+[Trustless Work](https://www.trustlesswork.com) runs escrows on Stellar. Each one names an **approver**, a
+**release signer** and a **dispute resolver**: somebody who looks at the work and says yes. When the work is "send me
+1,500 pesos", that somebody has to look at a bank account.
+
+This contract takes the three roles and looks at the bank's signature instead. Their escrow holds the money and pays it
+out, with their code unchanged. [PoW Engine](../../contracts/engine) checks who signed.
+
+```mermaid
+sequenceDiagram
+  actor S as Seller
+  actor B as Buyer
+  participant T as Trustless Work escrow
+  participant A as This adapter
+  participant E as PoW Engine
+  S->>T: initialize and fund: the adapter decides, the buyer receives
+  B->>A: ready? (simulated)
+  A-->>B: reference to write, USDC to expect
+  Note over B: pays by SPEI, gets the bank's receipt
+  B->>A: prove: the receipt
+  A->>E: did a registered bank sign this?
+  A->>T: approve_milestone, release_funds
+  T->>B: USDC
+```
+
+| What happens | Call | Who gets the USDC |
+|---|---|---|
+| The seller sees the pesos | `confirm`, signed by the seller. No bank data goes on-chain | Buyer |
+| The seller says nothing, or opens a dispute | `prove`, with the bank's receipt. Anyone may send it | Buyer |
+| Nobody paid | The seller opens a dispute in Trustless Work's contract. After `prove_by`, anyone calls `expire` | Seller |
+
+**Seen working:** [three escrows on testnet](TESTNET.md), on a build of Trustless Work's own contract.
+
+## Use it
+
+1. Agree on the terms: both accounts (as `sha256(salt || CLABE)`), the pesos, and three times.
+2. Create a Trustless Work single-release escrow (v2):
+   - `approver`, `release_signer` and `dispute_resolver`: this contract
+   - `receiver`: the buyer. `service_provider` or `platform`: the seller, who then can open a dispute
+   - first milestone's `description`: what `terms_hash(terms)` returns. `platform_fee`: 0
+3. Call `accept(escrow)` once. The seller funds the escrow.
+4. **The buyer simulates `ready(escrow, terms, account, salt)` right before paying, and pays only if it answers.** It
+   checks all of the above, that the money is there, and that `account` is the one in the terms.
+
+## What was hard
+
+- **The terms are in the escrow itself.** Their hash is the milestone's description, which Trustless Work locks once
+  there is money in it. So the adapter stores no terms, and nobody can register false ones.
+- **A copy of an escrow could use up a receipt.** The payment's reference comes from the escrow's address, the adapter
+  keeps each reference for one escrow, and it accepts only Trustless Work's own code, by its hash.
+- **Their fee address comes from the caller.** The adapter fixes it when it is deployed.
+- **A platform could block a payout** by adding a milestone, or by refusing its fee. The buyer answers the first with a
+  dispute, which the receipt resolves. The second is why `ready` refuses a platform fee.
+- **Error numbers start at 101.** Lower ones are Trustless Work's, passed on as they are.
+
+## Limits
+
+- **An example, not a product.** It is not audited and was not reviewed like the main contracts. Trustless Work did not
+  make or check it.
+- **SPEI only,** and single-release escrows only.
+- **No bond.** A buyer who never pays costs the seller time, and Trustless Work's 0.3% on the refund.
+  [PoW Escrow](../../contracts/escrow) makes both sides post one.
+- **A seller who is silent does not lose** here, unlike in PoW Escrow. So a buyer whose seller does not confirm must show the
+  receipt, and it is then public.
+- **More than the agreed amount stays in the escrow** on a normal release. Fund it exactly.
+- The limits of the [key registry](../../SECURITY.md) apply here too.
+
+## Tests
+
+```bash
+cargo test --release -p pow_trustless_work                                  # on a small stand-in
+TW_WASM=/path/to/their/escrow.wasm cargo test --release -p pow_trustless_work  # on their contract
+```
+
+14 tests, `t01` to `t14`. Their repository has no licence file, so none of their code is copied here: ci
+[builds it](../../.github/workflows/trustless-work.yml) from a fixed commit and runs the same tests on it.

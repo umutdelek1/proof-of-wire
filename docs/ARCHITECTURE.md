@@ -15,6 +15,7 @@ flowchart TB
   subgraph apps ["Apps: what does the document say?"]
     X[PoW Escrow]
     M[PoW Mint]
+    A[Trustless Work adapter]
     Y[Your contract]
   end
   subgraph core ["Engine: who signed it?"]
@@ -24,6 +25,7 @@ flowchart TB
   end
   X -- consume --> E
   M -- consume --> E
+  A -- consume --> E
   Y -- consume --> E
   E --> V
   E --> H
@@ -37,7 +39,8 @@ flowchart TB
 | [Verifier](../verifier/cepverify256.c) | RSA-2048 with PKCS#1 v1.5 (SHA-256, SHA-512) and PSS (SHA-256) | Keep any state |
 | [Escrow](../contracts/escrow/src/lib.rs) | Holds the tokens and bonds, reads SPEI receipts and UK payment responses, settles orders | Know who a person is |
 | [Mint](../contracts/mint/src/lib.rs) | Mints against a signed deposit, tracks redemptions, pays defaults from the bond | See the issuer's bank balance |
-| [Reference](../contracts/reference/src/lib.rs) | A small library, used by both apps, for the text that a payment must carry | |
+| [Trustless Work adapter](../adapters/trustless-work) | Approves, releases and resolves an escrow of theirs, by the bank's signature | Hold any money |
+| [Reference](../contracts/reference/src/lib.rs) | A small library, used by all three apps, for the text that a payment must carry | |
 
 ## A disputed order
 
@@ -221,6 +224,8 @@ All three also have `keep_alive()`, with which anyone can pay the storage rent a
 | `AlreadySettled` | | 19 | The redemption is closed |
 | `CapExceeded` | | 21 | Over the daily cap |
 | `NoticeNotOver` | | 22 | The bond withdrawal was not announced, or its notice, or a halt, is not over |
+
+The [Trustless Work adapter](../adapters/trustless-work/src/lib.rs) has its own list too, from 101 on.
 
 The engine has its own list, at the top of [`contracts/engine/src/lib.rs`](../contracts/engine/src/lib.rs).
 

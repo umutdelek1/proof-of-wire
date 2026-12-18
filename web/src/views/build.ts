@@ -26,6 +26,7 @@ export const build = () => html`<section id="build" class="bleed night build" da
     <p>${t('Any Soroban contract can take a bank’s signature as an approval. One call to the engine, and each document counts once.')}</p>
     <p class="muted">${t('The engine tells you who signed. Your contract still has to read the account, the amount and the reference in the document.')}</p>
     <div class="row">${button('primary', copied ? t('Copied') : t('Copy the code'), () => void copy())}${link(`${REPO}/tree/main/examples/bank-approval`, t('Full example with tests'))}</div>
+    <p>${t('It already decides escrows on Trustless Work’s own contract.')} ${link(`${REPO}/tree/main/adapters/trustless-work`, t('See the adapter'))}</p>
     <p>${hash(deployment.contracts.engine, t('engine'))}</p></div>
   <pre tabindex="0" aria-label=${t('Example contract')}><code>${code.split('\n').map(row)}</code></pre>
 </section>`;

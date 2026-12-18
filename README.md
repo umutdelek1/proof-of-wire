@@ -17,7 +17,7 @@ escrowed USDC or mint a peso stablecoin. No oracle, arbiter or screenshot decide
 | **Live demo** | **https://proof-of-wire.vercel.app/** (testnet, no wallet needed) |
 | **Problem** | A blockchain cannot see a bank. So P2P sellers trust screenshots, and stablecoin holders trust a minting key |
 | **For** | People who trade USDC for pesos or pounds, the P2P platforms and escrows that serve them, and stablecoin issuers |
-| **What we built** | A signature engine, an escrow on two bank rails (Mexico and the UK), a peso stablecoin mint, and a web app |
+| **What we built** | A signature engine, an escrow on two bank rails (Mexico and the UK), a peso stablecoin mint, an adapter for Trustless Work escrows, and a web app |
 | **Stellar tools** | Soroban contracts, Stellar Asset Contract, contract auth and events, Stellar SDK, Stellar CLI, Stellar Wallets Kit ([details](#how-it-uses-stellar)) |
 | **Run it** | `cargo test --release` for the contracts, `cd web && npm ci --ignore-scripts && npm run dev` for the site ([details](#run-it)) |
 | **Status** | Working on Stellar **testnet** with **synthetic** bank keys. Not audited, not on mainnet |
@@ -42,7 +42,8 @@ More detail: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) (diagrams, data, eve
 | Is the problem real? | Fake receipts in P2P trades, and stablecoins printed with a stolen key | [The problem](#the-problem), with sources |
 | Why does it need Stellar? | RSA is cheap enough to check inside a contract, and an asset's minting can be handed to one | [How it uses Stellar](#how-it-uses-stellar) |
 | What is new? | The contract checks the bank's own signature. No person or service confirms the payment | [What is different here](#what-is-different-here) |
-| Is the code tested? | 136 contract tests, 622 of 622 Wycheproof vectors, 21 browser tests | [Evidence](#evidence) |
+| Does it work with other Stellar projects? | Yes. It already decides escrows on Trustless Work's own contract, on testnet | [The adapter](#it-already-works-with-trustless-work), [its transactions](adapters/trustless-work/TESTNET.md) |
+| Is the code tested? | 150 contract tests, 622 of 622 Wycheproof vectors, 21 browser tests | [Evidence](#evidence) |
 | What is not real yet? | The banks are simulated. Nothing is audited or on mainnet | [Status](#what-works-today-and-what-comes-next), [limits](#honest-limits) |
 
 ## The problem
@@ -244,11 +245,12 @@ Each claim, and where to check it:
 
 | Claim | Check |
 |---|---|
-| **136 tests pass:** engine 18, escrow 61, mint 46, payment reference 2, verifier harness 5, example for builders 4 | `cargo test --release`, or the [ci runs](https://github.com/umutdelek1/proof-of-wire/actions/workflows/ci.yml) |
+| **150 tests pass:** engine 18, escrow 61, mint 46, payment reference 2, verifier harness 5, example for builders 4, Trustless Work adapter 14 | `cargo test --release`, or the [ci runs](https://github.com/umutdelek1/proof-of-wire/actions/workflows/ci.yml) |
 | **The RSA verifier is correct:** 622 of 622 Google Wycheproof vectors, run inside the Soroban host | [`verifier/harness`](verifier/harness/src/lib.rs) |
 | It agrees with OpenSSL on valid, forged and badly padded signatures: 20,000 compared, 0 differences | [`tools/compare_openssl.py`](tools/compare_openssl.py); ci runs 3,000 |
 | The tests notice bugs: 26 planted in the latest changes, 26 caught | [`tools/mutants.py`](tools/mutants.py) |
 | **The whole product works on testnet:** 21 browser tests, 11 of them on live testnet | [`web/e2e`](web/e2e), [web runs](https://github.com/umutdelek1/proof-of-wire/actions/workflows/pages.yml) |
+| **It works on a contract we did not write:** the adapter's 14 tests, and three escrows on testnet, on Trustless Work's own code | [workflow](.github/workflows/trustless-work.yml), [transactions](adapters/trustless-work/TESTNET.md) |
 | No order loses or creates money: 420,000 random calls against an independent model | `z01` in [`contracts/escrow/src/fuzz.rs`](contracts/escrow/src/fuzz.rs), with `FUZZ=6000` |
 | The mint stays backed by proven deposits and inside its daily cap: 80,000 random calls | `z01` in [`contracts/mint/src/fuzz.rs`](contracts/mint/src/fuzz.rs), with `FUZZ=1000` |
 | The UK JSON reader cannot be tricked: 3,000,000 random and damaged documents against `serde_json` | `z03` in [`contracts/escrow/src/fuzz.rs`](contracts/escrow/src/fuzz.rs), with `FUZZ=3000` |
@@ -274,6 +276,20 @@ Each document counts once per contract. The engine says who signed; your contrac
 and its own reference. [`examples/bank-approval`](examples/bank-approval) is a complete contract with four tests, and
 the [Engine page](https://proof-of-wire.vercel.app/#/engine/build) shows the same code to copy.
 
+### It already works with Trustless Work
+
+[Trustless Work](https://www.trustlesswork.com) runs escrows on Stellar in which named people approve, release and resolve. Our
+[adapter](adapters/trustless-work) takes those three roles and looks at the bank's signature instead. Their contract
+holds the money and is not changed. On testnet:
+
+| Escrow on Trustless Work's contract | Result |
+|---|---|
+| A forged receipt, then the bank's own | [Refused, then released to the buyer](https://stellar.expert/explorer/testnet/tx/7b88589e30a9330cfcc48ae90155e92855ab8150ad17f1d192bd897b7ab62f87) |
+| The seller disputes although the pesos came | [The receipt resolves it for the buyer](https://stellar.expert/explorer/testnet/tx/f550a1ecd96c4933cdd43876e8bace5c99214d13fa06fcfa8bcebeee7040c807) |
+| Nobody pays | [The seller gets the USDC back](https://stellar.expert/explorer/testnet/tx/76a8bc30ffaa51d8ea494a2adfc7561108c01ae0220b8118bf703b623d7b11fd) |
+
+We wrote it from their public code. They did not make or check it, and it has had no outside review.
+
 ## Run it
 
 You need **Rust** (stable) for the contracts and **Node 22** for the site. No keys, accounts or `.env` file: the contracts'
@@ -282,7 +298,7 @@ addresses are in [`deploy/testnet.json`](deploy/testnet.json), and the page fund
 ```bash
 # Contracts: Rust (stable)
 git clone https://github.com/umutdelek1/proof-of-wire && cd proof-of-wire
-cargo test --release             # 136 tests
+cargo test --release             # 150 tests
 cargo test --release a03         # one claim from the table above
 
 # Web app against the live testnet contracts: Node 22
@@ -321,6 +337,7 @@ To deploy your own copy to testnet, see [`deploy/README.md`](deploy/README.md).
 | [`contracts/mint`](contracts/mint) | **PoW Mint.** Deposits, redemptions, the issuer's bond and the daily cap |
 | [`contracts/reference`](contracts/reference) | The rule that makes one payment count for one thing only |
 | [`examples/bank-approval`](examples/bank-approval) | The smallest contract of your own that accepts a bank's signature, with tests |
+| [`adapters/trustless-work`](adapters/trustless-work) | The bank's signature in the roles of a Trustless Work escrow, with tests and testnet transactions |
 | [`verifier`](verifier) | RSA-2048 in C without dependencies, 8 KB of WASM |
 | [`web`](web) | The demo: Vite, TypeScript and lit-html, with no backend |
 | [`deploy`](deploy) | Testnet deployment, recorded transactions and demo bank keys |
@@ -339,15 +356,15 @@ can sign fresh receipts in your browser. They protect nothing.
 | Signature checks in five schemes | The banks: synthetic keys and receipts in the real formats | Mainnet deployment |
 | Escrow on SPEI and UK Faster Payments, with disputes | "USDC": a test asset, not Circle's | Connections to real banks |
 | Mint, redemption, payout proof and default | | On-chain checks of certificate chains |
-| Web app with wallet support | | Hiding the bank document in a dispute |
+| Web app with wallet support | Trustless Work's fee address, in the adapter's run | Hiding the bank document in a dispute |
 | | | A trial with real users |
 
 **Next, in order:**
 1. **Real bank keys.** Register the CEP certificates of Mexican banks, with a delay and several people behind the registry.
 2. **A UK partner.** Only a licensed payment provider receives the bank's signed response.
 3. **A professional audit,** before any real money.
-4. **The engine for other builders.** The [example contract](examples/bank-approval) works today. Next is an adapter, so that other escrows, including ones where a named role approves the
-   release, can accept a bank proof as the approval.
+4. **The engine for other builders.** The [example contract](examples/bank-approval) works today. The [Trustless Work adapter](adapters/trustless-work)
+   does too, for SPEI. Next are the UK rail, a review, and a first platform that wants to use it.
 5. **Privacy.** A zero-knowledge version of the RSA check, so a dispute does not publish the bank document.
 
 ## Honest limits
@@ -390,7 +407,7 @@ on-chain, with names and account numbers. The mint publishes its receipts too. T
 formats today. The other three show that the same engine works for e-invoices from India and Saudi Arabia and for P-256 signatures.
 
 **Does it work with other escrows?** Any Soroban contract can call the engine, and the
-[example](examples/bank-approval) shows how. An adapter for escrows with a named approver is on the roadmap, not built.
+[example](examples/bank-approval) shows how. For Trustless Work escrows there is a [ready adapter](adapters/trustless-work).
 
 ## How it was built
 

@@ -38,7 +38,7 @@ for doc in DOCS:
 
 # Tests by crate, as `cargo test` counts them.
 tests, names = {}, set()
-for src in [*ROOT.glob("contracts/*/src/*.rs"), *ROOT.glob("examples/*/src/*.rs"), *ROOT.glob("verifier/harness/src/*.rs")]:
+for src in [*ROOT.glob("contracts/*/src/*.rs"), *ROOT.glob("examples/*/src/*.rs"), *ROOT.glob("adapters/*/src/*.rs"), *ROOT.glob("verifier/harness/src/*.rs")]:
     crate = src.parent.parent.name
     found = re.findall(r"#\[test\]\s*(?:#\[[^\]]*\]\s*)*(?:pub )?fn (\w+)", src.read_text())
     tests[crate] = tests.get(crate, 0) + len(found)
@@ -46,22 +46,23 @@ for src in [*ROOT.glob("contracts/*/src/*.rs"), *ROOT.glob("examples/*/src/*.rs"
 
 readme = (ROOT / "README.md").read_text()
 for doc in DOCS:
-    crate = doc.parent.name if doc.parent.parent.name == "contracts" else None
+    crate = doc.parent.name if doc.parent.parent.name in ("contracts", "adapters") else None
     for t in re.findall(r"`([a-z]\d\d)`", doc.read_text()):
         if not any(n == t and crate in (None, c) for c, n in names):
             bad.append(f"{doc.relative_to(ROOT)}: no test {t}")
 
-said = re.search(r"\*\*(\d+) tests pass:\*\* engine (\d+), escrow (\d+), mint (\d+), payment reference (\d+), verifier harness (\d+), example for builders (\d+)", readme)
-real = [tests[c] for c in ("engine", "escrow", "mint", "reference", "harness", "bank-approval")]
+said = re.search(r"\*\*(\d+) tests pass:\*\* engine (\d+), escrow (\d+), mint (\d+), payment reference (\d+), verifier harness (\d+), example for builders (\d+), Trustless Work adapter (\d+)", readme)
+real = [tests[c] for c in ("engine", "escrow", "mint", "reference", "harness", "bank-approval", "trustless-work")]
 if not said or [int(x) for x in said.groups()] != [sum(real), *real]:
     bad.append(f"README.md: the tests are {sum(real)}: {real}")
 for n in re.findall(r"(\d+) (?:contract )?tests\b(?= \||,|$)", readme, re.M):
     if int(n) not in (sum(real), *real):
         bad.append(f"README.md: {n} tests?")
-for crate in ("engine", "escrow", "mint"):
-    for n in re.findall(r"(?:^- \*\*|: )(\d+) tests", (ROOT / "contracts" / crate / "README.md").read_text(), re.M):
+for path in ("contracts/engine", "contracts/escrow", "contracts/mint", "adapters/trustless-work"):
+    crate = path.split("/")[1]
+    for n in re.findall(r"(?:^- \*\*|: |^)(\d+) tests", (ROOT / path / "README.md").read_text(), re.M):
         if int(n) != tests[crate]:
-            bad.append(f"contracts/{crate}/README.md: says {n} tests, there are {tests[crate]}")
+            bad.append(f"{path}/README.md: says {n} tests, there are {tests[crate]}")
 
 contracts = json.loads((ROOT / "deploy/testnet.json").read_text())["contracts"]
 for c in ("engine", "verifier", "escrow", "mint"):

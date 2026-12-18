@@ -14,7 +14,7 @@ const entry = (o: Entry) => html`<li><a href=${o.href}>
   <span class="entry__foot">${o.foot}</span>${pill(o.status)}</a></li>`;
 
 const facts: [string, string, string][] = [
-  ['136', m('contract tests'), 'blob/main/SECURITY.md'],
+  ['150', m('contract tests'), 'blob/main/SECURITY.md'],
   ['26 / 26', m('planted bugs caught'), 'blob/main/tools/mutants.py'],
   ['622', m('Wycheproof vectors passed'), 'tree/main/verifier'],
   ['0', m('differences from OpenSSL in 20,000 cases'), 'blob/main/tools/compare_openssl.py'],

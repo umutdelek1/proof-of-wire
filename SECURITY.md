@@ -11,7 +11,8 @@ part in writing them. Its rule was to prove every claim with a test that takes t
   little the bond protects against its own issuer, which we now say plainly below.
 
 Everything listed as closed is kept as a test that must now fail to steal
-(`contracts/*/src/attacks.rs`, names `a..` and `b..`). This is **not** a professional audit, and
+(`contracts/*/src/attacks.rs`, names `a..` and `b..`). The
+[Trustless Work adapter](adapters/trustless-work) came later and was **not** part of these reviews. This is **not** a professional audit, and
 nothing here has held real money.
 
 ## Closed
