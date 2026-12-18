@@ -142,6 +142,8 @@ export const es: Record<string, string> = {
   'Who adds the bank’s key?': '¿Quién agrega la clave del banco?',
   'A signature proves nothing if anyone can register a key. This is the part you have to trust, so here it is, read from the contract just now.': 'Una firma no prueba nada si cualquiera puede registrar una clave. En esta parte tienes que confiar, así que aquí está, leída del contrato ahora mismo.',
   'Admin': 'Administrador', 'Can add a key': 'Puede agregar una clave', 'Guardian': 'Guardián', 'Can revoke a key at once': 'Puede revocar una clave al instante', 'Waiting time for a new key': 'Espera de una clave nueva', '{n} seconds': '{n} segundos',
+  'The admin here is one test key. The same contract also ran with three people: two must sign, and a new key waits.': 'Aquí el administrador es una sola clave de prueba. El mismo contrato también funcionó con tres personas: dos deben firmar y toda clave nueva espera.',
+  'See that run': 'Ver esa prueba',
   'Zero only in this demo. With real banks it must be days, so the guardian can stop a false key.': 'Cero solo en esta demo. Con bancos reales deben ser días, para que el guardián pueda detener una clave falsa.',
   'since {time} UTC': 'desde {time} UTC', 'The forger’s key in our demo': 'La clave del falsificador en la demo', 'The contract does not know it, so nothing it signs counts': 'El contrato no la conoce, así que nada de lo que firme cuenta',
   'It already decides escrows on Trustless Work’s own contract.': 'Ya decide escrows en el propio contrato de Trustless Work.', 'See the adapter': 'Ver el adaptador',

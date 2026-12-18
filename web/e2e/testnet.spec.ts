@@ -152,6 +152,7 @@ test('Registry: the five keys are in the contract, the forger\u2019s is not; a d
   await expect(page.locator('.registered .pow-pill', { hasText: 'Active' })).toHaveCount(5);
   await expect(page.locator('.registered li').last()).toContainText('Not registered');
   await expect(page.locator('.roles')).toContainText('0 seconds');
+  await expect(page.getByRole('link', { name: 'See that run' })).toHaveAttribute('href', /shared-registry\/TESTNET\.md$/);
   await shot(page, 'registry');
 
   await page.setViewportSize({ width: 390, height: 780 }); // and the verdict comes to a phone's screen

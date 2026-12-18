@@ -2,7 +2,7 @@
 import { html } from 'lit-html';
 import { hex, now, registeredKey, registryConfig, type Registry } from '../chain.ts';
 import { keyId } from '../bank.ts';
-import { EXPLORER, roguePem } from '../config.ts';
+import { EXPLORER, REPO, roguePem } from '../config.ts';
 import { m, t } from '../i18n.ts';
 import { refresh } from '../store.ts';
 import { link, pill, seal } from '../ui.ts';
@@ -41,6 +41,7 @@ export function registry() {
         ${role(t('Admin'), t('Can add a key'), c.admin)}${role(t('Guardian'), t('Can revoke a key at once'), c.guardian)}
         <div><dt>${t('Waiting time for a new key')}</dt><dd><b>${t('{n} seconds', { n: delay })}</b>${delay ? '' : html`<span>${t('Zero only in this demo. With real banks it must be days, so the guardian can stop a false key.')}</span>`}</dd></div>
       </dl>
+      <p>${t('The admin here is one test key. The same contract also ran with three people: two must sign, and a new key waits.')} ${link(`${REPO}/blob/main/examples/shared-registry/TESTNET.md`, t('See that run'))}</p>
       <ul class="registered">${KEYS.map((k, i) => { const r = s.rows![i]; return html`<li data-known=${String(!!r)}>${seal(k.id)}
         <span><b>${t(k.name)}</b><code>${r ? r.issuer : `${k.id.slice(0, 8)}…`}</code></span>
         <span class="muted">${r ? t('since {time} UTC', { time: day(r.from) }) : t('The contract does not know it, so nothing it signs counts')}</span>${standing(r)}</li>`; })}</ul>`}

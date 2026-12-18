@@ -27,7 +27,7 @@ escrowed USDC or mint a peso stablecoin. No oracle, arbiter or screenshot decide
 
 **Contents:** [Where to look first](#where-to-look-first) · [Problem](#the-problem) · [How it works](#how-it-works) ·
 [Who could cheat](#who-could-cheat-and-what-stops-them) · [Try it](#try-it-in-two-minutes) · [Stellar](#how-it-uses-stellar) ·
-[Testnet](#deployed-on-stellar-testnet) · [Evidence](#evidence) · [Build on it](#use-it-in-your-own-contract) · [Run it](#run-it) ·
+[Testnet](#deployed-on-stellar-testnet) · [Evidence](#evidence) · [Build on it](#use-it-in-your-own-contract) · [Who would pay](#who-would-pay-for-it) · [Run it](#run-it) ·
 [Status and roadmap](#what-works-today-and-what-comes-next) · [Limits](#honest-limits) · [Questions](#questions-people-ask) ·
 [How it was built](#how-it-was-built)
 
@@ -43,6 +43,7 @@ More detail: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) (diagrams, data, eve
 | Why does it need Stellar? | RSA is cheap enough to check inside a contract, and an asset's minting can be handed to one | [How it uses Stellar](#how-it-uses-stellar) |
 | What is new? | The contract checks the bank's own signature. No person or service confirms the payment | [What is different here](#what-is-different-here) |
 | Does it work with other Stellar projects? | Yes. It already decides escrows on Trustless Work's own contract, on testnet | [The adapter](#it-already-works-with-trustless-work), [its transactions](adapters/trustless-work/TESTNET.md) |
+| Who would pay for it? | Platforms, per dispute solved. Nobody pays today | [The plan](#who-would-pay-for-it) |
 | Is the code tested? | 150 contract tests, 622 of 622 Wycheproof vectors, 21 browser tests | [Evidence](#evidence) |
 | What is not real yet? | The banks are simulated. Nothing is audited or on mainnet | [Status](#what-works-today-and-what-comes-next), [limits](#honest-limits) |
 
@@ -175,6 +176,7 @@ Each row is a test you can run: `cargo test --release o06` runs the test whose n
 | Seller | Marks the receipt as used, so the buyer cannot show it | Each app has its own used list | `a01` |
 | Thief with the mint's admin key | Prints tokens | No key can mint, only a signed deposit | `m03` |
 | Thief with the engine's admin key | Registers a fake bank | The key waits, and the guardian revokes it (needs a delay above 0; the demo uses 0) | `k03`, `m10`, `o13` |
+| Thief with one of three registry keys | Registers a fake bank, when the admin needs two of three signatures | The network refuses the transaction: `txBadAuth` | [Run on testnet](examples/shared-registry/TESTNET.md), on a second copy of the engine |
 | Thief with one of the two engine roles | Takes over the registry | Changing roles needs both signatures | `k15` |
 
 What these rules do **not** stop is in [Honest limits](#honest-limits).
@@ -290,6 +292,24 @@ holds the money and is not changed. On testnet:
 
 We wrote it from their public code. They did not make or check it, and it has had no outside review.
 
+## Who would pay for it
+
+Nobody pays today: the contracts take no fee. This is the plan we would test first. The prices are our guesses, next to what
+similar services take.
+
+| Who pays | For what | First price to test | What others take |
+|---|---|---|---|
+| **A P2P platform or escrow service** | A dispute settled by the bank's signature, not by its staff | 1 USDC per proven dispute | Stripe charges businesses in Mexico [150 pesos per card dispute](https://stripe.com/en-mx/pricing) |
+| **People who trade on our own escrow** | A completed order | 0.3% | Trustless Work takes [0.3% of released funds](https://docs.trustlesswork.com/trustless-work/technology-overview/escrow-lifecycle/release-phase). Binance P2P charged advertisers [0 to 0.35%](https://www.binance.com/en-BH/support/announcement/binance-p2p-will-update-maker-fees-for-17-fiat-markets-6634ad20203945539ce9c730311dcb30) in 2023 |
+| **A stablecoin issuer** | Minting tied to bank receipts | To agree with the first issuer | |
+
+- **The first customer is a platform that already has trades.** 1,000 orders of 300 USDC a month on our own escrow would bring
+  900 USDC at 0.3%. That is an example, not a forecast, and it does not pay for an audit.
+- **Running it costs little.** Proving a SPEI dispute cost 0.011 XLM on testnet, and there is no server. The real costs are the people
+  who check and look after the bank keys, an audit, and legal advice in each country.
+- **The engine stays free.** The code is MIT, and any contract can call it.
+- **Not built:** a fee in the escrow. It needs a new version of the contract, and another review.
+
 ## Run it
 
 You need **Rust** (stable) for the contracts and **Node 22** for the site. No keys, accounts or `.env` file: the contracts'
@@ -337,6 +357,7 @@ To deploy your own copy to testnet, see [`deploy/README.md`](deploy/README.md).
 | [`contracts/mint`](contracts/mint) | **PoW Mint.** Deposits, redemptions, the issuer's bond and the daily cap |
 | [`contracts/reference`](contracts/reference) | The rule that makes one payment count for one thing only |
 | [`examples/bank-approval`](examples/bank-approval) | The smallest contract of your own that accepts a bank's signature, with tests |
+| [`examples/shared-registry`](examples/shared-registry) | Three people behind the bank keys instead of one, run on testnet |
 | [`adapters/trustless-work`](adapters/trustless-work) | The bank's signature in the roles of a Trustless Work escrow, with tests and testnet transactions |
 | [`verifier`](verifier) | RSA-2048 in C without dependencies, 8 KB of WASM |
 | [`web`](web) | The demo: Vite, TypeScript and lit-html, with no backend |
@@ -361,6 +382,7 @@ can sign fresh receipts in your browser. They protect nothing.
 
 **Next, in order:**
 1. **Real bank keys.** Register the CEP certificates of Mexican banks, with a delay and several people behind the registry.
+   [That setup already ran on testnet](examples/shared-registry), with invented people.
 2. **A UK partner.** Only a licensed payment provider receives the bank's signed response.
 3. **A professional audit,** before any real money.
 4. **The engine for other builders.** The [example contract](examples/bank-approval) works today. The [Trustless Work adapter](adapters/trustless-work)
@@ -372,7 +394,8 @@ can sign fresh receipts in your browser. They protect nothing.
 The full list is in [`SECURITY.md`](SECURITY.md). The ones that matter most:
 
 - **You trust the key registry.** An admin adds bank keys and a guardian can revoke them. Every registered bank is
-  believed about every account, not only its own customers'.
+  believed about every account, not only its own customers'. The demo's admin is one test key. The same contract
+  [also ran with three people](examples/shared-registry), two of whom must sign.
   The site shows this registry as the contract has it:
 
   [![Who adds the bank's key: the admin, the guardian, a waiting time of 0 in this demo, five active keys, and the forger's key, not registered](docs/keys.jpg)](https://proof-of-wire.vercel.app/#/engine/keys)

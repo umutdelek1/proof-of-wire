@@ -58,7 +58,8 @@ Those with a test are pinned by one named `l..`.
 
 - **The engine's admin and guardian are trusted.** The admin registers bank keys behind a delay;
   the guardian can revoke one at once. Revoking a *genuine* key while a dispute or redemption is
-  open makes the honest side lose it (l08, l07). On testnet the delay is 0.
+  open makes the honest side lose it (l08, l07). On testnet the delay is 0 and the admin is one key.
+  A [second copy of the engine](examples/shared-registry) ran with a delay and an admin that needs two of three signatures.
 - **A buyer must check the seller's account before paying** (l15). The order holds only a hash of it.
   `pays_to` answers the question; a buyer who skips it can pay an account no receipt will match.
 - **Every registered bank is believed about every account.** In Mexico the receiving bank signs the
