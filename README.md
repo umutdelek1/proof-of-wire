@@ -40,9 +40,10 @@ them. It happened twice in 2026:
 The missing piece is the same in both cases, and banks already produce it:
 - **Mexico:** every credited SPEI transfer has an electronic receipt, the CEP, with
   [a certificate number and a digital seal](https://www.banxico.org.mx/servicios/mi-spei_-transferencias-ban.html).
-  The receiving bank signs it and Banco de México publishes it.
-- **UK:** the Open Banking standard puts [a signature on payment messages](https://openbankinguk.github.io/knowledge-base-pub/standards/general/message-sign.html),
-  including the bank's response.
+  The receiving bank signs it, as the receipt itself states ("firma provista por la institución receptora del pago"), and
+  Banco de México publishes it.
+- **UK:** the Open Banking standard lists the bank's answer about a payment as
+  [a signed response](https://openbankinguk.github.io/test-toc-links/v4.0/resources-and-data-models/pisp/domestic-payments.html).
 
 ## How it works
 
@@ -78,7 +79,7 @@ issuer's USDC bond, and an account's first default halts minting.
 |---|---|
 | P2P platform | The platform's staff, looking at screenshots |
 | Escrow with named approvers | The people or service given the approver role |
-| [Peer, formerly ZKP2P](https://iptf.ethereum.org/vendors/peer/) | An off-chain attestation service that checks zkTLS proofs; the contract checks the service's signature |
+| [Peer, formerly ZKP2P](https://ethsystems.org/vendors/peer/) | An off-chain attestation service that checks zkTLS proofs; the contract checks the service's signature |
 | **Proof of Wire** | **The bank's own signature, checked by the contract.** You still trust whoever registers the bank keys |
 
 ## Try it in two minutes
@@ -96,7 +97,9 @@ at all: pick one of four receipts, real, half paid, paid by a stranger or edited
 3. **Mint:** launch your own stablecoin and keep its admin key. Then try to sign your own deposit, edit an amount,
    reuse a receipt or take the bond. All four are refused.
 4. **Engine:** verify one document for each of five signature schemes, then the same document with one bit flipped.
-5. **Who adds the bank's key:** on the [Engine page](https://proof-of-wire.vercel.app/#/engine/keys), the key registry read
+5. **Share an order:** the link of any order opens in any browser, for example
+   [order 2](https://proof-of-wire.vercel.app/#/order/2). How it ended is read from the contracts, not from this site.
+6. **Who adds the bank's key:** on the [Engine page](https://proof-of-wire.vercel.app/#/engine/keys), the key registry read
    live from the contract: who can add a key, who can revoke one, and that the forger's key is not in it.
 
 The whole site is also [in Spanish](https://proof-of-wire.vercel.app/?lang=es).
@@ -234,7 +237,7 @@ can sign fresh receipts in your browser. They protect nothing.
 1. **Real bank keys.** Register the CEP certificates of Mexican banks, with a delay and several people behind the registry.
 2. **A UK partner.** Only a licensed payment provider receives the bank's signed response.
 3. **A professional audit,** before any real money.
-4. **The engine for other builders.** An adapter so that other escrows, including ones where a named role approves the
+4. **The engine for other builders.** The [example contract](examples/bank-approval) works today. Next is an adapter, so that other escrows, including ones where a named role approves the
    release, can accept a bank proof as the approval.
 5. **Privacy.** A zero-knowledge version of the RSA check, so a dispute does not publish the bank document.
 
