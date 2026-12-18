@@ -1,4 +1,4 @@
-# Proof of Wire
+# <img src="design/logos/pow-app-icon.svg" alt="" width="44" align="top"> Proof of Wire
 
 **The bank already signed it. Stellar checks it.**
 

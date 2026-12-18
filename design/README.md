@@ -30,7 +30,7 @@ Two themes from one token set: **Paper** (`light`, the default for the app and d
 - **Text:**
   - Body text is `ink` and secondary text is `ink-muted`, on any surface.
   - Links and emphasized figures are `accent-text`.
-- **Brand:** `accent` yellow fills the primary button, and draws the wire and the logo on black. Thin strokes on light use `accent-line`; the logo on light is ink. Keep yellow to at most about 10% of a screen.
+- **Brand:** `accent` yellow fills the primary button, and draws the wire and the logo's tick on black. Thin strokes on light use `accent-line`; the logo on light is ink, with a darker yellow tick. Keep yellow to at most about 10% of a screen.
 - **Verdicts:**
   - `verified` on `verified-soft`: released, minted, check passed.
   - `pending` on `pending-soft`: claimed, challenged, countdowns.
@@ -74,10 +74,12 @@ Two themes from one token set: **Paper** (`light`, the default for the app and d
 - No emoji, no flags (use two-letter codes `MX` and `UK` in the `RailBadge`), and no 3D or illustrated icons.
 
 ## Logo
+- **What it is:** a W for Wire, in two strokes. The thin one is handwriting: the bank's signature. The bold yellow one is a tick: Stellar's check. They are the two halves of the tagline, and the tick always lies over the signature.
 - **Files:** use `pow-mark.svg` on Paper, `pow-mark-on-dark.svg` on Ink, and `pow-app-icon.svg` for favicons, avatars and the video end card (see `logos/`).
 - **Lockup:** the mark plus the wordmark "Proof of Wire" in `display` 600, `ink`, gap `space-2`.
-- **Spacing:** clear space equals the seal's radius on every side. Minimum size 20px.
-- Never recolour, outline, rotate or shadow the mark.
+- **Spacing:** clear space equals half the mark's height on every side. Minimum size 20px, or 16px as the app icon.
+- **Motion:** it may write itself once, when a page opens: the signature in 1 s, then the tick in 0.35 s. Never in a loop.
+- Never recolour, outline, rotate or shadow the mark, and never show one stroke without the other.
 
 ## Motion
 - Motion means *a proof travelling*. Allow it only on these moments:
@@ -200,8 +202,8 @@ The escrow timeline draws an order's life as a wire: done steps are filled in `a
 
 The wordmark lockup is the mark plus "Proof of Wire" set live in `display` 600; use it in the app header, the deck title slide and the video end card.
 
-**Markup:** `<span class="pow-wordmark"><img src="pow-mark.svg" alt="">Proof of Wire</span>` (28px mark at 24px type; scale both together).
+**Markup:** `<span class="pow-wordmark"><img src="pow-mark.svg" alt="">Proof of Wire</span>` (36px mark at 24px type; scale both together).
 
 - Paper theme: `pow-mark.svg`; Ink theme: `pow-mark-on-dark.svg` (see Logos). The text is `ink` and follows the theme.
 - App icon (`pow-app-icon.svg`) stands alone: favicon, wallet dialogs, avatar. Never place the wordmark next to the app icon.
-- Clear space: the seal's radius on all sides. Never set the name in another face, never all caps, never "PoW" in place of the full name in user-facing copy.
+- Clear space: half the mark's height on all sides. Never set the name in another face, never all caps, never "PoW" in place of the full name in user-facing copy.
