@@ -1,0 +1,35 @@
+name: film
+
+# Films the live site for the demo video. Only on this branch; nothing here is merged.
+on:
+  push:
+    branches: [demo-video]
+    paths: ["web/film/**", ".github/workflows/film.yml"]
+
+jobs:
+  film:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps chromium && (which ffmpeg || sudo apt-get install -y ffmpeg)
+      - name: Film
+        run: |
+          for s in home evidence build spei uk mint; do
+            for try in 1 2 3; do timeout 600 node film/film.mjs $s && break; echo "again: $s"; sleep 20; done
+          done
+          ls -la film/out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: film
+          path: web/film/out
