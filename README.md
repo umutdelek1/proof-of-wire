@@ -10,6 +10,8 @@ Proof of Wire lets a Stellar smart contract check that a bank transfer really ha
 sign digital records of transfers. Our Soroban contracts verify that signature themselves, then release
 escrowed USDC or mint a peso stablecoin. No oracle, arbiter or screenshot decides.
 
+[![The first page of the demo: a bank receipt, read line by line by the contract, is verified, and 300 USDC goes to the buyer](docs/home.jpg)](https://proof-of-wire.vercel.app/)
+
 | | |
 |---|---|
 | **Live demo** | **https://proof-of-wire.vercel.app/** (testnet, no wallet needed) |
@@ -72,6 +74,12 @@ it was not used before. On the UK rail the bank must also say that the payment h
 **PoW Mint** uses the same proof the other way round. A signed deposit receipt is the only way to mint, and the
 amount is read from the receipt. If the issuer does not pay a redemption in time, the holder is paid from the
 issuer's USDC bond, and an account's first default halts minting.
+
+Two disputes on testnet, as the live site shows them:
+
+| A forged receipt: refused, the seller is refunded | The receipt the bank signed: verified, the buyer is paid |
+|---|---|
+| [![Order 3: every fact is right, but the last check, signed by the bank, fails with BadSignature](docs/forged.jpg)](https://proof-of-wire.vercel.app/#/recorded/3) | [![Order 2: all eight checks pass and the USDC goes to the buyer](docs/proven.jpg)](https://proof-of-wire.vercel.app/#/order/2) |
 
 ### What is different here
 
@@ -219,6 +227,7 @@ To deploy your own copy to testnet, see [`deploy/README.md`](deploy/README.md).
 | [`deploy`](deploy) | Testnet deployment, recorded transactions and demo bank keys |
 | [`vectors`](vectors) | Synthetic receipts, Google Wycheproof vectors, and one public sandbox e-invoice from India |
 | [`tools`](tools) | Comparison with OpenSSL, and planted bugs |
+| [`docs`](docs) | The pictures in this README, taken from the live site on 18 December 2026 |
 | [`design`](design) | Colours, type, components and logos |
 
 The private keys in `deploy/demo-bank` are **public on purpose**. They play the banks on testnet, so that the demo
@@ -247,6 +256,9 @@ The full list is in [`SECURITY.md`](SECURITY.md). The ones that matter most:
 
 - **You trust the key registry.** An admin adds bank keys and a guardian can revoke them. Every registered bank is
   believed about every account, not only its own customers'.
+  The site shows this registry as the contract has it:
+
+  [![Who adds the bank's key: the admin, the guardian, a waiting time of 0 in this demo, five active keys, and the forger's key, not registered](docs/keys.jpg)](https://proof-of-wire.vercel.app/#/engine/keys)
 - **You trust the mint's issuer with the pesos.** The contract sees deposits and payouts, not the bank balance. The
   bond deters, but does not fully cover.
 - **A buyer must check the seller's account before paying.** The order stores only its hash. `pays_to` on the
