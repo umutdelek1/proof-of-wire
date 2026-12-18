@@ -5,7 +5,7 @@ name: web
 on:
   push:
     branches: [main]
-    paths: ["web/**", "design/**", "vectors/engine_vectors.txt", "deploy/testnet.json", "deploy/bank.mjs", "deploy/demo-bank/**", ".github/workflows/pages.yml"]
+    paths: ["web/**", "examples/bank-approval/src/lib.rs", "design/**", "vectors/engine_vectors.txt", "deploy/testnet.json", "deploy/bank.mjs", "deploy/demo-bank/**", ".github/workflows/pages.yml"]
   workflow_run:
     workflows: [testnet]
     types: [completed]

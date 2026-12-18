@@ -46,7 +46,7 @@ export const es: Record<string, string> = {
   // statuses and stamps
   'Open': 'Abierta', 'Taken': 'Tomada', 'Paid': 'Pagada', 'Claimed': 'Reclamada', 'Challenged': 'Impugnada', 'Proven': 'Probada', 'Released': 'Liberada', 'Refunded': 'Reembolsada',
   'Minted': 'Emitido', 'Verified': 'Verificado', 'Refused': 'Rechazado', 'Not run': 'Sin ejecutar', 'Active': 'Activa', 'Not active yet': 'Aún no activa', 'Not registered': 'No registrada',
-  'Forged': 'Falsificado', 'Wrong payer': 'Otro pagador', 'Wrong amount': 'Monto incorrecto', 'Not settled': 'Sin liquidar', 'Wrong reference': 'Otra referencia', 'Too late': 'Fuera de plazo',
+  'Forged': 'Falsificado', 'Wrong payer': 'Otro pagador', 'Wrong amount': 'Otro monto', 'Not settled': 'Sin liquidar', 'Wrong reference': 'Otra referencia', 'Too late': 'Fuera de plazo',
 
   // new order
   'Bank rail': 'Red bancaria', 'Signed by the payer’s bank': 'Firmado por el banco que paga', 'Signed by the receiving bank': 'Firmado por el banco que recibe',
