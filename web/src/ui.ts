@@ -12,7 +12,8 @@ export const icon = {
   clock: () => line(svg`<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>`),
   arrow: () => line(svg`<path d="M5 12h14M12 5l7 7-7 7"/>`),
   external: () => line(svg`<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>`),
-  seal: () => line(svg`<path d="M2 12h5"/><circle cx="14.5" cy="12" r="7.5"/><path d="m11.5 12.2 2.2 2.2 4-4.4"/>`),
+  /** The logo in one colour: "prove it with the bank's signature". */
+  seal: () => line(svg`<g transform="scale(.375)" stroke-width="5.6"><path d="M4.5 20C6 35 8.5 50 14.5 50C24 50 36.5 32 36.5 18C36.5 10.5 32.5 7 28 7C23 7 19.5 11 19.5 17.5C19.5 25 23 31.5 27 37.5"/><path stroke-width="7.5" d="M30.5 40.5L39.5 53L59 11.5"/></g>`),
 };
 
 export const money = (v: string) => {

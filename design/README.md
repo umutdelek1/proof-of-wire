@@ -70,7 +70,7 @@ Two themes from one token set: **Paper** (`light`, the default for the app and d
 ## Iconography
 - Use 24px-grid line icons, 2px stroke, round caps and joins, drawn in `currentColor`, shown at 14–18px.
 - Use Lucide (pin `lucide@0.460.0` from jsDelivr if a package is needed) or inline SVG in that style.
-- Core set: check (verified), x (refused), clock (pending), arrow-right (navigation), copy, external-link, and the **seal** (a short wire entering a ring with a check), which means "prove with the bank's signature".
+- Core set: check (verified), x (refused), clock (pending), arrow-right (navigation), copy, external-link, and the **seal** (the logo in one colour), which means "prove with the bank's signature".
 - No emoji, no flags (use two-letter codes `MX` and `UK` in the `RailBadge`), and no 3D or illustrated icons.
 
 ## Logo
