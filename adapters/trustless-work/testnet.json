@@ -1,0 +1,136 @@
+{
+  "generated_at": "2026-12-18T13:57:47.738Z",
+  "engine": "CB7Z3552EN4TK2EADDPZ7X5FCIPUTQFARXD62ONGM6EOSXQALUUYUBUC",
+  "adapter": "CCPGFRDTUGS6OS6PU3NE3C36ZQ77Q6ITETAXW6A3M7B2XWKWDL5DOLIA",
+  "usdc_sac": "CAO4M4YWJZAWCBETFDENN7OQXIWBB535ZFO763FP4DXP27IRC45G7ZTT",
+  "trustless_work": {
+    "repo": "https://github.com/Trustless-Work/trustlesswork-smart-contract-stellar",
+    "commit": "ec4182547a0258d4f81694fa596ab90c11a06bd0",
+    "wasm_sha256": "934f014cd1f85ac1aabf165e57991c5527da5a8542eef8cbf7d2e9ba30f92f2e"
+  },
+  "flows": [
+    {
+      "name": "A forged receipt is refused, then the bank’s own releases the escrow",
+      "steps": [
+        {
+          "fn": "initialize_escrow",
+          "who": "platform, on Trustless Work",
+          "cpu": 935281,
+          "tx": "9fda6e63d74650d4b5873e5e935daa1870f7dda15af7b7465e058ee57fbb342b"
+        },
+        {
+          "fn": "accept",
+          "who": "anyone, on the adapter",
+          "cpu": 755568,
+          "tx": "1880889fefc649c91172c19c775514ba017964cf032db01be9a8e2bba64fd835"
+        },
+        {
+          "fn": "fund_escrow",
+          "who": "seller, on Trustless Work",
+          "cpu": 1133294,
+          "tx": "625dbc378d71b7981209ae1ce8d37ff0d78b02d86e11a098dd771255a4c294d6"
+        },
+        {
+          "fn": "prove",
+          "who": "anyone, on the adapter",
+          "refused": "BadSignature"
+        },
+        {
+          "fn": "prove",
+          "who": "anyone, on the adapter",
+          "cpu": 30826738,
+          "tx": "7b88589e30a9330cfcc48ae90155e92855ab8150ad17f1d192bd897b7ab62f87"
+        }
+      ],
+      "escrow": "CD5A5JSZW7B4UKHKMY43RJGQTKFFYCZ57WQD2TVBBBH3NARG4Q7VNYEV",
+      "reference": "BYBUPHJXQLFMM0",
+      "final": "released",
+      "buyer_usdc": 299.1,
+      "seller_usdc": 1700
+    },
+    {
+      "name": "The seller disputes although the pesos came: the receipt resolves it for the buyer",
+      "steps": [
+        {
+          "fn": "initialize_escrow",
+          "who": "platform, on Trustless Work",
+          "cpu": 935281,
+          "tx": "227251d61e820d70bdf8f6121e3ce0af88ce60852cbfb3974c9121cd96fb3fe3"
+        },
+        {
+          "fn": "accept",
+          "who": "anyone, on the adapter",
+          "cpu": 755568,
+          "tx": "4cbe43385888d1250528d8710d7750f18e61fbbfe4b133f820542fc58ba561a6"
+        },
+        {
+          "fn": "fund_escrow",
+          "who": "seller, on Trustless Work",
+          "cpu": 1133294,
+          "tx": "c7c61a444773113324daa4254524dabce4428dfcb405a7469d1d899d062a728a"
+        },
+        {
+          "fn": "dispute_escrow",
+          "who": "seller, on Trustless Work",
+          "cpu": 898984,
+          "tx": "9a4aea069d714517f2a9a3cde1afeaad3294105012815ac6fd9bea2ec54e120d"
+        },
+        {
+          "fn": "prove",
+          "who": "anyone, on the adapter",
+          "cpu": 30294433,
+          "tx": "f550a1ecd96c4933cdd43876e8bace5c99214d13fa06fcfa8bcebeee7040c807"
+        }
+      ],
+      "escrow": "CD6R7NI5VNR7Z2XYDSEIZ6GYX5QC44DP6CHEXPYX7FDUJPXGPUWLD2JW",
+      "reference": "BYBWNZUMGEDKO0",
+      "final": "resolved",
+      "buyer_usdc": 598.2,
+      "seller_usdc": 1400
+    },
+    {
+      "name": "Nobody pays: the seller gets the USDC back (two minutes here, so that it fits in a test)",
+      "steps": [
+        {
+          "fn": "initialize_escrow",
+          "who": "platform, on Trustless Work",
+          "cpu": 935281,
+          "tx": "fa1b1123f009cf5dfe7a5d1df635088d04fc8a661f4abcfeed04168c1fd7f505"
+        },
+        {
+          "fn": "accept",
+          "who": "anyone, on the adapter",
+          "cpu": 755568,
+          "tx": "d163d1a41ae866c9c9115ae19df485c13ff7ef01c7a4600c757fe7b61c3a5e95"
+        },
+        {
+          "fn": "fund_escrow",
+          "who": "seller, on Trustless Work",
+          "cpu": 1133294,
+          "tx": "e8f230a12b788c988276e138072b8b9f6f1b8b96e0e801ac429d3709d1f15e60"
+        },
+        {
+          "fn": "dispute_escrow",
+          "who": "seller, on Trustless Work",
+          "cpu": 898984,
+          "tx": "b3af54ea4a7c0083c40c58a5cfd0bd787ad9b99b1fec7d000955c17168e8642c"
+        },
+        {
+          "fn": "expire",
+          "who": "anyone, on the adapter",
+          "refused": "TooEarly"
+        },
+        {
+          "fn": "expire",
+          "who": "anyone, on the adapter",
+          "cpu": 2806707,
+          "tx": "76a8bc30ffaa51d8ea494a2adfc7561108c01ae0220b8118bf703b623d7b11fd"
+        }
+      ],
+      "escrow": "CCYTSWDNISPHOI5YKO65O7ZRLJXUQZQFBZGGJSQNLTTTUJUYGTLJZIHD",
+      "final": "resolved",
+      "buyer_usdc": 598.2,
+      "seller_usdc": 1399.1
+    }
+  ]
+}
