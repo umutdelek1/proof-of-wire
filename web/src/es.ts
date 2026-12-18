@@ -4,7 +4,7 @@ export const es: Record<string, string> = {
   // header, footer
   'Skip to content': 'Saltar al contenido', 'Main': 'Principal', 'Language': 'Idioma', 'Orders': 'Órdenes', 'Mint': 'Emisión', 'Engine': 'Motor',
   'Connect wallet': 'Conectar wallet', 'Disconnect': 'Desconectar', 'Disconnecting': 'Desconectando', 'Source code': 'Código fuente',
-  'Paper theme': 'Tema claro', 'Ink theme': 'Tema oscuro', 'Reset demo accounts': 'Reiniciar cuentas de prueba',
+  'Light theme': 'Tema claro', 'Dark theme': 'Tema oscuro', 'Reset demo accounts': 'Reiniciar cuentas de prueba',
   'Forget the demo accounts, orders and mint kept in this browser?': '¿Borrar las cuentas de prueba, las órdenes y la emisión guardadas en este navegador?',
   'Stellar testnet only. Bank keys, accounts and payments are synthetic. Contracts deployed {date}.': 'Solo en la testnet de Stellar. Las claves bancarias, las cuentas y los pagos son sintéticos. Contratos desplegados el {date}.',
 
@@ -24,8 +24,8 @@ export const es: Record<string, string> = {
   'The bank never signed this version. The seller keeps the USDC.': 'El banco nunca firmó esta versión. El vendedor conserva los USDC.',
   'Your orders': 'Tus órdenes', 'Order {id}': 'Orden {id}', 'Order {id}, in progress': 'Orden {id}, en curso',
   'One engine, five kinds of signature': 'Un motor, cinco tipos de firma', 'Verify them': 'Verificarlas', 'Use it in your contract': 'Úsalo en tu contrato',
-  'Mexico, SPEI receipt': 'México, comprobante SPEI', 'UK, Open Banking': 'Reino Unido, Open Banking', 'India, e-invoice': 'India, factura electrónica',
-  'Saudi Arabia, e-invoice': 'Arabia Saudita, factura electrónica', 'P-256 bank message': 'Mensaje bancario P-256',
+  'Mexico': 'México', 'UK': 'Reino Unido', 'India': 'India',
+  'Saudi Arabia': 'Arabia Saudita', 'Bank APIs': 'APIs bancarias', 'P-256 bank message': 'Mensaje bancario P-256',
   'Pesos in the bank, pesos on Stellar. The admin key cannot print more.': 'Pesos en el banco, pesos en Stellar. La clave de administrador no puede emitir más.',
   'in the bank': 'en el banco', 'minted': 'emitidos', 'equals': 'igual a', 'Try to break it': 'Intenta romperlo',
   'Already settled on testnet': 'Ya liquidadas en testnet', 'Do not trust this page. Check it.': 'No confíes en esta página. Compruébalo.',

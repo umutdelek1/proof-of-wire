@@ -81,3 +81,12 @@ test('the example for builders is the tested file', async ({ page }) => {
   await expect(page.locator('#build')).toBeInViewport();
   await expect(page.locator('#build pre')).toContainText('engine.consume(&me, &key_id, &signed, &sig)');
 });
+
+test('on a phone, choosing a receipt brings the answer on screen', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.goto('./');
+  await expect(page.locator('.answer')).not.toBeInViewport();
+  await page.getByRole('button', { name: 'Edited receipt' }).click();
+  await expect(page.locator('.answer')).toContainText('The seller keeps the USDC');
+  await expect(page.locator('.answer')).toBeInViewport({ ratio: 1 });
+});

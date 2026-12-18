@@ -7,7 +7,7 @@ import { feedback, job, run } from '../job.ts';
 import { SCENARIOS, askAccount, buyerBond, challenge, challengeBond, checklist, claim, confirm, finalize, pay, prove, stamp, take, terminal } from '../orders.ts';
 import { WINDOW } from '../config.ts';
 import { refresh, state, type Order, type Scenario } from '../store.ts';
-import { amounts, button, checks, clock, countdown, fromUnits, icon, mask, money, notice, pill, rail, receipt, stage, timeline, track, type Step } from '../ui.ts';
+import { amounts, button, checks, clock, countdown, fromUnits, icon, mask, money, notice, pill, rail, receipt, reveal, stage, timeline, track, type Step } from '../ui.ts';
 import { signer, txTable } from './shared.ts';
 import { t, th } from '../i18n.ts';
 
@@ -27,6 +27,9 @@ export function steps(o: Order, brief = false): Step[] {
   };
   return names.map((name, i) => ({ name: t(name), state: i < at ? 'done' as const : i === at ? 'now' as const : undefined, note: note(i) }));
 }
+
+/** The verdict is on the receipt, so show the receipt. */
+const tryProof = async (o: Order, forged: boolean) => { await prove(o, forged); reveal('.pow-receipt'); };
 
 type Panel = { title: string; who?: TemplateResult; text: TemplateResult | string; extra?: TemplateResult | string; actions?: TemplateResult };
 const busyText = (who: string, text: string) => (isWallet(who) ? `${text}. ${t('Check your wallet for a signature')}` : text);
@@ -85,8 +88,8 @@ function panel(o: Order): Panel {
     return {
       title: t('The buyer proves the payment'), who: buyer, extra: chip,
       text: o.verdicts.length ? t('Forgery refused. Now show the receipt the bank signed.') : t('Show the receipt the bank signed, or try a forged one first.'),
-      actions: html`${button('primary', t('Prove payment'), () => run(busyText(o.buyer, t('Checking the bank’s signature on testnet')), () => prove(o, false)), { disabled: off, icon: icon.seal() })}
-        ${o.verdicts.length ? '' : button('secondary', t('Try a forged signature'), () => run(t('Trying the forged signature'), () => prove(o, true)), { disabled: off })}`,
+      actions: html`${button('primary', t('Prove payment'), () => run(busyText(o.buyer, t('Checking the bank’s signature on testnet')), () => tryProof(o, false)), { disabled: off, icon: icon.seal() })}
+        ${o.verdicts.length ? '' : button('secondary', t('Try a forged signature'), () => run(t('Trying the forged signature'), () => tryProof(o, true)), { disabled: off })}`,
     };
   }
   const again = html`<a class="pow-btn pow-btn--primary as-button" href="#/new">${t('Open another order')}</a>`;

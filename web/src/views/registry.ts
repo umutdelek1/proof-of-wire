@@ -2,17 +2,13 @@
 import { html } from 'lit-html';
 import { hex, now, registeredKey, registryConfig, type Registry } from '../chain.ts';
 import { keyId } from '../bank.ts';
-import { EXPLORER, deployment, roguePem } from '../config.ts';
+import { EXPLORER, roguePem } from '../config.ts';
 import { m, t } from '../i18n.ts';
 import { refresh } from '../store.ts';
 import { link, pill, seal } from '../ui.ts';
+import { KINDS } from './shared.ts';
 
-const K = deployment.keys;
-const KEYS = [
-  { name: m('Mexico, SPEI receipt'), scheme: 'RS512', id: K.mx_demo_banxico.key_id }, { name: m('UK, Open Banking'), scheme: 'PS256', id: K.gb_demo_bank.key_id },
-  { name: m('India, e-invoice'), scheme: 'RS256', id: K.in_irp.key_id }, { name: m('Saudi Arabia, e-invoice'), scheme: 'ES256K', id: K.sa_zatca.key_id },
-  { name: m('P-256 bank message'), scheme: 'ES256', id: K.es256.key_id }, { name: m('The forger’s key in our demo'), scheme: 'RS512', id: '' },
-];
+const KEYS: { name: string; id: string }[] = [...Object.values(KINDS).map((k) => ({ name: k.place, id: k.id })), { name: m('The forger’s key in our demo'), id: '' }];
 type Row = { issuer: string; from: number } | null;
 const s: { config?: Registry; rows?: Row[]; state: 'idle' | 'reading' | 'ready' | 'unavailable' } = { state: 'idle' };
 

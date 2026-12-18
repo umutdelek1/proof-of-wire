@@ -57,7 +57,7 @@ function draw() {
     <footer class="foot"><div class="wrap">
       <p class="body-s muted">${t('Stellar testnet only. Bank keys, accounts and payments are synthetic. Contracts deployed {date}.', { date: deployment.generated_at.slice(0, 10) })}</p>
       ${link(REPO, t('Source code'))}
-      ${button('ghost', t(dark ? 'Paper theme' : 'Ink theme'), () => { state.theme = dark ? 'light' : 'dark'; save(); })}
+      ${button('ghost', t(dark ? 'Light theme' : 'Dark theme'), () => { state.theme = dark ? 'light' : 'dark'; save(); })}
       ${state.session ? button('ghost', t('Reset demo accounts'), () => { if (confirm(t('Forget the demo accounts, orders and mint kept in this browser?'))) { reset(); location.hash = '#/'; } }, { disabled: !!job.busy }) : ''}
     </div></footer>`, root);
 }

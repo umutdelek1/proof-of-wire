@@ -3,6 +3,7 @@
 import { job, run } from './job.ts';
 import { challenge, claim, open, pay, prove, take } from './orders.ts';
 import { refresh, type Order } from './store.ts';
+import { reveal } from './ui.ts';
 import { m, t } from './i18n.ts';
 
 const LINES = [
@@ -23,10 +24,6 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export function stop() { pilot.on = false; refresh(); }
 export function dismiss() { pilot.id = undefined; refresh(); }
 
-/** Keep the thing that just changed on screen; on a phone the receipt is below the fold. */
-const show = (selector: string) => requestAnimationFrame(() => document.querySelector(selector)?.scrollIntoView({
-  block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
-
 export async function watch() {
   if (job.busy || pilot.on) return;
   let o: Order | undefined;
@@ -39,7 +36,7 @@ export async function watch() {
     if (!here()) return stop();
     await run(label, f);
     if (job.error) return stop();
-    if (focus) show(focus);
+    if (focus) reveal(focus);
     await wait(1300);
   };
   Object.assign(pilot, { on: true, at: 0, id: undefined });

@@ -10,7 +10,7 @@ import type { Proof } from '../contracts/engine/index.ts';
 import { rosette } from '../guilloche.ts';
 import { pilot } from '../pilot.ts';
 import { refresh } from '../store.ts';
-import { icon, mask, money } from '../ui.ts';
+import { icon, mask, money, reveal } from '../ui.ts';
 import { recorded } from './shared.ts';
 import { m, t } from '../i18n.ts';
 
@@ -72,7 +72,7 @@ function next() {
     if (here) void show(keys[(keys.indexOf(s.pick) + 1) % keys.length]).then(next); else next();
   }, PLAY);
 }
-const choose = (k: Case) => { auto = false; clearTimeout(timer); void show(k); };
+const choose = (k: Case) => { auto = false; clearTimeout(timer); void show(k); reveal('.answer', 'end'); };
 export function enterHome() { if (!s.turn) void show('real').then(next); }
 
 const BY = { contract: m('Signature checked by the contract on testnet'), browser: m('Testnet is not answering; signature checked in your browser'), facts: m('Compared with the order, the way the contract does') };

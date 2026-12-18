@@ -55,6 +55,13 @@ export const hash = (value: string, label = '') => html`<span class="pow-hash" t
 export const link = (href: string, text: string) => html`<a class="link" href=${href} target="_blank" rel="noopener">${text}${icon.external()}</a>`;
 export const txLink = (h: string) => link(`${EXPLORER}/tx/${h}`, `${h.slice(0, 8)}…`);
 
+/** Bring what just changed on screen; on a phone it is below the button that changed it. */
+export const reveal = (selector: string, block: ScrollLogicalPosition = 'center') => requestAnimationFrame(() => requestAnimationFrame(() => {
+  const el = document.querySelector(selector), r = el?.getBoundingClientRect();
+  if (!el || !r || (r.top >= 0 && r.bottom <= innerHeight)) return;
+  el.scrollIntoView({ block, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}));
+
 type ButtonKind = 'primary' | 'secondary' | 'ghost';
 export const button = (kind: ButtonKind, text: string, onClick: () => void, o: { disabled?: boolean; icon?: TemplateResult; id?: string } = {}) =>
   html`<button type="button" class=${`pow-btn pow-btn--${kind}`} id=${o.id ?? nothing} ?disabled=${o.disabled} @click=${onClick}>${o.icon}${text}</button>`;

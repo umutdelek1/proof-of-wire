@@ -10,6 +10,15 @@ export const signer = (who: string, address: string) => isWallet(address)
   ? html`${who}, ${t('signing in your wallet')} <span class="mono-s">${address.slice(0, 4)}…${address.slice(-4)}</span>`
   : html`${who}, ${t('a demo account')} <span class="mono-s">${address.slice(0, 4)}…${address.slice(-4)}</span>`;
 
+/** What each key on testnet signs, named by where it is used. */
+export const KINDS = {
+  mx: { place: m('Mexico'), doc: m('SPEI receipt'), scheme: 'RS512', id: deployment.keys.mx_demo_banxico.key_id },
+  uk: { place: m('UK'), doc: m('Open Banking payment'), scheme: 'PS256', id: deployment.keys.gb_demo_bank.key_id },
+  in: { place: m('India'), doc: m('E-invoice'), scheme: 'RS256', id: deployment.keys.in_irp.key_id },
+  sa: { place: m('Saudi Arabia'), doc: m('E-invoice stamp'), scheme: 'ES256K', id: deployment.keys.sa_zatca.key_id },
+  p256: { place: m('Bank APIs'), doc: m('P-256 bank message'), scheme: 'ES256', id: deployment.keys.es256.key_id },
+} as const;
+
 type AnyTx = TxRecord & { error?: string };
 export const txTable = (rows: AnyTx[], caption: string) => html`<div class="scroll"><table>
   <caption class="skip">${caption}</caption>

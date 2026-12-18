@@ -14,7 +14,7 @@
 
 /* Status pill: always a word, plus an icon for verified/refused */
 .pow-pill { display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px 10px 2px 8px; border-radius: var(--radius-pill);
-  font: 600 12px/20px var(--font-sans); background: var(--surface-300); color: var(--ink-muted); }
+  font: 600 13px/20px var(--font-sans); background: var(--surface-300); color: var(--ink-muted); }
 .pow-pill svg { width: 14px; height: 14px; }
 .pow-pill[data-tone="verified"] { background: var(--verified-soft); color: var(--verified); }
 .pow-pill[data-tone="pending"] { background: var(--pending-soft); color: var(--pending); }
@@ -23,14 +23,14 @@
 
 /* Rail badge */
 .pow-rail { display: inline-flex; align-items: stretch; border-radius: var(--radius-pill); overflow: hidden; box-shadow: inset 0 0 0 1px var(--line-strong);
-  font: 500 12px/24px var(--font-mono); }
+  font: 500 13px/26px var(--font-mono); }
 .pow-rail__code { padding: 0 10px; background: var(--ink); color: var(--surface-100); font-weight: 500; }
 .pow-rail__name { padding: 0 10px; color: var(--ink); background: var(--surface-200); }
 
 /* Hash chip */
 .pow-hash { display: inline-flex; align-items: center; gap: var(--space-2); padding: 2px var(--space-2); border-radius: var(--radius-sm);
-  background: var(--surface-300); color: var(--ink); font: 400 12px/20px var(--font-mono); }
-.pow-hash button { all: unset; cursor: pointer; color: var(--accent-text); font: 600 11px/20px var(--font-sans); }
+  background: var(--surface-300); color: var(--ink); font: 400 13px/20px var(--font-mono); }
+.pow-hash button { all: unset; cursor: pointer; color: var(--accent-text); font: 600 13px/20px var(--font-sans); }
 .pow-hash button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 2px; }
 
 /* Amount pair */
@@ -47,13 +47,13 @@
   background: radial-gradient(circle at 6px 7px, var(--pow-ground, var(--surface-100)) 5.5px, transparent 6px) 0 0 / 12px 7px repeat-x; }
 .pow-receipt__head { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--space-4); }
 .pow-receipt__issuer { font: 600 20px/26px var(--font-display); }
-.pow-receipt__doc { font: 600 12px/16px var(--font-sans); color: var(--ink-muted); }
+.pow-receipt__doc { font: 500 14px/20px var(--font-sans); color: var(--ink-muted); }
 .pow-receipt__rows { display: grid; gap: 2px; margin: 0; }
 .pow-receipt__row { display: grid; grid-template-columns: 84px 1fr; gap: var(--space-3); padding: var(--space-2) var(--space-3); background: var(--surface-300); border-radius: var(--radius-sm); }
-.pow-receipt__row dt { font: 600 12px/20px var(--font-sans); color: var(--ink-muted); }
+.pow-receipt__row dt { font: 600 14px/20px var(--font-sans); color: var(--ink-muted); }
 .pow-receipt__row dd { margin: 0; font: 400 14px/20px var(--font-mono); color: var(--ink); overflow-wrap: anywhere; }
 .pow-receipt__sig { margin-top: var(--space-4); display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); }
-.pow-receipt__sig span { font: 400 12px/16px var(--font-mono); color: var(--ink-muted); }
+.pow-receipt__sig span { font: 400 13px/18px var(--font-mono); color: var(--ink-muted); }
 .pow-stamp { display: inline-flex; align-items: center; gap: var(--space-1); padding: 4px 10px; border-radius: var(--radius-sm);
   border: 2px solid var(--verified); color: var(--verified); font: 600 12px/16px var(--font-sans); letter-spacing: .06em; text-transform: uppercase; transform: rotate(-3deg); }
 .pow-stamp[data-tone="refused"] { border-color: var(--refused); color: var(--refused); }
@@ -67,11 +67,11 @@
 .pow-checks li[data-ok="true"] svg { color: var(--verified); }
 .pow-checks li[data-ok="false"] { background: var(--refused-soft); }
 .pow-checks li[data-ok="false"] svg, .pow-checks li[data-ok="false"] .pow-checks__why { color: var(--refused); }
-.pow-checks__why { font: 400 12px/16px var(--font-mono); color: var(--ink-muted); }
+.pow-checks__why { font: 400 13px/18px var(--font-mono); color: var(--ink-muted); }
 
 /* Escrow timeline: the wire */
 .pow-timeline { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; position: relative; }
-.pow-timeline li { position: relative; padding-top: 28px; font: 600 12px/16px var(--font-sans); color: var(--ink-muted); }
+.pow-timeline li { position: relative; padding-top: 28px; font: 600 14px/20px var(--font-sans); color: var(--ink-muted); }
 .pow-timeline li::before { content: ""; position: absolute; top: 9px; left: 0; right: 0; height: 2px; background: var(--line-strong); }
 .pow-timeline li:first-child::before { left: 9px; }
 .pow-timeline li:last-child::before { right: auto; width: 9px; }
@@ -82,7 +82,7 @@
 .pow-timeline li[data-state="done"]::after { background: var(--accent-line); box-shadow: 0 0 0 2px var(--accent-line); }
 .pow-timeline li[data-state="now"] { color: var(--accent-text); }
 .pow-timeline li[data-state="now"]::after { background: var(--surface-100); box-shadow: 0 0 0 2px var(--accent-line), 0 0 0 6px var(--surface-300); }
-.pow-timeline small { display: block; margin-top: 2px; font: 400 12px/16px var(--font-mono); letter-spacing: 0; text-transform: none; color: var(--ink-muted); }
+.pow-timeline small { display: block; margin-top: 2px; font: 400 13px/18px var(--font-mono); letter-spacing: 0; text-transform: none; color: var(--ink-muted); }
 
 /* Wordmark lockup */
 .pow-wordmark { display: inline-flex; align-items: center; gap: var(--space-2); font: 600 24px/1 var(--font-logo); letter-spacing: -0.01em; color: var(--ink); }

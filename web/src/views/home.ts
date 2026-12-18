@@ -5,7 +5,7 @@ import { state } from '../store.ts';
 import { amounts, button, link, pill, seal } from '../ui.ts';
 import { watch } from '../pilot.ts';
 import { proof, tabs } from './proof.ts';
-import { recorded } from './shared.ts';
+import { KINDS, recorded } from './shared.ts';
 import { m, t } from '../i18n.ts';
 
 type Entry = { href: string; rail: 0 | 1; usdc: string; fiat: string; status: string; foot: string };
@@ -19,9 +19,6 @@ const facts: [string, string, string][] = [
   ['622', m('Wycheproof vectors passed'), 'tree/main/verifier'],
   ['0', m('differences from OpenSSL in 20,000 cases'), 'blob/main/tools/compare_openssl.py'],
 ];
-
-const KINDS = [['mx_demo_banxico', 'RS512', m('Mexico, SPEI receipt')], ['gb_demo_bank', 'PS256', m('UK, Open Banking')], ['in_irp', 'RS256', m('India, e-invoice')],
-  ['sa_zatca', 'ES256K', m('Saudi Arabia, e-invoice')], ['es256', 'ES256', m('P-256 bank message')]] as const;
 
 export function home() {
   return html`
@@ -40,7 +37,7 @@ export function home() {
     <section class="split5"><div><h2 class="display-l">${t('One engine, five kinds of signature')}</h2>
         <div class="row"><a class="pow-btn pow-btn--secondary as-button" href="#/engine">${t('Verify them')}</a>
         <a class="pow-btn pow-btn--secondary as-button" href="#/engine/build">${t('Use it in your contract')}</a></div></div>
-      <ul class="prints">${KINDS.map(([id, name, doc]) => html`<li>${seal(deployment.keys[id].key_id)}<b>${name}</b><span>${t(doc)}</span></li>`)}</ul></section>
+      <ul class="prints">${Object.values(KINDS).map((k) => html`<li>${seal(k.id)}<b>${t(k.place)}</b><span>${t(k.doc)}, ${k.scheme}</span></li>`)}</ul></section>
     <section class="bleed sun"><h2 class="display-l">${t('Pesos in the bank, pesos on Stellar. The admin key cannot print more.')}</h2>
       <p class="equals"><span><b>1,500.00</b> MXN ${t('in the bank')}</span><i aria-label=${t('equals')}>=</i><span><b>1,500.00</b> wMXN ${t('minted')}</span></p>
       <a class="pow-btn as-button ink-btn" href="#/mint">${t('Try to break it')}</a></section>

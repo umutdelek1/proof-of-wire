@@ -154,6 +154,7 @@ test('Registry: the five keys are in the contract, the forger\u2019s is not; a d
   await expect(page.locator('.roles')).toContainText('0 seconds');
   await shot(page, 'registry');
 
+  await page.setViewportSize({ width: 390, height: 780 }); // and the verdict comes to a phone's screen
   await page.goto('./?lang=es#/new');
   await press(page, 'Abrir orden');
   await press(page, 'Tomar orden');
@@ -163,5 +164,7 @@ test('Registry: the five keys are in the contract, the forger\u2019s is not; a d
   await press(page, 'Probar el pago');
   await status(page, 'Liberada');
   await expect(page.locator('.pow-stamp')).toHaveText('Verificado');
+  await expect(page.locator('.pow-stamp')).toBeInViewport();
+  await expect(page.locator('#checks')).toBeInViewport({ ratio: 1 });
   await shot(page, 'spei-es');
 });
