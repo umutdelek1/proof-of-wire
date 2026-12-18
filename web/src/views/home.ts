@@ -25,7 +25,7 @@ export function home() {
     <div class="stage hero" data-theme="dark">
       <div class="backdrop" aria-hidden="true"></div>
       <div class="hero__say">
-        <h1 class="display-xl" tabindex="-1">${t('The bank already signed it.')} <span>${t('Stellar checks it.')}</span></h1>
+        <h1 class="display-xl" tabindex="-1">${t('The bank already signed it.').replace(/ (\S+)$/, '\u00a0$1')} <span>${t('Stellar checks it.')}</span></h1>
         <p>${t('Trade USDC for a bank transfer. In a dispute, the contract reads the bank’s own signature.')}</p>
         <div class="row"><a class="pow-btn pow-btn--primary as-button" href="#/new">${t('Open an order')}</a>${button('secondary', t('Watch a dispute'), () => void watch())}</div>
         <div class="hero__pick"><span>${t('What does the buyer show the contract?')}</span>${tabs()}</div>
