@@ -90,3 +90,18 @@ test('on a phone, choosing a receipt brings the answer on screen', async ({ page
   await expect(page.locator('.answer')).toContainText('The seller keeps the USDC');
   await expect(page.locator('.answer')).toBeInViewport({ ratio: 1 });
 });
+
+test('the scroll bar lies on the page, follows it and can be dragged', async ({ page }) => {
+  await page.goto('./');
+  const thumb = page.locator('.scrollbar i'), top = () => page.evaluate(() => scrollY);
+  expect(await page.evaluate(() => innerWidth - document.documentElement.clientWidth)).toBe(0);
+  const b = (await thumb.boundingBox())!;
+  await page.mouse.move(b.x + 3, b.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(b.x + 3, b.y + 320);
+  await page.mouse.up();
+  expect(await top()).toBeGreaterThan(600);
+  expect((await thumb.boundingBox())!.y).toBeCloseTo(b.y + 300, -1);
+  await page.keyboard.press('Home');
+  await expect.poll(top).toBe(0);
+});

@@ -11,6 +11,7 @@ import { html, render } from 'lit-html';
 import markDark from '../../design/logos/pow-mark-on-dark.svg';
 import { REPO, deployment } from './config.ts';
 import { job, run } from './job.ts';
+import { scrollbar } from './scrollbar.ts';
 import { sync, terminal } from './orders.ts';
 import { onChange, refresh, reset, save, state } from './store.ts';
 import { button, link, notice } from './ui.ts';
@@ -99,4 +100,5 @@ addEventListener('hashchange', () => {
 });
 draw();
 enter();
+scrollbar();
 if (route()[0] === 'engine' && route()[1]) requestAnimationFrame(() => requestAnimationFrame(arrive));
