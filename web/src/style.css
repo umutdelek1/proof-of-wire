@@ -140,7 +140,7 @@ main:has(.night) + .foot, main:has(.stage:only-child) + .foot { flex: 1; --ink: 
 .bench { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, clamp(460px, 38vw, 600px)); gap: var(--space-8) clamp(48px, 5vw, 96px); align-items: start; }
 .bench .pow-receipt { max-width: none; width: 100%; }
 .act { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
-.act > div, .act > p { max-width: 62ch; }
+.act > p, .act > div > p { max-width: 62ch; }
 .act__title { font: 600 24px/30px var(--font-display); letter-spacing: -.015em; }
 .rules { display: grid; gap: var(--space-3); align-content: start; }
 .rules dl { margin: 0; }
@@ -191,6 +191,7 @@ section { display: grid; gap: var(--space-4); min-width: 0; }
 a.card { color: inherit; text-decoration: none; }
 a.card:hover .open { text-decoration: underline; }
 a.card:focus-visible { border-radius: var(--radius-lg); }
+.open.plain { border: 0; padding: 0; background: none; cursor: pointer; }
 .open { color: var(--accent-text); font: 600 15px/20px var(--font-sans); display: inline-flex; gap: var(--space-1); align-items: center; }
 
 .two { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: var(--space-8); align-items: start; }
@@ -274,7 +275,9 @@ td code { font: 400 14px/20px var(--font-mono); }
 .scheme > div { display: grid; gap: var(--space-1); min-width: 0; }
 .scheme > .scheme__what, .scheme > .flip { gap: var(--space-4) var(--space-6); }
 .scheme__what .body-s { display: block; }
-.scheme .verdict { justify-items: start; min-width: 130px; }
+.scheme .verdict { justify-items: end; min-width: 130px; }
+.scheme .verdict .pow-btn--ghost { padding-right: 0; }
+.scheme .verdict .pow-pill { justify-self: end; }
 .scheme .full { grid-column: 1 / -1; }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -357,14 +360,15 @@ td code { font: 400 14px/20px var(--font-mono); }
   .top .langs { order: 4; }
   .top .pow-wordmark { margin-right: auto; font-size: 20px; }
   .wide { display: none; }
-  .narrow { display: grid; }
+  .narrow { display: flex; }
   .scheme { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+  .scheme .verdict .pow-pill { justify-self: start; }
   .scheme .verdict { grid-auto-flow: column; justify-content: space-between; align-items: center; }
 }
 .as-button { text-decoration: none; }
 /* Small fixes on kit parts, needed at app sizes. */
 .pow-rail__name { background: transparent; }
-.pow-timeline li { padding-right: var(--space-2); }
+.pow-timeline li:not(:last-child) { padding-right: var(--space-2); }
 .field, .field div { min-width: 0; }
 .field input { width: 100%; }
 .choice { align-content: start; }

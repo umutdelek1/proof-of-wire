@@ -59,7 +59,7 @@ export const es: Record<string, string> = {
   'Fund a testnet account': 'Dar fondos a una cuenta de testnet', 'Create the seller, the buyer and demo USDC': 'Crear el vendedor, el comprador y los USDC de prueba', 'Deploy the USDC contract': 'Desplegar el contrato de USDC',
 
   // an order
-  'All orders': 'Todas las órdenes', 'Order not found': 'Orden no encontrada', 'Orders are kept in the browser that opened them.': 'Las órdenes se guardan en el navegador que las abrió.',
+  'All orders': 'Todas las órdenes', 'Order not found': 'Orden no encontrada',
   'signing in your wallet': 'firma en tu wallet', 'a demo account': 'una cuenta de prueba', 'Check your wallet for a signature': 'Firma en tu wallet',
   'The buyer takes the order': 'El comprador toma la orden', '{usdc} are locked. The buyer posts a {bond} bond.': '{usdc} están bloqueados. El comprador deposita una garantía de {bond}.',
   'Take order': 'Tomar orden', 'Taking the order': 'Tomando la orden', 'The buyer pays by {rail}': 'El comprador paga por {rail}',
@@ -90,6 +90,14 @@ export const es: Record<string, string> = {
   'window ends {time}': 'el plazo termina a las {time}', 'reveal by {time}': 'probar antes de las {time}', 'by {time}': 'antes de las {time}', '{n} of {total}': '{n} de {total}', 'Take over': 'Tomar el control', 'Close': 'Cerrar',
   'Recorded order {id}': 'Orden registrada {id}', 'Run this yourself': 'Hazlo tú', 'Reading the contract…': 'Leyendo el contrato…', 'Testnet is not answering right now.': 'Testnet no responde en este momento.',
   'The contract says {status}, read just now.': 'El contrato dice {status}, leído ahora mismo.', 'Not disputed': 'Sin disputa', 'Disputed, forged receipt': 'Con disputa, comprobante falso', 'Disputed, proven': 'Con disputa, probada',
+
+  // an order opened from a link
+  'Share this order': 'Compartir esta orden', 'Link copied': 'Enlace copiado', 'The contract has no order with this number.': 'El contrato no tiene ninguna orden con este número.', 'Nobody yet': 'Nadie todavía',
+  'Released to the buyer, proven': 'Liberado al comprador, con prueba', 'The contract checked the bank’s signature on the receipt and paid the buyer.': 'El contrato verificó la firma del banco en el comprobante y pagó al comprador.',
+  'Nobody had to prove anything. The bank document never went on-chain.': 'Nadie tuvo que probar nada. El documento del banco nunca llegó a la cadena.', 'The buyer showed no valid receipt in time.': 'El comprador no mostró un comprobante válido a tiempo.',
+  'The buyer never claimed the USDC.': 'El comprador nunca reclamó los USDC.', 'In dispute': 'En disputa', 'The buyer must show the bank’s receipt by {time}.': 'El comprador debe mostrar el comprobante del banco antes de las {time}.',
+  'The buyer says they paid': 'El comprador dice que pagó', 'The seller can still challenge.': 'El vendedor todavía puede impugnar.', 'In progress': 'En curso', 'The contract holds the USDC.': 'El contrato retiene los USDC.',
+  'Payment reference': 'Referencia del pago', 'Read from the contract just now, not from this site.': 'Leído del contrato ahora mismo, no de este sitio.', 'Open your own order': 'Abre tu propia orden', 'The buyer has not claimed yet': 'El comprador aún no ha reclamado',
 
   // what the contract checks
   'Same document as claimed': 'El mismo documento reclamado', 'Settled by the bank': 'Liquidado por el banco', 'Settlement completed': 'Liquidación completada', 'Settlement in process': 'Liquidación en proceso',

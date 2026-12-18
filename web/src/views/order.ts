@@ -5,9 +5,10 @@ import { dismiss, line, pilot, stop, total } from '../pilot.ts';
 import { RAILS } from '../config.ts';
 import { feedback, job, run } from '../job.ts';
 import { SCENARIOS, askAccount, buyerBond, challenge, challengeBond, checklist, claim, confirm, finalize, pay, prove, stamp, take, terminal } from '../orders.ts';
-import { WINDOW } from '../config.ts';
+import { WINDOW, deployment } from '../config.ts';
 import { refresh, state, type Order, type Scenario } from '../store.ts';
 import { amounts, button, checks, clock, countdown, fromUnits, icon, mask, money, notice, pill, rail, receipt, reveal, stage, timeline, track, type Step } from '../ui.ts';
+import { lookedOrder, shareLink } from './look.ts';
 import { signer, txTable } from './shared.ts';
 import { t, th } from '../i18n.ts';
 
@@ -117,12 +118,12 @@ const band = (o: Order) => (pilot.id !== o.id ? '' : html`<div class="band" role
 
 export function order(id: string) {
   const o = state.orders.find((x) => x.id === id);
-  if (!o) return stage(html`<h1 class="display-l" tabindex="-1">${t('Order not found')}</h1><p>${t('Orders are kept in the browser that opened them.')}</p><p><a class="open" href="#/">${t('All orders')}</a></p>`);
+  if (!o) return lookedOrder(id); // somebody else's: read it from the contract
   const R = RAILS[o.rail], p = panel(o), last = o.verdicts.at(-1);
   return html`
     ${stage(html`
       ${band(o)}
-      <div class="row between"><div><a class="open" href="#/">${t('All orders')}</a><div class="row"><h1 class="display-l" tabindex="-1">${t('Order {id}', { id: o.id })}</h1>${pill(o.chain.status)}</div></div>
+      <div class="row between"><div><a class="open" href="#/">${t('All orders')}</a><div class="row"><h1 class="display-l" tabindex="-1">${t('Order {id}', { id: o.id })}</h1>${pill(o.chain.status)}${o.escrow === deployment.contracts.escrow ? shareLink(o.id) : ''}</div></div>
         <div class="deal">${amounts(o.usdc, o.fiat, R.fiat)}${rail(o.rail)}</div></div>
       <div class="panel" data-theme="dark">${timeline(steps(o))}
       <div class="bench">

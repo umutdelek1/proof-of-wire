@@ -1,7 +1,7 @@
 // Order logic: what the buyer's bank signs, which contract rule each error belongs to, and
 // the actions on PoW Escrow. No DOM here.
 import { cep, commit, sha256, signCep, signPs256, ukPayment, type UkAccount } from './bank.ts';
-import { ContractError, NAMES, addr, b64, buf, ensureSession, equipWallet, escrow, fromB64, fromHex, hex, now, paysTo, randomSalt, send, simulate, sleep, syncClock, units } from './chain.ts';
+import { ContractError, NAMES, addr, b64, buf, documentUsed, ensureSession, equipWallet, escrow, fromB64, fromHex, hex, now, paysTo, randomSalt, send, simulate, sleep, syncClock, units } from './chain.ts';
 import { BUYER_BOND_BPS, CHALLENGE_BOND_BPS, ERROR_TEXT, RAILS, bankKeys, deployment, type Rail } from './config.ts';
 import type { Escrow as ChainEscrow } from './contracts/escrow/index.ts';
 import { save, state, type ChainOrder, type Order, type Payment, type Scenario } from './store.ts';
@@ -16,12 +16,23 @@ export const buyerBond = (usdc: string) => bond(usdc, BUYER_BOND_BPS);
 export const challengeBond = (usdc: string) => bond(usdc, CHALLENGE_BOND_BPS);
 
 /** Read an order from the contract (a simulation, no signature). */
-export async function readOrder(contract: string, id: string): Promise<ChainOrder> {
-  const { value: e } = await simulate<ChainEscrow>((o) => escrow(contract).get({ id: BigInt(id) }, o), E);
+export const readOrder = async (contract: string, id: string) => facts(await raw(contract, id));
+const raw = async (contract: string, id: string) => (await simulate<ChainEscrow>((o) => escrow(contract).get({ id: BigInt(id) }, o), E)).value;
+function facts(e: ChainEscrow): ChainOrder {
   return {
     status: e.status.tag, taken_at: Number(e.taken_at), claimed_at: Number(e.claimed_at), reveal_by: Number(e.reveal_by),
     deadline: Number(e.deadline), claim_hash: e.claim_hash ? hex(e.claim_hash) : undefined, challenged: Number(e.reveal_by) > 0,
   };
+}
+/** Everything the contracts know about an order, for somebody who did not open it. */
+export type Looked = { chain: ChainOrder; rail: Rail; usdc: string; fiat: string; seller: string; buyer?: string; reference: string; proven: boolean };
+export async function lookUp(id: string): Promise<Looked> {
+  const contract = deployment.contracts.escrow, e = await raw(contract, id), chain = facts(e);
+  const [{ value: reference }, proven] = await Promise.all([
+    simulate<string>((o) => escrow(contract).reference({ id: BigInt(id) }, o), E), chain.status === 'Released' && chain.claim_hash ? documentUsed(contract, chain.claim_hash) : false,
+  ]);
+  const plain = (v: bigint, d: number) => { const s = v.toString().padStart(d + 1, '0'); return `${s.slice(0, -d)}.${s.slice(-d)}`; };
+  return { chain, rail: e.rail as Rail, usdc: plain(BigInt(e.amount), 7), fiat: plain(BigInt(e.minor), 2), seller: e.seller, buyer: e.buyer, reference, proven };
 }
 export async function sync(o: Order) {
   const next = await readOrder(o.escrow, o.id);
@@ -130,16 +141,16 @@ type Facts = Pick<Payment, 'to' | 'from' | 'amount' | 'reference' | 'hash' | 'st
 const SHORT_STATUS: Record<string, string> = { AcceptedSettlementCompleted: m('Settlement completed'), AcceptedSettlementInProcess: m('Settlement in process') };
 
 /** The contract's own order of checks (contracts/escrow/src/lib.rs), with the errors each can raise. */
-export function rules(rail: Rail, p: Facts, opt: { paidIn?: string } = {}): { text: string; why: string; codes: number[] }[] {
+export function rules(rail: Rail, p: Facts, opt: { secret?: boolean } = {}): { text: string; why: string; codes: number[] }[] {
   const R = RAILS[rail];
   return [
     { text: t('Same document as claimed'), why: p.hash ? `sha256 ${p.hash.slice(0, 6)}…` : 'sha256', codes: [14] },
     ...(rail === 1 ? [{ text: t('Settled by the bank'), why: t(SHORT_STATUS[p.status ?? 'AcceptedSettlementCompleted']), codes: [18, 6] }] : []),
-    { text: t('Paid to the seller'), why: mask(p.to), codes: [7] },
-    { text: t('Paid from the buyer'), why: mask(p.from), codes: [16] },
+    { text: t('Paid to the seller'), why: opt.secret ? '' : mask(p.to), codes: [7] },
+    { text: t('Paid from the buyer'), why: opt.secret ? '' : mask(p.from), codes: [16] },
     { text: t('Exact amount'), why: `${money(p.amount)} ${R.fiat}`, codes: [8] },
     { text: t('Names only this order'), why: p.reference, codes: [9] },
-    { text: t('Paid in time'), why: p.time ? clock(p.time) : opt.paidIn ?? t('in window'), codes: [10, 11] },
+    { text: t('Paid in time'), why: p.time ? clock(p.time) : t('in window'), codes: [10, 11] },
     { text: t('Signed by the bank'), why: R.scheme, codes: [3, 4, 5] },
     { text: t('Not used before'), why: t('one use'), codes: [2] },
   ];

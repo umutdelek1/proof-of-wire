@@ -17,6 +17,7 @@ import { onChange, refresh, reset, save, state } from './store.ts';
 import { button, link, notice } from './ui.ts';
 import { engineView } from './views/engine.ts';
 import { home } from './views/home.ts';
+import { look } from './views/look.ts';
 import { enterMint, mintView } from './views/mint.ts';
 import { newOrder } from './views/new.ts';
 import { order } from './views/order.ts';
@@ -77,6 +78,7 @@ function enter() {
 async function poll(force = false) {
   const [page, id] = route();
   const o = page === 'order' ? state.orders.find((x) => x.id === id) : undefined;
+  if (page === 'order' && !o) return document.hidden && !force ? undefined : look(id);
   if (!o || terminal(o) || job.busy || (document.hidden && !force)) return;
   await sync(o).catch(() => {});
 }

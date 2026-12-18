@@ -147,7 +147,7 @@ test('Before paying: the contract says which account it will accept', async ({ p
   await expect(page.locator('.asked')).toContainText('Do not pay to ••••0999');
 });
 
-test('Registry: the five keys are in the contract, the forger\u2019s is not; a dispute in Spanish', async ({ page }) => {
+test('Registry: the five keys are in the contract, the forger\u2019s is not; a dispute in Spanish, then its link in another browser', async ({ page, browser }) => {
   await page.goto('./#/engine/keys');
   await expect(page.locator('.registered .pow-pill', { hasText: 'Active' })).toHaveCount(5);
   await expect(page.locator('.registered li').last()).toContainText('Not registered');
@@ -167,4 +167,23 @@ test('Registry: the five keys are in the contract, the forger\u2019s is not; a d
   await expect(page.locator('.pow-stamp')).toBeInViewport();
   await expect(page.locator('#checks')).toBeInViewport({ ratio: 1 });
   await shot(page, 'spei-es');
+
+  await expect(page.getByRole('button', { name: 'Compartir esta orden' })).toBeVisible();
+  const other = await (await browser.newContext()).newPage();
+  await other.goto(page.url().replace('lang=es', 'lang=en'));
+  await status(other, 'Released');
+  await expect(other.locator('.act')).toContainText('Released to the buyer, proven');
+  await expect(other.locator('#checks li[data-ok="true"]')).toHaveCount(8);
+  await other.context().close();
+});
+
+test('Anyone can open an order by its number: how it ended is read from the contracts', async ({ page }) => {
+  for (const [id, end, text] of [['1', 'Released', 'Nobody had to prove anything'], ['2', 'Released', 'checked the bank\u2019s signature'], ['3', 'Refunded', 'no valid receipt in time'], ['4', 'Released', 'checked the bank\u2019s signature']] as const) {
+    await page.goto(`./#/order/${id}`);
+    await status(page, end);
+    await expect(page.locator('.act')).toContainText(text);
+  }
+  await shot(page, 'shared');
+  await page.goto('./#/order/99999999');
+  await expect(page.locator('h1')).toHaveText('Order not found');
 });

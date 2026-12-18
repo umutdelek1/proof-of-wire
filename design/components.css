@@ -70,13 +70,16 @@
 .pow-checks__why { font: 400 13px/18px var(--font-mono); color: var(--ink-muted); }
 
 /* Escrow timeline: the wire */
-.pow-timeline { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; position: relative; }
-.pow-timeline li { position: relative; padding-top: 28px; font: 600 14px/20px var(--font-sans); color: var(--ink-muted); }
+.pow-timeline { list-style: none; margin: 0; padding: 0; display: flex; position: relative; }
+.pow-timeline li { flex: 1 1 0; position: relative; padding-top: 28px; font: 600 14px/20px var(--font-sans); color: var(--ink-muted); }
 .pow-timeline li::before { content: ""; position: absolute; top: 9px; left: 0; right: 0; height: 2px; background: var(--line-strong); }
 .pow-timeline li:first-child::before { left: 9px; }
-.pow-timeline li:last-child::before { right: auto; width: 9px; }
+.pow-timeline li:last-child { flex: 0 1 auto; text-align: right; }
+.pow-timeline li:last-child::before { right: 9px; }
 .pow-timeline li::after { content: ""; position: absolute; top: 3px; left: 3px; width: 10px; height: 10px; border-radius: 50%;
   background: var(--surface-100); box-shadow: 0 0 0 2px var(--line-strong); }
+.pow-timeline li:last-child::after { left: auto; right: 3px; }
+.pow-timeline li:last-child[data-state="now"]::before { background: var(--accent-line); }
 .pow-timeline li[data-state="done"] { color: var(--ink); }
 .pow-timeline li[data-state="done"]::before { background: var(--accent-line); }
 .pow-timeline li[data-state="done"]::after { background: var(--accent-line); box-shadow: 0 0 0 2px var(--accent-line); }

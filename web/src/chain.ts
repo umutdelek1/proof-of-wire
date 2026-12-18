@@ -112,6 +112,10 @@ export async function read<T>(contractId: string, fn: string, names: Record<numb
   if (rpc.Api.isSimulationError(r)) throw toError(r.error, names) ?? new Error(r.error);
   return scValToNative(r.result!.retval) as T;
 }
+/** Has `app` settled something with this document? Only a proof the engine accepted marks it. */
+export const documentUsed = (app: string, docHash: string) => read<boolean>(deployment.contracts.engine, 'used', NAMES.engine,
+  nativeToScVal(app, { type: 'address' }), nativeToScVal(fromHex(docHash)));
+
 /** The key registry of PoW Engine: who may change it, and one key. */
 export type Registry = { admin: string; guardian: string; verifier: string; key_delay: bigint };
 export const registryConfig = () => read<Registry>(deployment.contracts.engine, 'config', NAMES.engine);

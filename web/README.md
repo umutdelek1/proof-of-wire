@@ -10,7 +10,7 @@ talks to Stellar testnet directly.
 
 | Screen | What it does |
 |---|---|
-| **Orders** | The first page lets you change the amount on a receipt the bank signed, and PoW Engine on testnet says whether the signature still fits. **Watch a dispute** plays one order by itself. Opens PoW Escrow orders on the SPEI or UK rail and walks them: take, pay, claim, confirm or challenge, prove, finalize. The four orders recorded by `deploy/run.mjs` are there to read. |
+| **Orders** | The first page shows four receipts a buyer might bring, real, half paid, paid by a stranger or edited, and who gets the USDC; PoW Engine on testnet checks the signature. **Watch a dispute** plays one order by itself. Opens PoW Escrow orders on the SPEI or UK rail and walks them: take, pay, claim, confirm or challenge, prove, finalize. The four orders recorded by `deploy/run.mjs` are there to read. Every order has a link (`#/order/<number>`): whoever opens it sees the order as the contracts have it. |
 | **Mint** | Deploys your own PoW Mint from the WASM already on testnet, with its admin key in your browser. Mint against a deposit, try four ways to cheat, redeem, prove the payout. |
 | **Engine** | Verifies one document per signature scheme, and the same document with one bit flipped. Below it: the key registry read live from the contract, and the code of [`examples/bank-approval`](../examples/bank-approval) to copy. |
 
