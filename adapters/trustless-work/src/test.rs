@@ -1,0 +1,344 @@
+extern crate std;
+use super::*;
+use crate::stand_in::StandIn;
+use crate::trustless_work::{Flags, Milestone, Roles, Trustline};
+use soroban_sdk::testutils::{Address as _, Ledger};
+use soroban_sdk::token::{StellarAssetClient, TokenClient};
+use soroban_sdk::{vec, InvokeError, TryFromVal};
+use std::string::String as Text;
+
+const T0: u64 = 1_797_267_600; // 14 Dec 2026 11:00 Mexico City; the receipt says 11:30
+const UNTIL: u64 = T0 + 3600; // 12:00
+const PROVE_BY: u64 = UNTIL + GRACE;
+const AMT: i128 = 100_0000000;
+const TW_FEE: i128 = AMT * 30 / 10_000;
+const SALT: [u8; 32] = [9u8; 32];
+
+fn hex(s: &str) -> std::vec::Vec<u8> {
+    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
+}
+fn jstr(j: &str, from: usize, key: &str) -> Text {
+    let k = std::format!("\"{}\": \"", key);
+    let i = from + j[from..].find(&k).unwrap() + k.len();
+    j[i..i + j[i..].find('"').unwrap()].into()
+}
+
+struct W {
+    env: Env,
+    j: Text,
+    c: BankApproverClient<'static>,
+    tw: TrustlessWorkClient<'static>,
+    t: TokenClient<'static>,
+    engine: pow_engine::PowEngineClient<'static>,
+    key: BytesN<32>,
+    terms: Terms,
+    platform: Address,
+    fee_to: Address,
+    guardian: Address,
+}
+
+/// Trustless Work's contract: a build of their code if TW_WASM names one, else the stand-in.
+fn trustless_work(env: &Env, at: &Address) {
+    match std::env::var("TW_WASM") {
+        Ok(path) => env.register_at(at, std::fs::read(path).unwrap().as_slice(), ()),
+        Err(_) => env.register_at(at, StandIn, ()),
+    };
+}
+
+/// An escrow that nobody has accepted or funded yet.
+fn fresh() -> W {
+    let env = Env::default();
+    env.mock_all_auths();
+    env.ledger().set_timestamp(T0);
+    let j = std::fs::read_to_string("../../vectors/tw_cases.json").unwrap();
+    let new = || Address::generate(&env);
+    let verifier = env.register(std::fs::read("../../verifier/cepverify256.wasm").unwrap().as_slice(), ());
+    let (guardian, fee_to) = (new(), new());
+    let engine = pow_engine::PowEngineClient::new(&env, &env.register(pow_engine::PowEngine, (new(), guardian.clone(), verifier, 0u64)));
+    let mx = Symbol::new(&env, "MX_BANXICO");
+    let part = |k: &str| Bytes::from_slice(&env, &hex(&jstr(&j, 0, k)));
+    let key = engine.propose_key(&pow_engine::RS512, &mx, &part("n"), &part("r2"));
+
+    let at = Address::from_str(&env, &jstr(&j, 0, "escrow"));
+    trustless_work(&env, &at);
+    let Some(Executable::Wasm(code)) = at.executable() else { panic!("no code") };
+    let c = BankApproverClient::new(&env, &env.register(BankApprover, (Config { engine: engine.address.clone(), issuer: mx, code, fee_to: fee_to.clone() },)));
+    let sac = env.register_stellar_asset_contract_v2(new()).address();
+    let account = |k: &str| cep::commit(&env, &BytesN::from_array(&env, &SALT), jstr(&j, 0, k).as_bytes());
+    let terms = Terms {
+        seller: new(), buyer: new(), payee_commit: account("seller_clabe"), payer_commit: account("buyer_clabe"), minor: 150_000,
+        from: T0, until: UNTIL, prove_by: PROVE_BY,
+    };
+    StellarAssetClient::new(&env, &sac).mint(&terms.seller, &(2 * AMT));
+    W { tw: TrustlessWorkClient::new(&env, &at), t: TokenClient::new(&env, &sac), platform: new(), env, j, c, engine, key, terms, fee_to, guardian }
+}
+
+impl W {
+    fn escrow(&self) -> Escrow {
+        let (env, me) = (&self.env, self.c.address.clone());
+        let s = |x: &str| String::from_str(env, x);
+        Escrow {
+            engagement_id: s("1"), title: s("100 USDC for 1,500.00 MXN"), description: s("SPEI"), amount: AMT, platform_fee: 0,
+            roles: Roles {
+                approver: me.clone(), release_signer: me.clone(), dispute_resolver: me, service_provider: self.terms.seller.clone(),
+                platform: self.platform.clone(), receiver: self.terms.buyer.clone(),
+            },
+            milestones: vec![env, Milestone { description: self.c.terms_hash(&self.terms), status: s("open"), evidence: s(""), approved: false }],
+            flags: Flags { disputed: false, released: false, resolved: false },
+            trustline: Trustline { address: self.t.address.clone() }, receiver_memo: 0,
+        }
+    }
+    fn at(&self) -> &Address {
+        &self.tw.address
+    }
+    fn start(&self, e: &Escrow) {
+        self.tw.initialize_escrow(e);
+        self.c.accept(self.at());
+        self.tw.fund_escrow(&self.terms.seller, e, &AMT);
+    }
+    fn ready(&self) -> Result<Ready, Error> {
+        self.ready_for("seller_clabe")
+    }
+    fn ready_for(&self, account: &str) -> Result<Ready, Error> {
+        let account = Bytes::from_slice(&self.env, jstr(&self.j, 0, account).as_bytes());
+        match self.c.try_ready(self.at(), &self.terms, &account, &BytesN::from_array(&self.env, &SALT)) {
+            Ok(r) => Ok(r.unwrap()),
+            Err(e) => Err(e.unwrap()),
+        }
+    }
+    fn prove(&self, case: &str) -> Result<(), Error> {
+        self.try_prove(case).map_err(|e| Error::try_from(e).expect("an error of ours"))
+    }
+    fn try_prove(&self, case: &str) -> Result<(), soroban_sdk::Error> {
+        let at = self.j.find(&std::format!("\"{}\": {{", case)).unwrap();
+        let part = |k: &str| Bytes::from_slice(&self.env, &hex(&jstr(&self.j, at, k)));
+        match self.c.try_prove(self.at(), &self.terms, &self.key, &part("msg"), &part("sig"), &BytesN::from_array(&self.env, &SALT)) {
+            Ok(_) => Ok(()),
+            Err(Ok(e)) => Err(e.into()),
+            Err(Err(InvokeError::Contract(code))) => Err(soroban_sdk::Error::from_contract_error(code)), // not ours
+            Err(Err(e)) => panic!("{case}: {e:?}"),
+        }
+    }
+    fn have(&self) -> [i128; 5] {
+        [&self.terms.seller, &self.terms.buyer, &self.fee_to, &self.platform, self.at()].map(|a| self.t.balance(a))
+    }
+    fn now(&self, t: u64) {
+        self.env.ledger().set_timestamp(t);
+    }
+}
+
+/// seller, buyer, Trustless Work, platform, escrow
+const START: [i128; 5] = [2 * AMT, 0, 0, 0, 0];
+const FUNDED: [i128; 5] = [AMT, 0, 0, 0, AMT];
+const PAID: [i128; 5] = [AMT, AMT - TW_FEE, TW_FEE, 0, 0];
+const REFUNDED: [i128; 5] = [2 * AMT - TW_FEE, 0, TW_FEE, 0, 0];
+
+fn started() -> W {
+    let w = fresh();
+    w.start(&w.escrow());
+    assert_eq!(w.have(), FUNDED);
+    w.now(T0 + 2100); // the receipt is five minutes old
+    w
+}
+
+#[test]
+fn t01_the_banks_receipt_releases_the_escrow_and_nobody_signs() {
+    let w = started();
+    let r = w.ready().unwrap();
+    assert_eq!((r.token, r.receives), (w.t.address.clone(), PAID[1]));
+    assert_eq!(r.reference.len(), 14);
+    w.env.set_auths(&[]); // only the bank's signature counts
+    assert_eq!(w.prove("valid"), Ok(()));
+    assert_eq!(w.have(), PAID);
+    assert!(w.tw.get_escrow().flags.released);
+    assert!(w.try_prove("valid").is_err()); // and only once
+    assert_eq!(w.have(), PAID);
+}
+
+#[test]
+fn t02_every_wrong_receipt_is_refused() {
+    let w = started();
+    for (case, e) in [
+        ("forged", Error::BadSignature), ("other_ben", Error::WrongBeneficiary), ("third_party", Error::WrongPayer),
+        ("short_amount", Error::WrongAmount), ("wrong_ref", Error::MissingReference), ("two_refs", Error::MissingReference),
+        ("before", Error::PaymentBeforeTerms), ("future", Error::PaymentTooLate), ("extra_field", Error::Malformed),
+    ] {
+        assert_eq!(w.prove(case), Err(e), "{case}");
+    }
+    w.now(PROVE_BY);
+    assert_eq!(w.prove("late"), Err(Error::PaymentTooLate)); // paid eleven minutes after the deadline
+    assert_eq!(w.have(), FUNDED);
+    assert_eq!(w.prove("valid"), Ok(())); // none of them used anything up
+}
+
+#[test]
+fn t03_the_seller_can_confirm_without_any_bank_document() {
+    let w = started();
+    w.c.confirm(w.at(), &w.terms);
+    let who: std::vec::Vec<_> = w.env.auths().into_iter().map(|a| a.0).collect();
+    assert_eq!(who, [w.terms.seller.clone()]);
+    assert_eq!(w.have(), PAID);
+    let w = started();
+    w.env.set_auths(&[]);
+    assert!(w.c.try_confirm(w.at(), &w.terms).is_err()); // nobody else can
+}
+
+#[test]
+fn t04_a_dispute_does_not_stop_a_buyer_who_paid() {
+    for who in 0..2 {
+        let w = started();
+        w.tw.dispute_escrow([&w.terms.seller, &w.platform][who]);
+        assert_eq!(w.ready(), Err(Error::Closed)); // but nobody should start paying now
+        assert_eq!(w.prove("valid"), Ok(()));
+        assert_eq!(w.have(), PAID);
+        assert!(w.tw.get_escrow().flags.resolved);
+        assert!(w.try_prove("valid").is_err());
+    }
+}
+
+#[test]
+fn t05_nobody_paid_the_seller_gets_the_tokens_back() {
+    let w = started();
+    w.env.set_auths(&[]);
+    w.now(PROVE_BY + 1);
+    assert_eq!(w.c.try_expire(w.at(), &w.terms), Err(Ok(Error::NotDisputed)));
+    w.env.mock_all_auths();
+    w.now(PROVE_BY);
+    w.tw.dispute_escrow(&w.terms.seller);
+    assert_eq!(w.c.try_expire(w.at(), &w.terms), Err(Ok(Error::TooEarly)));
+    w.now(PROVE_BY + 1);
+    assert_eq!(w.prove("valid"), Err(Error::TooLate));
+    w.env.set_auths(&[]); // anyone may call it
+    w.c.expire(w.at(), &w.terms);
+    assert_eq!(w.have(), REFUNDED);
+    assert!(w.c.try_expire(w.at(), &w.terms).is_err());
+}
+
+#[test]
+fn t06_the_last_second_to_prove_counts() {
+    let w = started();
+    w.tw.dispute_escrow(&w.terms.seller);
+    w.now(PROVE_BY);
+    assert_eq!(w.prove("valid"), Ok(()));
+    assert_eq!(w.have(), PAID);
+}
+
+#[test]
+fn t07_a_platform_that_adds_a_milestone_cannot_block_the_buyer() {
+    let w = started();
+    let mut e = w.tw.get_escrow();
+    let mut extra = e.milestones.get(0).unwrap();
+    extra.description = String::from_str(&w.env, "one more thing");
+    e.milestones.push_back(extra);
+    w.tw.update_escrow(&w.platform, &e);
+    assert_eq!(w.try_prove("valid"), Err(soroban_sdk::Error::from_contract_error(5))); // theirs: not every milestone is approved
+    assert_eq!(w.have(), FUNDED);
+    w.tw.dispute_escrow(&w.terms.buyer); // the buyer's own role is enough
+    assert_eq!(w.prove("valid"), Ok(()));
+    assert_eq!(w.have(), PAID);
+}
+
+#[test]
+fn t08_ready_refuses_every_escrow_that_would_not_pay() {
+    type Change = fn(&W, &mut Escrow);
+    let cases: [(Change, Error); 8] = [
+        (|w, e| e.roles.approver = w.platform.clone(), Error::RolesNotOurs),
+        (|w, e| e.roles.release_signer = w.platform.clone(), Error::RolesNotOurs),
+        (|w, e| e.roles.dispute_resolver = w.platform.clone(), Error::RolesNotOurs),
+        (|w, e| e.roles.receiver = w.terms.seller.clone(), Error::NotTheBuyer),
+        (|w, e| e.roles.service_provider = w.platform.clone(), Error::SellerHasNoRole),
+        (|_, e| e.amount += 1, Error::NotFunded),
+        (|_, e| e.platform_fee = 1, Error::PlatformFee),
+        (|w, e| {
+            let mut m = e.milestones.get(0).unwrap();
+            m.description = w.c.terms_hash(&Terms { minor: 1, ..w.terms.clone() });
+            e.milestones.set(0, m);
+        }, Error::OtherTerms),
+    ];
+    for (change, e) in cases {
+        let w = fresh();
+        let mut x = w.escrow();
+        change(&w, &mut x);
+        w.start(&x);
+        assert_eq!(w.ready(), Err(e));
+    }
+    let w = started();
+    assert_eq!(w.ready_for("buyer_clabe"), Err(Error::WrongBeneficiary)); // not the account in the terms
+    w.now(UNTIL + 1);
+    assert_eq!(w.ready(), Err(Error::Closed));
+    // Too little time to show a receipt.
+    let mut w = fresh();
+    w.terms.prove_by -= 1;
+    w.start(&w.escrow());
+    assert_eq!(w.ready(), Err(Error::OtherTerms));
+    // A receipt made now would be too old for terms that start later.
+    let mut w = fresh();
+    w.terms.from += 1;
+    w.start(&w.escrow());
+    assert_eq!(w.ready(), Err(Error::Closed));
+}
+
+#[test]
+fn t09_only_trustless_works_own_code_is_accepted() {
+    let w = fresh();
+    w.tw.initialize_escrow(&w.escrow());
+    assert_eq!(w.ready(), Err(Error::NotAccepted));
+    assert_eq!(w.prove("valid"), Err(Error::NotAccepted));
+    assert_eq!(w.c.try_accept(&w.t.address), Err(Ok(Error::NotTrustlessWork)));
+    assert_eq!(w.c.try_accept(&Address::generate(&w.env)), Err(Ok(Error::NotTrustlessWork)));
+    let verifier = w.env.register(std::fs::read("../../verifier/cepverify256.wasm").unwrap().as_slice(), ());
+    assert_eq!(w.c.try_accept(&verifier), Err(Ok(Error::NotTrustlessWork)));
+    w.c.accept(w.at());
+    w.c.accept(w.at()); // again is harmless
+}
+
+#[test]
+fn t10_a_reference_belongs_to_the_first_escrow_that_has_it() {
+    let w = fresh();
+    let k = DataKey::Ref(reference(&w.env, w.at()));
+    w.env.as_contract(&w.c.address, || w.env.storage().persistent().set(&k, &w.platform)); // as if another address had the same tag
+    assert_eq!(w.c.try_accept(w.at()), Err(Ok(Error::ReferenceTaken)));
+    assert_eq!(w.ready(), Err(Error::NotAccepted));
+}
+
+#[test]
+fn t11_a_revoked_or_differently_labelled_key_does_not_count() {
+    let mut w = started();
+    w.engine.revoke_key(&w.guardian, &w.key);
+    assert_eq!(w.prove("valid"), Err(Error::UnknownBankKey));
+    let part = |k: &str| Bytes::from_slice(&w.env, &hex(&jstr(&w.j, 0, k)));
+    w.key = w.engine.propose_key(&pow_engine::RS512, &Symbol::new(&w.env, "OTHER"), &part("n"), &part("r2"));
+    assert_eq!(w.prove("valid"), Err(Error::UnknownBankKey));
+    w.key = w.engine.propose_key(&pow_engine::RS256, &Symbol::new(&w.env, "MX_BANXICO"), &part("n"), &part("r2"));
+    assert_eq!(w.prove("rs256"), Err(Error::UnknownBankKey)); // SPEI receipts are RS512
+    assert_eq!(w.have(), FUNDED);
+}
+
+#[test]
+fn t12_only_stellar_assets() {
+    let w = fresh();
+    let mut x = w.escrow();
+    x.trustline.address = w.engine.address.clone();
+    w.tw.initialize_escrow(&x);
+    w.c.accept(w.at());
+    assert_eq!(w.ready(), Err(Error::NotStellarAsset));
+    assert_eq!(w.have(), START);
+}
+
+#[test]
+fn t13_terms_hash_is_sha256_in_hex() {
+    let w = fresh();
+    let h = w.env.crypto().sha256(&w.terms.clone().to_xdr(&w.env)).to_array();
+    let want: Text = h.iter().map(|b| std::format!("{b:02x}")).collect();
+    assert_eq!(w.c.terms_hash(&w.terms), String::from_str(&w.env, &want));
+}
+
+#[test]
+fn t14_a_buyer_without_a_trustline_is_told_before_paying() {
+    let mut w = fresh();
+    let account = [7u8; 32];
+    let key = soroban_sdk::xdr::ScAddress::Account(soroban_sdk::xdr::AccountId(soroban_sdk::xdr::PublicKey::PublicKeyTypeEd25519(account.into())));
+    w.terms.buyer = Address::try_from_val(&w.env, &key).unwrap();
+    w.start(&w.escrow());
+    assert_eq!(w.ready(), Err(Error::BuyerCannotReceive));
+}

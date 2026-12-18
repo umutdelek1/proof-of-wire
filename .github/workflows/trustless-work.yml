@@ -1,0 +1,60 @@
+name: trustless-work
+
+# The Trustless Work adapter on their real contract: builds it from their public code at a fixed
+# commit (nothing of it is copied here), runs the adapter's tests on it, then runs three escrows on
+# testnet and commits the record.
+on:
+  workflow_dispatch:
+  push:
+    paths: ["adapters/**", "!adapters/**/*.md", "!adapters/trustless-work/testnet.json", ".github/workflows/trustless-work.yml"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: trustless-work
+  cancel-in-progress: false
+
+env:
+  TW_COMMIT: ec4182547a0258d4f81694fa596ab90c11a06bd0
+
+jobs:
+  adapter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32v1-none
+      - uses: Swatinem/rust-cache@v2
+      - name: Install stellar-cli 30.1.0
+        run: |
+          V=30.1.0
+          curl -fsSL "https://github.com/stellar/stellar-cli/releases/download/v$V/stellar-cli-$V-x86_64-unknown-linux-gnu.tar.gz" -o /tmp/stellar.tgz
+          sudo tar -xzf /tmp/stellar.tgz -C /usr/local/bin stellar
+          mkdir -p ~/.config/stellar && printf '[settings]\ndotenv_parent_resolution = false\n' > ~/.config/stellar/config.toml
+          stellar --version
+      - name: Build Trustless Work's escrow
+        run: |
+          git init -q /tmp/tw && cd /tmp/tw
+          git fetch -q --depth 1 https://github.com/Trustless-Work/trustlesswork-smart-contract-stellar "$TW_COMMIT" && git checkout -q FETCH_HEAD
+          stellar contract build --package escrow
+          echo "TW_WASM=/tmp/tw/target/wasm32v1-none/release/escrow.wasm" >> "$GITHUB_ENV"
+      - name: The adapter's tests on their contract
+        run: ls -l "$TW_WASM" && cargo test --release -p pow_trustless_work
+      - name: Build the adapter
+        run: stellar contract build --package pow_trustless_work && ls -l target/wasm32v1-none/release/pow_trustless_work.wasm
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci --prefix deploy
+      - name: Three escrows on testnet
+        run: node adapters/trustless-work/testnet.mjs
+      - name: Commit the record
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add adapters/trustless-work/testnet.json adapters/trustless-work/TESTNET.md
+          git commit -m "trustless-work: testnet record $(date -u +%Y-%m-%dT%H:%MZ)" || exit 0
+          git pull --rebase origin "$GITHUB_REF_NAME" && git push origin "HEAD:$GITHUB_REF_NAME"

@@ -1349,6 +1349,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "pow_trustless_work"
+version = "0.1.0"
+dependencies = [
+ "pow_engine",
+ "pow_reference",
+ "soroban-sdk",
+]
+
+[[package]]
 name = "pow_verifier_tests"
 version = "0.1.0"
 dependencies = [

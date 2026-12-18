@@ -1,0 +1,346 @@
+//! A bank's signature in the roles of a Trustless Work escrow.
+//!
+//! A Trustless Work escrow (single release, v2) names an approver, a release signer and a dispute
+//! resolver. This contract takes all three. Then no person decides whether the pesos arrived:
+//! * the seller says so (`confirm`), and no bank data is published; or
+//! * anyone shows the receipt that the bank signed (`prove`), and PoW Engine checks it; or
+//! * nobody shows one by `prove_by`, and a disputed escrow goes back to the seller (`expire`).
+//!
+//! The terms (accounts, amount, dates) are not stored here. Their hash is the description of the
+//! escrow's first milestone, which Trustless Work does not let anyone change once money is in it.
+//!
+//! The payment names the escrow: `BYB<tag of the escrow's address>0` (see contracts/reference).
+//! `accept` keeps each tag for one escrow, so a receipt can never be used up by a copy of it.
+#![no_std]
+use pow_reference::{names_only, Reference, ESCROW};
+use soroban_sdk::{
+    contract, contractclient, contracterror, contractevent, contractimpl, contracttype, token, xdr::{ScErrorType, ToXdr}, Address, Bytes, BytesN, Env,
+    Executable, Map, String, Symbol,
+};
+
+mod cep;
+mod trustless_work;
+use trustless_work::{Escrow, TrustlessWorkClient};
+
+/// From 101 on. A lower number is an error of Trustless Work's contract, passed on as it is.
+#[contracterror]
+#[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
+#[repr(u32)]
+pub enum Error {
+    /// The address does not run the version of Trustless Work's code that this contract knows.
+    NotTrustlessWork = 101,
+    /// Another escrow already has this payment reference.
+    ReferenceTaken = 102,
+    /// Call `accept` first.
+    NotAccepted = 103,
+    /// This contract must be approver, release signer and dispute resolver.
+    RolesNotOurs = 104,
+    /// The first milestone does not carry the hash of these terms.
+    OtherTerms = 105,
+    /// The escrow does not hold its full amount.
+    NotFunded = 106,
+    /// Released, resolved, disputed, or not the time to pay.
+    Closed = 107,
+    /// The seller could not ask for a refund: give them the service provider or platform role.
+    SellerHasNoRole = 108,
+    /// Only Stellar assets: their code is the network's own.
+    NotStellarAsset = 109,
+    TooEarly = 110,
+    TooLate = 111,
+    Malformed = 112,
+    WrongBeneficiary = 113,
+    WrongPayer = 114,
+    WrongAmount = 115,
+    MissingReference = 116,
+    PaymentBeforeTerms = 117,
+    PaymentTooLate = 118,
+    /// The engine does not know this key, or not as a signer of SPEI receipts.
+    UnknownBankKey = 119,
+    BankKeyNotActive = 120,
+    /// The bank did not sign these bytes.
+    BadSignature = 121,
+    /// The escrow would pay somebody else.
+    NotTheBuyer = 122,
+    /// A refund needs an open dispute.
+    NotDisputed = 123,
+    /// A platform that is owed a fee could stop every payout by refusing to receive it.
+    PlatformFee = 124,
+    /// The buyer's account has no trustline for the token.
+    BuyerCannotReceive = 125,
+}
+
+/// What both sides agree on. `terms_hash` of it goes into the escrow.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Terms {
+    /// Who locked the tokens and gets them back if nobody pays.
+    pub seller: Address,
+    /// Who pays the pesos and gets the tokens: the escrow's receiver.
+    pub buyer: Address,
+    /// sha256(salt || CLABE) of the account to pay, and of the account that pays.
+    pub payee_commit: BytesN<32>,
+    pub payer_commit: BytesN<32>,
+    /// Centavos.
+    pub minor: i128,
+    /// The payment must be made between these two times.
+    pub from: u64,
+    pub until: u64,
+    /// Last moment to show the receipt.
+    pub prove_by: u64,
+}
+
+/// What a buyer needs to know before paying.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Ready {
+    /// Write this in the transfer, and nothing else that looks like it.
+    pub reference: String,
+    pub token: Address,
+    /// Token units the buyer receives, after Trustless Work's fee.
+    pub receives: i128,
+}
+
+#[contracttype]
+#[derive(Clone, Debug)]
+pub struct Config {
+    pub engine: Address,
+    /// Issuer label of SPEI receipts in the engine (MX_BANXICO).
+    pub issuer: Symbol,
+    /// Hash of the Trustless Work code that this contract works with.
+    pub code: BytesN<32>,
+    /// Trustless Work's fee address. Their contract takes it from the caller, so it is fixed here.
+    pub fee_to: Address,
+}
+
+/// PoW Engine's answer.
+#[contracttype]
+#[derive(Clone, Debug)]
+pub struct Proof {
+    pub doc_hash: BytesN<32>,
+    pub key_id: BytesN<32>,
+    pub issuer: Symbol,
+    pub scheme: u32,
+}
+
+#[contractclient(name = "EngineClient")]
+pub trait Engine {
+    fn consume(env: Env, app: Address, key_id: BytesN<32>, signed: Bytes, sig: Bytes) -> Proof;
+}
+
+/// The escrow ended. `proven`: the bank's receipt was shown and checked.
+#[contractevent]
+pub struct Settled {
+    #[topic]
+    pub escrow: Address,
+    pub to: Address,
+    pub proven: bool,
+}
+
+#[contracttype]
+enum DataKey {
+    Config,
+    /// Payment reference -> the one escrow it belongs to.
+    Ref(Bytes),
+}
+
+const RS512: u32 = 0;
+/// Clock slack around the payment's time, as in PoW Escrow.
+const SKEW: u64 = 600;
+/// Least time between the last payment and the last proof. Receipts are ready within minutes.
+const GRACE: u64 = 3600;
+/// Trustless Work's own fee: 0.3%, fixed in their code.
+const TW_FEE_BPS: i128 = 30;
+
+#[contract]
+pub struct BankApprover;
+
+#[contractimpl]
+impl BankApprover {
+    pub fn __constructor(env: Env, config: Config) {
+        env.storage().instance().set(&DataKey::Config, &config);
+    }
+
+    /// The text for the first milestone's description.
+    pub fn terms_hash(env: Env, terms: Terms) -> String {
+        let h = env.crypto().sha256(&terms.to_xdr(&env)).to_array();
+        let mut hex = [0u8; 64];
+        for (i, b) in h.iter().enumerate() {
+            hex[2 * i] = b"0123456789abcdef"[(b >> 4) as usize];
+            hex[2 * i + 1] = b"0123456789abcdef"[(b & 15) as usize];
+        }
+        String::from_bytes(&env, &hex)
+    }
+
+    /// Anyone, once per escrow, before the buyer pays: keeps its payment reference for it.
+    pub fn accept(env: Env, escrow: Address) -> Result<(), Error> {
+        if escrow.executable() != Some(Executable::Wasm(Self::config(env.clone()).code)) {
+            return Err(Error::NotTrustlessWork);
+        }
+        let k = DataKey::Ref(reference(&env, &escrow));
+        match env.storage().persistent().get::<_, Address>(&k) {
+            Some(other) if other != escrow => Err(Error::ReferenceTaken),
+            _ => {
+                env.storage().persistent().set(&k, &escrow);
+                Ok(())
+            }
+        }
+    }
+
+    /// The buyer asks this right before paying to `account`, and pays only if it answers: then the
+    /// bank's receipt will release the tokens. Only simulate it: a sent call publishes the account.
+    pub fn ready(env: Env, escrow: Address, terms: Terms, account: Bytes, salt: BytesN<32>) -> Result<Ready, Error> {
+        let e = Self::load(&env, &escrow, &terms)?;
+        let mut pre = Bytes::from_array(&env, &salt.to_array());
+        pre.append(&account);
+        if env.crypto().sha256(&pre).to_bytes() != terms.payee_commit {
+            return Err(Error::WrongBeneficiary);
+        }
+        let (f, now) = (&e.flags, env.ledger().timestamp());
+        if f.released || f.resolved || f.disputed || now < terms.from || now > terms.until {
+            return Err(Error::Closed);
+        }
+        if terms.minor <= 0 || terms.prove_by < terms.until + GRACE {
+            return Err(Error::OtherTerms);
+        }
+        let r = &e.roles;
+        if terms.seller != r.service_provider && terms.seller != r.platform {
+            return Err(Error::SellerHasNoRole);
+        }
+        if e.platform_fee != 0 {
+            return Err(Error::PlatformFee);
+        }
+        let token = e.trustline.address;
+        if token.executable() != Some(Executable::StellarAsset) {
+            return Err(Error::NotStellarAsset);
+        }
+        if token::TokenClient::new(&env, &token).balance(&escrow) < e.amount {
+            return Err(Error::NotFunded);
+        }
+        if token::StellarAssetClient::new(&env, &token).try_authorized(&terms.buyer) != Ok(Ok(true)) {
+            return Err(Error::BuyerCannotReceive);
+        }
+        Ok(Ready { reference: String::from(&reference(&env, &escrow)), token, receives: e.amount - e.amount * TW_FEE_BPS / 10_000 })
+    }
+
+    /// The seller saw the pesos arrive. Nothing about the bank is published.
+    pub fn confirm(env: Env, escrow: Address, terms: Terms) -> Result<(), Error> {
+        let e = Self::load(&env, &escrow, &terms)?;
+        terms.seller.require_auth();
+        Self::pay(&env, &escrow, &e, &terms.buyer, false);
+        Ok(())
+    }
+
+    /// Show the bank's receipt. Anyone may submit it; the tokens go to the buyer.
+    /// Works on a disputed escrow too: the receipt is what resolves it.
+    pub fn prove(env: Env, escrow: Address, terms: Terms, key_id: BytesN<32>, msg: Bytes, sig: Bytes, salt: BytesN<32>) -> Result<(), Error> {
+        let e = Self::load(&env, &escrow, &terms)?;
+        let now = env.ledger().timestamp();
+        if now > terms.prove_by {
+            return Err(Error::TooLate);
+        }
+        let p = cep::Parsed::new(&msg)?;
+        if cep::commit(&env, &salt, p.beneficiary()) != terms.payee_commit {
+            return Err(Error::WrongBeneficiary);
+        }
+        if cep::commit(&env, &salt, p.payer()) != terms.payer_commit {
+            return Err(Error::WrongPayer);
+        }
+        if p.minor()? != terms.minor {
+            return Err(Error::WrongAmount);
+        }
+        if !names_only(&[p.concept()], &Reference::new(&env, &escrow, ESCROW, 0)) {
+            return Err(Error::MissingReference);
+        }
+        let t = p.time()?;
+        if t + SKEW < terms.from {
+            return Err(Error::PaymentBeforeTerms);
+        }
+        if t > terms.until + SKEW || t > now + SKEW {
+            return Err(Error::PaymentTooLate);
+        }
+        let c = Self::config(env.clone());
+        match EngineClient::new(&env, &c.engine).try_consume(&env.current_contract_address(), &key_id, &msg, &sig) {
+            Ok(Ok(p)) if p.issuer == c.issuer && p.scheme == RS512 => {}
+            Ok(_) => return Err(Error::UnknownBankKey),
+            Err(Ok(e)) if e.is_type(ScErrorType::Contract) => {
+                return Err(match e.get_code() {
+                    1 => Error::UnknownBankKey,
+                    2 => Error::BankKeyNotActive,
+                    4 => Error::Malformed,
+                    _ => Error::BadSignature,
+                })
+            }
+            Err(_) => return Err(Error::BadSignature),
+        }
+        Self::pay(&env, &escrow, &e, &terms.buyer, true);
+        Ok(())
+    }
+
+    /// After `prove_by`, for an escrow in dispute: everything goes back to the seller. The seller
+    /// opens the dispute in Trustless Work's contract. Anyone may call this.
+    pub fn expire(env: Env, escrow: Address, terms: Terms) -> Result<(), Error> {
+        let e = Self::load(&env, &escrow, &terms)?;
+        if env.ledger().timestamp() <= terms.prove_by {
+            return Err(Error::TooEarly);
+        }
+        if !e.flags.disputed {
+            return Err(Error::NotDisputed);
+        }
+        Self::pay(&env, &escrow, &e, &terms.seller, false);
+        Ok(())
+    }
+
+    pub fn config(env: Env) -> Config {
+        env.storage().instance().get(&DataKey::Config).unwrap()
+    }
+
+    /// Anyone: pay this contract's rent as far ahead as the network allows.
+    pub fn keep_alive(env: Env) {
+        let max = env.storage().max_ttl();
+        env.storage().instance().extend_ttl(max - 1, max);
+    }
+
+    // -------------------------------------------------------------- internal
+
+    /// The escrow, if it is accepted, ours to decide, and made for these terms.
+    fn load(env: &Env, escrow: &Address, terms: &Terms) -> Result<Escrow, Error> {
+        if env.storage().persistent().get(&DataKey::Ref(reference(env, escrow))) != Some(escrow.clone()) {
+            return Err(Error::NotAccepted);
+        }
+        let e = TrustlessWorkClient::new(env, escrow).get_escrow();
+        let (me, r) = (env.current_contract_address(), &e.roles);
+        if r.approver != me || r.release_signer != me || r.dispute_resolver != me {
+            return Err(Error::RolesNotOurs);
+        }
+        if e.milestones.first().map(|m| m.description) != Some(Self::terms_hash(env.clone(), terms.clone())) {
+            return Err(Error::OtherTerms);
+        }
+        if r.receiver != terms.buyer {
+            return Err(Error::NotTheBuyer);
+        }
+        Ok(e)
+    }
+
+    /// Pays out through Trustless Work's own functions. A dispute is resolved; otherwise the
+    /// milestone is approved and the escrow released. Their contract refuses to pay twice.
+    fn pay(env: &Env, escrow: &Address, e: &Escrow, to: &Address, proven: bool) {
+        let (tw, me, fee_to) = (TrustlessWorkClient::new(env, escrow), env.current_contract_address(), Self::config(env.clone()).fee_to);
+        if e.flags.disputed {
+            let all = token::TokenClient::new(env, &e.trustline.address).balance(escrow);
+            tw.resolve_dispute(&me, &fee_to, &Map::from_array(env, [(to.clone(), all)]));
+        } else {
+            tw.approve_milestone(&0, &me);
+            tw.release_funds(&me, &fee_to);
+        }
+        Settled { escrow: escrow.clone(), to: to.clone(), proven }.publish(env);
+    }
+}
+
+fn reference(env: &Env, escrow: &Address) -> Bytes {
+    Bytes::from_slice(env, Reference::new(env, escrow, ESCROW, 0).as_slice())
+}
+
+#[cfg(test)]
+mod stand_in;
+#[cfg(test)]
+mod test;
