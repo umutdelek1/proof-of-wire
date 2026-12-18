@@ -46,7 +46,7 @@ administered through the contract. No other path to minting exists.
 
 ## Tests (synthetic keys and accounts; no real personal data)
 
-- **40 tests**: 28 in `test.rs` and 12 in `attacks.rs` from the independent review ([`SECURITY.md`](../../SECURITY.md)), including a random-history invariant: 40 seeds × 12 steps. Two properties hold throughout:
+- **46 tests**: 28 in `test.rs`, 17 in `attacks.rs` from the two reviews ([`SECURITY.md`](../../SECURITY.md)), and 1 in `fuzz.rs`. One of them (m20) runs random histories, 40 seeds × 12 steps. Two properties hold throughout:
   - Supply equals proven deposits minus burns.
   - Until a default, the bond covers every open redemption.
 - **Mutation testing:** before the review, 34 deliberate bugs, all caught; after it, 26 new ones on the changed code, all caught. Each survivor of an earlier round pointed to a missing test, which was then added (forged payout signature, payout already used elsewhere).
