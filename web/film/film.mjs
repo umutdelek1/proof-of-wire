@@ -3,7 +3,9 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { chromium, expect } from '@playwright/test';
+import { chromium, expect as plain } from '@playwright/test';
+
+const expect = plain.configure({ timeout: 120_000 }); // testnet is slow now and then
 
 const BASE = process.env.BASE_URL ?? 'https://proof-of-wire.vercel.app/';
 const OUT = process.env.OUT ?? 'film/out';
@@ -33,11 +35,17 @@ const pointer = () => {
 };
 
 // The flag, not deviceScaleFactor: only then are the filmed frames at full resolution.
-const args = [`--force-device-scale-factor=${DPR}`, `--window-size=${W},${H + 85}`, '--hide-scrollbars', '--no-sandbox'];
-const browser = await chromium.launch({ args, ...(process.env.CHROME ? { executablePath: process.env.CHROME } : {}) });
-const context = await browser.newContext({ viewport: null, locale: 'en-US' });
+// How much of the window is page differs between builds of Chromium, so it is measured first.
+async function launch(height) {
+  const args = [`--force-device-scale-factor=${DPR}`, `--window-size=${W},${height}`, '--hide-scrollbars', '--no-sandbox'];
+  const b = await chromium.launch({ args, ...(process.env.CHROME ? { executablePath: process.env.CHROME } : {}) });
+  const context = await b.newContext({ viewport: null, locale: 'en-US' });
+  return { b, context, inner: await (await context.newPage()).evaluate(() => innerHeight) };
+}
+let { b: browser, context, inner } = await launch(H);
+if (inner !== H) { await browser.close(); ({ b: browser, context, inner } = await launch(2 * H - inner)); }
 await context.addInitScript(pointer);
-const page = await context.newPage();
+const page = context.pages()[0];
 page.setDefaultTimeout(150_000);
 console.log('window', await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]));
 const cdp = await context.newCDPSession(page);
