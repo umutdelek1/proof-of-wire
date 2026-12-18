@@ -8,7 +8,8 @@ import '../../design/tokens.css';
 import '../../design/components.css';
 import './style.css';
 import { html, render } from 'lit-html';
-import markDark from '../../design/logos/pow-mark-on-dark.svg';
+import { unsafeHTML } from 'lit-html/directives/unsafe-html.js';
+import markSvg from '../../design/logos/pow-mark-on-dark.svg?raw';
 import { REPO, deployment } from './config.ts';
 import { job, run } from './job.ts';
 import { scrollbar } from './scrollbar.ts';
@@ -26,6 +27,9 @@ import { enterRegistry } from './views/registry.ts';
 import { enterRecorded, recordedOrder } from './views/recorded.ts';
 import { connect, disconnect, wallet } from './wallet.ts';
 import { lang, t } from './i18n.ts';
+
+/** Inline, not an image, so that it can write itself once: the bank's signature, then the tick. */
+const logo = unsafeHTML(markSvg.replace('<svg ', '<svg class="mark" aria-hidden="true" ').replace(/<title>.*<\/title>/, ''));
 
 const root = document.getElementById('app')!;
 const route = () => location.hash.replace(/^#\/?/, '').split('/');
@@ -48,7 +52,7 @@ function draw() {
   render(html`
     <a class="skip" href="#main" @click=${(e: Event) => { e.preventDefault(); document.querySelector('h1')?.focus(); }}>${t('Skip to content')}</a>
     <header class="top" data-theme="dark"><div class="wrap">
-      <a class="pow-wordmark" href="#/"><img src=${markDark} alt="" width="28" height="28">Proof of Wire</a>
+      <a class="pow-wordmark" href="#/">${logo}Proof of Wire</a>
       <nav aria-label=${t('Main')}>${nav('#/', t('Orders'), ['', 'new', 'order', 'recorded'])}${nav('#/mint', t('Mint'), ['mint'])}${nav('#/engine', t('Engine'), ['engine'])}</nav>
       <div class="langs" role="group" aria-label=${t('Language')}>${(['en', 'es'] as const).map((l) => html`<button type="button" lang=${l} aria-label=${l === 'en' ? 'English' : 'Español'} aria-pressed=${String(lang() === l)} @click=${() => { state.lang = l; save(); }}>${l.toUpperCase()}</button>`)}</div>
       <div class="wallet">${wallet.address
