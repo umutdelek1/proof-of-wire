@@ -1,7 +1,10 @@
 // A dropped request is asked again; an answer from the network never is.
 import assert from 'node:assert/strict';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import test from 'node:test';
-import { again, lost, patient } from '../src/patient.ts';
+import { rpc } from '@stellar/stellar-sdk';
+import { again, late, lost, patient } from '../src/patient.ts';
 
 const none = [0, 0, 0];
 const fails = (n: number, e: unknown, then: unknown) => { let i = 0; return async () => { if (i++ < n) throw e; return then; }; };
@@ -24,4 +27,22 @@ test('the RPC client waits out a busy network, and knows its own duplicate', asy
   const twice = server({ sendTransaction: async () => { if (!n++) throw new Error('Failed to fetch'); return { status: 'DUPLICATE', hash: 'h' }; } });
   assert.deepEqual(await twice.sendTransaction('tx'), { status: 'PENDING', hash: 'h' });
   assert.equal((await server({ sendTransaction: async () => ({ status: 'ERROR' }) }).sendTransaction('tx')).status, 'ERROR');
+});
+test('an order the server has not seen yet is asked for again, a real refusal is not', async () => {
+  const no = (contractName: string) => Object.assign(new Error(contractName), { contractName });
+  assert.equal(await again(fails(2, no('NotFound'), 'BYB7') as never, none, late), 'BYB7');
+  await assert.rejects(again(fails(1, no('BadSignature'), 'BYB7') as never, none, late), /BadSignature/);
+});
+test('a server that never answers does not hold the page: the request is dropped and asked again', async () => {
+  let asked = 0;
+  const s = http.createServer((_, res) => { if (asked++) res.setHeader('content-type', 'application/json').end('{"jsonrpc":"2.0","id":1,"result":{"entries":[],"latestLedger":7}}'); });
+  await new Promise<void>((r) => s.listen(0, '127.0.0.1', r));
+  try {
+    const real = new rpc.Server(`http://127.0.0.1:${(s.address() as AddressInfo).port}`, { allowHttp: true, timeout: 200 });
+    assert.equal((await patient(real, none).getLedgerEntries()).latestLedger, 7);
+    assert.equal(asked, 2);
+  } finally {
+    s.closeAllConnections();
+    s.close();
+  }
 });

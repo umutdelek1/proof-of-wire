@@ -2,7 +2,7 @@
 // the issuer's admin key. That is the point of the demo: the key cannot print money.
 import { Asset, Contract, Keypair, Operation, nativeToScVal } from '@stellar/stellar-sdk';
 import { cep, commit, signCep } from './bank.ts';
-import { ContractError, Mint, NAMES, addr, b64, balance, buf, ensureSession, exists, fromB64, fromHex, hex, isWallet, equipWallet, mint, now, randomSalt, send, sendOps, server, simulate, syncClock, units, usdcAsset } from './chain.ts';
+import { ContractError, Mint, NAMES, addr, b64, balance, buf, ensureSession, exists, fromB64, fromHex, hex, isWallet, equipWallet, mint, now, randomSalt, readNew, send, sendOps, server, simulate, syncClock, units, usdcAsset } from './chain.ts';
 import { PASSPHRASE, RAILS, RPC_URL, bankKeys, deployment } from './config.ts';
 import type { Stats } from './contracts/mint/index.ts';
 import { save, state, type Lab } from './store.ts';
@@ -64,7 +64,7 @@ export async function launch() {
       admin: A,
       cfg: { sac: l.sac!, bond_token: s.usdc!, engine: deployment.contracts.engine, issuer: CFG.issuer, reserve_clabe: buf(new TextEncoder().encode(RESERVE)),
         sla: BigInt(CFG.sla), rate: RATE, daily_cap: BigInt(CFG.daily_cap) },
-    }, { wasmHash: buf(instance.executable.value.value), rpcUrl: RPC_URL, networkPassphrase: PASSPHRASE, publicKey: A,
+    }, { wasmHash: buf(instance.executable.value.value), rpcUrl: RPC_URL, networkPassphrase: PASSPHRASE, publicKey: A, server,
       signTransaction: client.options.signTransaction, fee: '100000', timeoutInSeconds: 90 });
     const sent = await tx.signAndSend();
     l.mint = sent.result.options.contractId;
@@ -86,7 +86,7 @@ export async function launch() {
   if (l.stage === 7) {
     const payer_commit = buf(await commit(fromHex(l.salt), DEPOSITOR));
     const id = await send<bigint>('open_account', (o) => mint(l.mint!, D).open_account({ user: D, payer_commit }, o), M, l.txs, A);
-    l.reference = (await simulate<string>((o) => mint(l.mint!).deposit_reference({ account: id }, o), M)).value;
+    l.reference = await readNew<string>((o) => mint(l.mint!).deposit_reference({ account: id }, o), M);
     l.account = String(id);
     next();
   }
@@ -145,7 +145,7 @@ export async function attack(kind: keyof typeof ATTACKS) {
 export async function redeem(amount: string) {
   const l = state.lab!;
   const rid = await send<bigint>('redeem', (o) => mint(l.mint!, l.depositor).redeem({ account: BigInt(l.account!), units: units(amount) }, o), M, l.txs);
-  const { value: reference } = await simulate<string>((o) => mint(l.mint!).payout_reference({ rid }, o), M);
+  const reference = await readNew<string>((o) => mint(l.mint!).payout_reference({ rid }, o), M);
   l.redemption = { rid: String(rid), reference, amount, paid: false };
   save();
 }

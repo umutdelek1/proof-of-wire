@@ -7,12 +7,12 @@ import { Client as Engine, Errors as EngineErrors } from './contracts/engine/ind
 import { Client as Escrow, Errors as EscrowErrors } from './contracts/escrow/index.ts';
 import { Client as Mint, Errors as MintErrors } from './contracts/mint/index.ts';
 import { save, state, type Session, type TxRecord } from './store.ts';
-import { again, patient } from './patient.ts';
+import { LEDGER_WAITS, RPC_TIMEOUT, again, late, patient } from './patient.ts';
 import { signWithWallet, wallet } from './wallet.ts';
 import { m, t } from './i18n.ts';
 
 export { Mint };
-export const server = patient(new rpc.Server(RPC_URL));
+export const server = patient(new rpc.Server(RPC_URL, { timeout: RPC_TIMEOUT }));
 const FEE = String(Number(BASE_FEE) * 1000); // inclusion bid; testnet lumens
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -58,7 +58,7 @@ export function explain(e: unknown): string {
   const any = e as { message?: string; code?: number };
   const m = String(any?.message ?? e);
   if (/declin|reject|denied|cancel|closed the modal/i.test(m)) return t('You declined it in your wallet. Nothing was sent.');
-  if (/Failed to fetch|NetworkError|Load failed|timeout|ECONN/i.test(m)) return t('Stellar testnet did not answer. Check your connection and try again.');
+  if (/Failed to fetch|NetworkError|Load failed|timeout|timed out|ECONN/i.test(m)) return t('Stellar testnet did not answer. Check your connection and try again.');
   if (/Account not found/i.test(m)) return t('That account does not exist on testnet. Reset the demo accounts at the bottom of the page.');
   return m.split('\n')[0].slice(0, 220);
 }
@@ -104,6 +104,9 @@ export async function simulate<T>(make: (o: typeof callOptions) => Promise<Assem
   if (failed) throw toError(failed, names) ?? new Error(failed);
   return { tx, value: unwrap<T>(tx.result), cpu: cpuOf(tx) };
 }
+
+/** Read what the transaction just before this one made. A late server answers NotFound: ask again. */
+export const readNew = async <T>(...a: Parameters<typeof simulate>) => (await again(() => simulate<T>(...a), LEDGER_WAITS, late)).value;
 
 /** A read-only call by name, for contract functions newer than the generated clients. */
 export async function read<T>(contractId: string, fn: string, names: Record<number, { message: string }>, ...args: ReturnType<typeof nativeToScVal>[]): Promise<T> {
@@ -184,7 +187,7 @@ const exists = (a: string) => server.getAccount(a).then(() => true, (e) => { if 
 
 /** Friendbot, then wait until RPC sees the account. */
 async function fund(address: string) {
-  const r = await fetch(`${FRIENDBOT_URL}?addr=${encodeURIComponent(address)}`);
+  const r = await again(() => fetch(`${FRIENDBOT_URL}?addr=${encodeURIComponent(address)}`, { signal: AbortSignal.timeout(30_000) }));
   if (!r.ok && r.status !== 400) throw new Error(t('Friendbot could not fund the account (HTTP {code}). Try again in a minute.', { code: r.status }));
   for (let i = 0; i < 20; i++) {
     if (await exists(address)) return;

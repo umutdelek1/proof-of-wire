@@ -1,12 +1,12 @@
 // Order logic: what the buyer's bank signs, which contract rule each error belongs to, and
 // the actions on PoW Escrow. No DOM here.
 import { cep, commit, sha256, signCep, signPs256, ukPayment, type UkAccount } from './bank.ts';
-import { ContractError, NAMES, addr, b64, buf, documentUsed, ensureSession, equipWallet, escrow, fromB64, fromHex, hex, now, paysTo, randomSalt, send, simulate, sleep, syncClock, units } from './chain.ts';
+import { ContractError, NAMES, addr, b64, buf, documentUsed, ensureSession, equipWallet, escrow, fromB64, fromHex, hex, now, paysTo, randomSalt, readNew, send, simulate, sleep, syncClock, units } from './chain.ts';
 import { BUYER_BOND_BPS, CHALLENGE_BOND_BPS, ERROR_TEXT, RAILS, bankKeys, deployment, type Rail } from './config.ts';
 import type { Escrow as ChainEscrow } from './contracts/escrow/index.ts';
 import { save, state, type ChainOrder, type Order, type Payment, type Scenario } from './store.ts';
 import { clock, mask, money, type Check, type Row, type Stamp } from './ui.ts';
-import { again } from './patient.ts';
+import { LEDGER_WAITS, again, late } from './patient.ts';
 import { wallet } from './wallet.ts';
 import { m, t } from './i18n.ts';
 
@@ -36,7 +36,7 @@ export async function lookUp(id: string): Promise<Looked> {
   return { chain, rail: e.rail as Rail, usdc: plain(BigInt(e.amount), 7), fiat: plain(BigInt(e.minor), 2), seller: e.seller, buyer: e.buyer, reference, proven };
 }
 export async function sync(o: Order) {
-  const next = await readOrder(o.escrow, o.id);
+  const next = facts(await readNew<ChainEscrow>((opt) => escrow(o.escrow).get({ id: BigInt(o.id) }, opt), E));
   if (JSON.stringify(next) !== JSON.stringify(o.chain)) { o.chain = next; save(); }
 }
 
@@ -55,7 +55,7 @@ export async function open(d: Draft): Promise<Order> {
     seller, token: s.usdc!, amount: units(d.usdc), minor: units(d.fiat, 2), rail: d.rail,
     payee_commit: buf(await commit(salt, R.seller)), deadline: BigInt(deadline), strict: false,
   }, o), E, txs);
-  const { value: reference } = await simulate<string>((o) => escrow(contract).reference({ id }, o), E);
+  const reference = await readNew<string>((o) => escrow(contract).reference({ id }, o), E);
   const order: Order = {
     id: String(id), reference, escrow: contract, rail: d.rail, usdc: d.usdc, fiat: d.fiat, seller, buyer, salt: hex(salt), created: now(), txs, verdicts: [],
     chain: { status: 'Open', taken_at: 0, claimed_at: 0, reveal_by: 0, deadline, challenged: false },
@@ -66,8 +66,8 @@ export async function open(d: Draft): Promise<Order> {
 }
 
 const act = async (o: Order, fn: string, who: string, make: (c: ReturnType<typeof escrow>, opt: { fee: string; timeoutInSeconds: number }) => Promise<never>) => {
-  // A late server may not have seen the step before this one: it answers WrongState. Ask again.
-  await again(() => send(fn, (opt) => make(escrow(o.escrow, who), opt), E, o.txs), [2000, 3000], (e) => e instanceof ContractError && e.contractName === 'WrongState');
+  // A late server may not have seen the step before this one: it answers NotFound or WrongState. Ask again.
+  await again(() => send(fn, (opt) => make(escrow(o.escrow, who), opt), E, o.txs), LEDGER_WAITS.slice(1, 3), late);
   await sync(o);
 };
 type Any = Promise<never>;

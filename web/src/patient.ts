@@ -10,7 +10,7 @@ export function lost(e: unknown): boolean {
   const any = e as { message?: string; response?: { status?: number } };
   const http = any?.response?.status;
   if (http) return http === 429 || http >= 500;
-  return /Failed to fetch|fetch failed|NetworkError|Network Error|Load failed|timeout|ECONN|status code (429|5\d\d)/i.test(String(any?.message ?? e));
+  return /Failed to fetch|fetch failed|NetworkError|Network Error|Load failed|timeout|timed out|ECONN|status code (429|5\d\d)/i.test(String(any?.message ?? e));
 }
 
 export async function again<T>(f: () => Promise<T>, waits = WAITS, retry = lost): Promise<T> {
@@ -20,6 +20,12 @@ export async function again<T>(f: () => Promise<T>, waits = WAITS, retry = lost)
   }
   return f();
 }
+
+/** One server behind the RPC address can be a ledger late: it has not seen the step just before. */
+export const late = (e: unknown) => ['NotFound', 'WrongState'].includes((e as { contractName?: string })?.contractName ?? '');
+export const LEDGER_WAITS = [1000, 2000, 3000, 4000];
+/** Without a limit, a connection that dies halfway would leave the page waiting for ever. */
+export const RPC_TIMEOUT = 12_000;
 
 type Sent = { status: string };
 /** Give the RPC client patience, in place. `sendTransaction` also waits out a busy network. */
