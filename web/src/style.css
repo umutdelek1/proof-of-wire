@@ -2,10 +2,9 @@
 html { background: #131415; color-scheme: light; }
 html.own-bar { scrollbar-width: none; }
 .scrollbar { position: fixed; z-index: 3; top: 0; right: 0; bottom: 0; width: 16px; touch-action: none; }
-.scrollbar i { position: absolute; right: 4px; top: 0; width: 6px; padding: 4px 0; }
-.scrollbar i::before { content: ""; display: block; height: 100%; border-radius: 3px; background: #85868c; opacity: .7; }
-.scrollbar:hover i, .scrollbar[data-held] i { width: 9px; }
-.scrollbar:hover i::before, .scrollbar[data-held] i::before { opacity: 1; border-radius: 5px; }
+.scrollbar i { position: absolute; right: 3px; top: 0; width: 9px; padding: 4px 0; }
+.scrollbar i::before { content: ""; display: block; height: 100%; border-radius: 5px; background: #85868c; opacity: 0; transition: opacity 200ms ease-out; }
+.scrollbar:hover i::before, .scrollbar[data-held] i::before { opacity: 1; }
 #app { background: var(--surface-100); }
 html[data-theme="dark"] { color-scheme: dark; }
 body { margin: 0; }

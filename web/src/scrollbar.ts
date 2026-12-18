@@ -1,5 +1,5 @@
-// A see-through scroll bar that lies on the page, so every band of colour reaches the edge. Only for
-// a mouse: phones already have one like this. The page still scrolls natively; this only shows where it is.
+// No scroll bar in sight, so every band of colour reaches the edge. It appears when the mouse comes to
+// the right edge, to be dragged. Only for a mouse: phones already hide theirs. The page still scrolls natively; this only shows where it is.
 export function scrollbar() {
   if (!matchMedia('(hover: hover) and (pointer: fine)').matches) return;
   const root = document.documentElement, bar = document.createElement('div'), thumb = document.createElement('i');
