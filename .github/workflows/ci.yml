@@ -28,9 +28,9 @@ jobs:
         run: cargo test --release -- --nocapture
       - name: Compare the RSA verifier with OpenSSL
         run: python3 tools/compare_openssl.py 3000
-      - name: The README names the contracts that are deployed, and every planted bug still fits the code
+      - name: The documents match the repository, and every planted bug still fits the code
         run: |
-          for c in engine verifier escrow mint; do grep -q "$(jq -r .contracts.$c deploy/testnet.json)" README.md; done
+          python3 tools/check_docs.py
           python3 tools/mutants.py --check
 
   wasm:

@@ -27,10 +27,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event_name == 'workflow_run' && 'main' || github.ref }}
+          fetch-depth: 0
       - id: match
+        # The contracts' documents may change without a new deployment.
         run: |
           deployed=$(jq -r .contracts_tree deploy/testnet.json); here=$(git rev-parse HEAD:contracts)
-          [ "$deployed" = "$here" ] && ok=true || ok=false
+          git diff --quiet "$deployed" "$here" -- ':(exclude)*.md' && ok=true || ok=false
           echo "ok=$ok" >> "$GITHUB_OUTPUT"
           [ $ok = true ] || echo "::notice::testnet runs other contracts ($deployed) than this commit ($here); waiting for testnet.yml"
 

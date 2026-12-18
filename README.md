@@ -18,15 +18,32 @@ escrowed USDC or mint a peso stablecoin. No oracle, arbiter or screenshot decide
 | **Problem** | A blockchain cannot see a bank. So P2P sellers trust screenshots, and stablecoin holders trust a minting key |
 | **For** | People who trade USDC for pesos or pounds, the P2P platforms and escrows that serve them, and stablecoin issuers |
 | **What we built** | A signature engine, an escrow on two bank rails (Mexico and the UK), a peso stablecoin mint, and a web app |
+| **Stellar tools** | Soroban contracts, Stellar Asset Contract, contract auth and events, Stellar SDK, Stellar CLI, Stellar Wallets Kit ([details](#how-it-uses-stellar)) |
+| **Run it** | `cargo test --release` for the contracts, `cd web && npm ci --ignore-scripts && npm run dev` for the site ([details](#run-it)) |
 | **Status** | Working on Stellar **testnet** with **synthetic** bank keys. Not audited, not on mainnet |
 | **Hackathon** | Rise In **Build Your Bridge**, track **Payments & Remittances** |
 | **Team** | [Umut Delek](https://github.com/umutdelek1) |
 | **License** | [MIT](LICENSE) |
 
-**Contents:** [Problem](#the-problem) · [How it works](#how-it-works) · [Try it](#try-it-in-two-minutes) ·
-[Stellar](#how-it-uses-stellar) · [Testnet](#deployed-on-stellar-testnet) · [Evidence](#evidence) ·
-[Run it](#run-it) · [Status and roadmap](#what-works-today-and-what-comes-next) · [Limits](#honest-limits) ·
+**Contents:** [Where to look first](#where-to-look-first) · [Problem](#the-problem) · [How it works](#how-it-works) ·
+[Who could cheat](#who-could-cheat-and-what-stops-them) · [Try it](#try-it-in-two-minutes) · [Stellar](#how-it-uses-stellar) ·
+[Testnet](#deployed-on-stellar-testnet) · [Evidence](#evidence) · [Build on it](#use-it-in-your-own-contract) · [Run it](#run-it) ·
+[Status and roadmap](#what-works-today-and-what-comes-next) · [Limits](#honest-limits) · [Questions](#questions-people-ask) ·
 [How it was built](#how-it-was-built)
+
+More detail: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) (diagrams, data, every function and error) and
+[`SECURITY.md`](SECURITY.md) (what reviews found, and what we accept).
+
+## Where to look first
+
+| Question | Short answer | Where to check |
+|---|---|---|
+| Does it work? | Yes, on testnet. Open the site and press **Watch a dispute** | [Live demo](https://proof-of-wire.vercel.app/), [recorded transactions](deploy/TESTNET.md) |
+| Is the problem real? | Fake receipts in P2P trades, and stablecoins printed with a stolen key | [The problem](#the-problem), with sources |
+| Why does it need Stellar? | RSA is cheap enough to check inside a contract, and an asset's minting can be handed to one | [How it uses Stellar](#how-it-uses-stellar) |
+| What is new? | The contract checks the bank's own signature. No person or service confirms the payment | [What is different here](#what-is-different-here) |
+| Is the code tested? | 136 contract tests, 622 of 622 Wycheproof vectors, 21 browser tests | [Evidence](#evidence) |
+| What is not real yet? | The banks are simulated. Nothing is audited or on mainnet | [Status](#what-works-today-and-what-comes-next), [limits](#honest-limits) |
 
 ## The problem
 
@@ -38,6 +55,26 @@ fake that proof to get the crypto released. Platforms answer by holding the fund
 them. It happened twice in 2026:
 - **Resolv, March:** 80 million unbacked USR, through [a compromised private key](https://www.halborn.com/blog/post/explained-the-resolv-hack-march-2026).
 - **StablR, May:** about $13.5 million in unbacked tokens, after [one signer's key was compromised](https://www.theblock.co/news/regulation/2026-05-24-stablrs-eurr-and-usdr-depeg-after-attacker-mints-13-5-million-in-unbacked-tokens-through-multisig-exploit-402429).
+
+### Who has this problem
+
+| Who | Today | With Proof of Wire |
+|---|---|---|
+| **Someone selling USDC for pesos,** for example a family cashing out money sent from abroad | Decides from a screenshot, or waits for the platform's staff | The USDC leaves the escrow only if they confirm, stay silent, or the contract checks the bank's signed receipt |
+| **The buyer who really paid** | Can be denied, and must convince a person | Shows the signed receipt to the contract, which pays |
+| **A P2P platform or escrow service** | Pays people to judge disputes | Adds one contract call. The document decides, not staff |
+| **A stablecoin holder** | Trusts that nobody misuses the minting key | Each token needs a signed deposit receipt |
+
+Mexico is the first rail because the pieces are already there. Its SPEI network carried
+[7,308 million transfers in 2025](https://www.banxico.org.mx/publicaciones-y-prensa/informe-anual-sobre-las-infraestructuras-de-los-me/%7BDF8FE964-F97C-1B2D-777B-B026EF74C9CF%7D.pdf),
+and the country received
+[61.8 billion dollars in remittances](https://expansion.mx/economia/2026/02/03/golpe-remesas-mexico-peor-caida-2025) that year.
+People there are already told to
+[look a transfer up on Banco de México's site](https://grupoanimal.mx/explicaciones/transferencia-bancaria-falsa-comprobante)
+before they believe a receipt. Proof of Wire makes the contract do that check. These figures show the size of the
+rails, not our users: this is a testnet demo.
+
+### What banks already sign
 
 The missing piece is the same in both cases, and banks already produce it:
 - **Mexico:** every credited SPEI transfer has an electronic receipt, the CEP, with
@@ -52,10 +89,16 @@ The missing piece is the same in both cases, and banks already produce it:
 ```mermaid
 flowchart LR
   B[Bank] -- signs --> R[Payment record]
-  R -- "only if disputed" --> E[PoW Engine<br/>RSA / PSS / ECDSA on Soroban]
-  E -- "signature valid, key registered" --> X[PoW Escrow<br/>USDC for MXN or GBP]
-  E --> M[PoW Mint<br/>peso stablecoin backed by proven deposits]
+  R -- "only if disputed" --> X[PoW Escrow<br/>USDC for MXN or GBP]
+  R -- "every deposit" --> M[PoW Mint<br/>peso stablecoin]
+  X -- "who signed this?" --> E[PoW Engine<br/>registry of bank keys]
+  M -- "who signed this?" --> E
+  E --> V[RSA verifier<br/>WASM, for Mexico and the UK]
+  E --> H[Native secp256k1 and secp256r1<br/>for the other schemes]
 ```
+
+The work is split in two. The **engine** answers one question: did a registered key sign these exact bytes? The
+**apps**, escrow and mint, read the document and decide what it is worth. So a new use needs a new app, not a new engine.
 
 **An escrow order, step by step:**
 1. The seller locks USDC. The buyer takes the order and posts a bond.
@@ -65,6 +108,32 @@ flowchart LR
    bank data ever goes on-chain. (An order can be opened in strict mode, where silence counts as a dispute.)
 5. **Dispute:** the seller posts a bond and challenges. The buyer must show the signed record. The contract checks
    it and releases the USDC. If the buyer cannot show one, the seller gets the USDC back and keeps the buyer's bond.
+
+```mermaid
+stateDiagram-v2
+  [*] --> Open: seller locks USDC
+  Open --> Taken: buyer posts a 20% bond
+  Open --> Refunded: nobody took it in time
+  Taken --> Claimed: buyer publishes the receipt's hash
+  Taken --> Released: seller confirms
+  Taken --> Refunded: buyer never claimed
+  Claimed --> Released: seller confirms or stays silent, or buyer proves
+  Claimed --> Challenged: seller posts a 2% bond
+  Challenged --> Released: receipt is valid, or seller gives in
+  Challenged --> Refunded: no valid receipt in time
+```
+
+Lying costs money on both sides:
+
+| How the order ends | The buyer gets | The seller gets |
+|---|---|---|
+| Seller is paid, and confirms or stays silent | The USDC and their own bond | The pesos or pounds, by bank |
+| Seller disputes, and the buyer proves the payment (or the seller gives in) | The USDC, their own bond **and the seller's bond** | The pesos or pounds, by bank |
+| Seller disputes, and the buyer cannot prove it | Nothing | The USDC, their own bond **and the buyer's bond** |
+| Buyer takes the order and never claims | Nothing | The USDC **and the buyer's bond** |
+
+The weak spot is a seller who does not watch: if nobody disputes a false claim in time, the buyer gets the USDC. Strict
+mode closes it, because then silence makes the buyer show the receipt.
 
 **What the contract checks in a dispute** (`prove` in [`contracts/escrow/src/lib.rs`](contracts/escrow/src/lib.rs)):
 it is the document the buyer claimed with, a registered bank key signed it, it went to the seller's account, it came
@@ -89,6 +158,25 @@ Two disputes on testnet, as the live site shows them:
 | Escrow with named approvers | The people or service given the approver role |
 | [Peer, formerly ZKP2P](https://ethsystems.org/vendors/peer/) | An off-chain attestation service that checks zkTLS proofs; the contract checks the service's signature |
 | **Proof of Wire** | **The bank's own signature, checked by the contract.** You still trust whoever registers the bank keys |
+
+## Who could cheat, and what stops them
+
+Each row is a test you can run: `cargo test --release o06` runs the test whose name starts with `o06`.
+
+| Who | What they try | What happens | Test |
+|---|---|---|---|
+| Buyer | Forges or edits a receipt | `BadSignature` | `o06`, `m06`, `u02`; order 3 in [`TESTNET.md`](deploy/TESTNET.md) |
+| Buyer | Pays less, pays another account, or lets a stranger pay | `WrongAmount`, `WrongBeneficiary`, `WrongPayer` | `o06`, `u02`, `m05` |
+| Buyer | Shows a UK payment the bank has not settled | `NotSettled` | `u02` |
+| Buyer | Uses one transfer for two orders, or for an order and a mint | A transfer that names two things pays for neither. One that names one thing pays only for that | `a03`, `b06` |
+| Buyer | Claims without paying | The seller disputes and keeps the buyer's bond | `o03` |
+| Seller | Says the money never came | The buyer proves it and takes the seller's bond | `o04` |
+| Seller | Marks the receipt as used, so the buyer cannot show it | Each app has its own used list | `a01` |
+| Thief with the mint's admin key | Prints tokens | No key can mint, only a signed deposit | `m03` |
+| Thief with the engine's admin key | Registers a fake bank | The key waits, and the guardian revokes it (needs a delay above 0; the demo uses 0) | `k03`, `m10`, `o13` |
+| Thief with one of the two engine roles | Takes over the registry | Changing roles needs both signatures | `k15` |
+
+What these rules do **not** stop is in [Honest limits](#honest-limits).
 
 ## Try it in two minutes
 
@@ -161,15 +249,13 @@ Each claim, and where to check it:
 | It agrees with OpenSSL on valid, forged and badly padded signatures: 20,000 compared, 0 differences | [`tools/compare_openssl.py`](tools/compare_openssl.py); ci runs 3,000 |
 | The tests notice bugs: 26 planted in the latest changes, 26 caught | [`tools/mutants.py`](tools/mutants.py) |
 | **The whole product works on testnet:** 21 browser tests, 11 of them on live testnet | [`web/e2e`](web/e2e), [web runs](https://github.com/umutdelek1/proof-of-wire/actions/workflows/pages.yml) |
-| A forged or altered receipt is refused | `o06`, `m06`, `u02`; order 3 in [`TESTNET.md`](deploy/TESTNET.md) |
-| One transfer cannot pay for two orders, or for an order and a mint | `a03`, `b06`; [`contracts/reference`](contracts/reference/src/lib.rs) |
-| A stolen mint admin key cannot print tokens | `m03` in [`contracts/mint`](contracts/mint/src/test.rs) |
-| A fake bank key added with a stolen engine key can be revoked before it works | `k03`, `m10`, `o13` (needs a delay above 0; the demo uses 0) |
 | No order loses or creates money: 420,000 random calls against an independent model | `z01` in [`contracts/escrow/src/fuzz.rs`](contracts/escrow/src/fuzz.rs), with `FUZZ=6000` |
 | The mint stays backed by proven deposits and inside its daily cap: 80,000 random calls | `z01` in [`contracts/mint/src/fuzz.rs`](contracts/mint/src/fuzz.rs), with `FUZZ=1000` |
 | The UK JSON reader cannot be tricked: 3,000,000 random and damaged documents against `serde_json` | `z03` in [`contracts/escrow/src/fuzz.rs`](contracts/escrow/src/fuzz.rs), with `FUZZ=3000` |
 
-Names such as `o06` are the start of a test's name: `cargo test --release o06` runs it.
+Claims about cheating, each with its test, are in [the table above](#who-could-cheat-and-what-stops-them). The documents are
+checked too: ci fails if this page names a test, a file or a contract address that does not exist, or a wrong number of
+tests ([`tools/check_docs.py`](tools/check_docs.py)).
 
 **Reviews.** We had the contracts attacked by a separate AI reviewer in three rounds, then went through them line by
 line ourselves. They found 3 critical and 4 high-severity holes, among others. All are closed, and
@@ -189,6 +275,9 @@ and its own reference. [`examples/bank-approval`](examples/bank-approval) is a c
 the [Engine page](https://proof-of-wire.vercel.app/#/engine/build) shows the same code to copy.
 
 ## Run it
+
+You need **Rust** (stable) for the contracts and **Node 22** for the site. No keys, accounts or `.env` file: the contracts'
+addresses are in [`deploy/testnet.json`](deploy/testnet.json), and the page funds its own testnet accounts.
 
 ```bash
 # Contracts: Rust (stable)
@@ -213,6 +302,16 @@ cd web && npm run e2e            # browser tests on testnet, about 13 minutes
 
 To deploy your own copy to testnet, see [`deploy/README.md`](deploy/README.md).
 
+| If this happens | Do this |
+|---|---|
+| `stellar contract build` does not know the target | `rustup target add wasm32v1-none` |
+| The page says that the wallet is not on testnet | Switch the wallet's network to testnet. The page refuses any other |
+| A step on testnet takes long | Wait. The page sends a dropped request again by itself. If testnet is down, the recorded orders are in [`TESTNET.md`](deploy/TESTNET.md) |
+| You want to start over in the demo | Clear this site's data in the browser. The demo accounts are kept only there |
+
+**Built with:** Rust and soroban-sdk 30, C without libraries for the RSA verifier, TypeScript 6, Vite 8, lit-html 3,
+`@stellar/stellar-sdk` 17.4, Stellar Wallets Kit 2.8, Playwright, and stellar-cli 30.1.
+
 ### Repository map
 
 | Path | What is in it |
@@ -226,8 +325,8 @@ To deploy your own copy to testnet, see [`deploy/README.md`](deploy/README.md).
 | [`web`](web) | The demo: Vite, TypeScript and lit-html, with no backend |
 | [`deploy`](deploy) | Testnet deployment, recorded transactions and demo bank keys |
 | [`vectors`](vectors) | Synthetic receipts, Google Wycheproof vectors, and one public sandbox e-invoice from India |
-| [`tools`](tools) | Comparison with OpenSSL, and planted bugs |
-| [`docs`](docs) | The pictures in this README, taken from the live site on 18 December 2026 |
+| [`tools`](tools) | Comparison with OpenSSL, planted bugs, and the check of these documents |
+| [`docs`](docs) | [Architecture](docs/ARCHITECTURE.md), and the pictures in this README, taken from the live site on 18 December 2026 |
 | [`design`](design) | Colours, type, components and logos |
 
 The private keys in `deploy/demo-bank` are **public on purpose**. They play the banks on testnet, so that the demo
@@ -241,6 +340,7 @@ can sign fresh receipts in your browser. They protect nothing.
 | Escrow on SPEI and UK Faster Payments, with disputes | "USDC": a test asset, not Circle's | Connections to real banks |
 | Mint, redemption, payout proof and default | | On-chain checks of certificate chains |
 | Web app with wallet support | | Hiding the bank document in a dispute |
+| | | A trial with real users |
 
 **Next, in order:**
 1. **Real bank keys.** Register the CEP certificates of Mexican banks, with a delay and several people behind the registry.
@@ -265,6 +365,32 @@ The full list is in [`SECURITY.md`](SECURITY.md). The ones that matter most:
   contract answers the question, and the demo asks it before the buyer pays.
 - **A dispute publishes the bank document.** Without a dispute, only its hash goes on-chain.
 - **No real personal data is in this repository.** The Mexican and UK records are invented.
+
+## Questions people ask
+
+**Why does this need a blockchain?** The USDC is already on one, and the missing part was knowing about the bank. A
+contract that checks the signature itself leaves nobody who decides case by case, and so nobody to bribe or press. The
+list of bank keys is still kept by people, in public.
+
+**Why not an oracle?** An oracle is one more party to trust: it says what the bank said. Here the bank's own signature
+reaches the contract, so whoever delivers it cannot change it. Anyone may submit the document.
+
+**Could a bank lie?** Yes. A registered bank could sign a false receipt, as it could lie to its customers today. That is why
+the registry should hold few banks, and why the guardian can revoke a key at once.
+
+**What if a bank changes its key?** The admin registers the new one, which starts to work after the delay. A
+dispute that needs a key nobody registered cannot be proven, so this must happen ahead of time.
+
+**Is bank data public?** Not in a normal order, where only a hash is published. In a dispute the document goes
+on-chain, with names and account numbers. The mint publishes its receipts too. The zero-knowledge step in the roadmap is for this.
+
+**Does it hold real money?** No. It runs on testnet, with test tokens and invented bank records.
+
+**Why five signature schemes when two rails work?** The engine checks signatures for any app. Escrow and mint read two bank
+formats today. The other three show that the same engine works for e-invoices from India and Saudi Arabia and for P-256 signatures.
+
+**Does it work with other escrows?** Any Soroban contract can call the engine, and the
+[example](examples/bank-approval) shows how. An adapter for escrows with a named approver is on the roadmap, not built.
 
 ## How it was built
 
