@@ -1,6 +1,7 @@
 // "Watch a dispute": the page plays one order by itself, with the same calls the buttons make. For
 // people who have a minute. Anyone can take over at any step.
 import { job, run } from './job.ts';
+import { INTENT_STORAGE } from './intent.ts';
 import { challenge, claim, open, pay, prove, take } from './orders.ts';
 import { refresh, type Order } from './store.ts';
 import { reveal } from './ui.ts';
@@ -42,7 +43,14 @@ export async function watch() {
   Object.assign(pilot, { on: true, at: 0, id: undefined });
   location.hash = '#/new'; // shows the one-time set-up while the demo accounts are made
   await step(0, t('Opening the order on testnet'), async () => {
-    o = await open({ rail: 0, usdc: '300.00', fiat: '1500.00', walletRole: 'buyer', demo: true });
+    const key = 'pow:draft:pilot';
+    let id: string;
+    try {
+      id = localStorage.getItem(key) ?? crypto.randomUUID();
+      localStorage.setItem(key, id);
+    } catch (cause) { throw new Error(INTENT_STORAGE, { cause }); }
+    o = await open({ id, rail: 0, usdc: '300.00', fiat: '1500.00', walletRole: 'buyer', demo: true });
+    localStorage.removeItem(key);
     pilot.id = o.id;
     location.hash = `#/order/${o.id}`;
   });

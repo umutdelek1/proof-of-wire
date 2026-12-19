@@ -46,7 +46,7 @@ administered through the contract. No other path to minting exists.
 
 ## Tests (synthetic keys and accounts; no real personal data)
 
-- **46 tests**: 28 in `test.rs`, 17 in `attacks.rs` from the two reviews ([`SECURITY.md`](../../SECURITY.md)), and 1 in `fuzz.rs`. One of them (m20) runs random histories, 40 seeds × 12 steps. Two properties hold throughout:
+- **50 tests**: 28 in `test.rs`, 17 in `attacks.rs` from the two reviews ([`SECURITY.md`](../../SECURITY.md)), 1 in `fuzz.rs`, and 4 in `edge.rs` (SAC error-code separation and known limits). One of them (m20) runs random histories, 40 seeds × 12 steps. Two properties hold throughout:
   - Supply equals proven deposits minus burns.
   - Until a default, the bond covers every open redemption.
 - **Mutation testing:** before the review, 34 deliberate bugs, all caught; after it, 26 new ones on the changed code, all caught. Each survivor of an earlier round pointed to a missing test, which was then added (forged payout signature, payout already used elsewhere).
@@ -87,3 +87,4 @@ Run from the repo root: `cargo test --release -p pow_mint` (vectors: `vectors/ge
 - **Two identical deposits in the same second count once.** The CEP string has no field that tells them apart.
 - **One deposit above the daily cap can never mint.** Publish the cap as the largest deposit. The cap counts this hour and the 24 before it, so a full cap frees up after at most 25 hours.
 - **Bank key rotation.** When the reserve's bank rotates its certificate, minting pauses for `key_delay` unless the new key is proposed in advance. A payout is proven with a receipt signed by the holder's bank, so that bank's key must be registered too, or an honest payout counts as a default.
+- **Bond token issuer privileges.** If the bond asset (e.g. USDC) has `AUTH_CLAWBACK_ENABLED` or `AUTH_REVOCABLE`, its issuer can claw back bond funds or freeze accounts, which breaks the contract's accounting and can prevent default payouts.

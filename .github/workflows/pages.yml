@@ -18,19 +18,24 @@ permissions:
 jobs:
   # A push that changes the contracts too must wait: testnet.yml deploys them first, and its
   # completion starts this workflow again. Until then the published site stays as it is.
+  # Resolve the target commit SHA once here: on workflow_run, testnet.yml pushed a new commit to
+  # main after workflow_run.head_sha, so 'main' is resolved once and pinned for build and e2e.
   ready:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     outputs:
       ok: ${{ steps.match.outputs.ok }}
+      sha: ${{ steps.match.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'workflow_run' && 'main' || github.ref }}
+          ref: ${{ github.event_name == 'workflow_run' && 'main' || github.sha }}
           fetch-depth: 0
       - id: match
         # The contracts' documents may change without a new deployment.
         run: |
+          sha=$(git rev-parse HEAD)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
           deployed=$(jq -r .contracts_tree deploy/testnet.json); here=$(git rev-parse HEAD:contracts)
           git diff --quiet "$deployed" "$here" -- ':(exclude)*.md' && ok=true || ok=false
           echo "ok=$ok" >> "$GITHUB_OUTPUT"
@@ -46,7 +51,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'workflow_run' && 'main' || github.ref }}
+          ref: ${{ needs.ready.outputs.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -62,7 +67,7 @@ jobs:
 
   e2e:
     name: Walk the demo on testnet
-    needs: build
+    needs: [ready, build]
     runs-on: ubuntu-latest
     timeout-minutes: 40
     defaults:
@@ -71,7 +76,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'workflow_run' && 'main' || github.ref }}
+          ref: ${{ needs.ready.outputs.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -90,7 +95,7 @@ jobs:
 
   deploy:
     if: github.ref == 'refs/heads/main'
-    needs: build
+    needs: [build, e2e]
     runs-on: ubuntu-latest
     permissions:
       pages: write

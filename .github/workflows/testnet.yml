@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   deploy:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04   # same image and clang as the ci verifier check
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -33,6 +33,12 @@ jobs:
             || cargo install --locked stellar-cli --version $V
           mkdir -p ~/.config/stellar && printf '[settings]\ndotenv_parent_resolution = false\n' > ~/.config/stellar/config.toml
           stellar --version
+      - name: Install clang + wasm-ld
+        run: sudo apt-get update && sudo apt-get install -y clang-18 lld-18
+      - name: Rebuild the C RSA verifier to raw Soroban WASM
+        run: verifier/build.sh
+        env:
+          CLANG: clang-18
       - name: Build contracts
         run: for p in pow_engine pow_escrow pow_mint; do stellar contract build --package $p; done
       - uses: actions/setup-node@v4
@@ -44,6 +50,8 @@ jobs:
       - name: Report (deploy/TESTNET.md + job summary)
         if: always()
         run: node deploy/report.mjs || true
+      - name: Sync README deployment blocks from deploy/testnet.json
+        run: node deploy/sync_readme.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -52,8 +60,9 @@ jobs:
           if-no-files-found: ignore
       - name: Commit the deployment record
         run: |
+          git checkout -- verifier/cepverify256.wasm
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add deploy/testnet.json deploy/TESTNET.md deploy/demo-bank
+          git add deploy/testnet.json deploy/TESTNET.md README.md
           git commit -m "testnet: deployment record $(date -u +%Y-%m-%dT%H:%MZ)" || exit 0
           git pull --rebase origin main && git push origin HEAD:main

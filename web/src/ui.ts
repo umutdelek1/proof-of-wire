@@ -36,7 +36,7 @@ const TONES: Record<string, [string, TemplateResult | typeof nothing]> = {
   Active: ['verified', icon.check()], 'Not active yet': ['pending', icon.clock()], 'Not registered': ['refused', icon.x()],
 };
 export const pill = (status: string) => {
-  const [tone, i] = TONES[status] ?? ['', nothing];
+  const [tone, i] = Object.hasOwn(TONES, status) ? TONES[status] : ['', nothing];
   return html`<span class="pow-pill" data-tone=${tone}>${i}${t(status)}</span>`;
 };
 export const rail = (r: Rail) => html`<span class="pow-rail"><span class="pow-rail__code">${RAILS[r].code}</span><span class="pow-rail__name">${RAILS[r].name}</span></span>`;

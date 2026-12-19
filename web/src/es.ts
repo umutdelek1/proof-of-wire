@@ -98,6 +98,12 @@ export const es: Record<string, string> = {
   'The buyer never claimed the USDC.': 'El comprador nunca reclamó los USDC.', 'In dispute': 'En disputa', 'The buyer must show the bank’s receipt by {time}.': 'El comprador debe mostrar el comprobante del banco antes de las {time}.',
   'The buyer says they paid': 'El comprador dice que pagó', 'The seller can still challenge.': 'El vendedor todavía puede impugnar.', 'In progress': 'En curso', 'The contract holds the USDC.': 'El contrato retiene los USDC.',
   'Payment reference': 'Referencia del pago', 'Read from the contract just now, not from this site.': 'Leído del contrato ahora mismo, no de este sitio.', 'Open your own order': 'Abre tu propia orden', 'The buyer has not claimed yet': 'El comprador aún no ha reclamado',
+  'Unrecognized token. Its issuer can freeze or claw back balances, and the contract cannot prevent it.': 'Token no reconocido. Su emisor puede congelar o recuperar saldos (clawback), y el contrato no puede impedirlo.',
+  'Token not verified yet. Checking this order’s token on-chain.': 'Token aún no verificado. Comprobando el token de esta orden en la cadena.',
+  'This deployment does not report whether the bank verified this order.': 'Este contrato no indica si el banco verificó este pedido.',
+  'The token balance or account limit does not allow this transfer': 'El saldo del token o el límite de la cuenta impide esta transferencia',
+  'An account is not authorized to hold this token': 'Una cuenta no tiene autorización para mantener este token',
+  'There is no pending balance to withdraw': 'No hay saldo pendiente para retirar',
 
   // what the contract checks
   'Same document as claimed': 'El mismo documento reclamado', 'Settled by the bank': 'Liquidado por el banco', 'Settlement completed': 'Liquidación completada', 'Settlement in process': 'Liquidación en proceso',
@@ -154,7 +160,13 @@ export const es: Record<string, string> = {
   // when something fails
   'You declined it in your wallet. Nothing was sent.': 'Lo rechazaste en tu wallet. No se envió nada.', 'Stellar testnet did not answer. Check your connection and try again.': 'La testnet de Stellar no respondió. Revisa tu conexión e inténtalo de nuevo.',
   'That account does not exist on testnet. Reset the demo accounts at the bottom of the page.': 'Esa cuenta no existe en testnet. Reinicia las cuentas de prueba al final de la página.', 'Connect the wallet that holds {who} to continue.': 'Conecta la wallet que tiene {who} para continuar.',
-  'The {fn} transaction failed on the ledger.': 'La transacción {fn} falló en el ledger.', 'Testnet refused the {fn} transaction.': 'Testnet rechazó la transacción {fn}.', 'The {fn} transaction did not succeed ({status}).': 'La transacción {fn} no tuvo éxito ({status}).',
+  'The {fn} transaction failed on the ledger.': 'La transacción {fn} falló en el ledger.',
+  'Could not save the transaction in this browser. Check that local storage is available.': 'No se pudo guardar la transacción en este navegador. Comprueba que el almacenamiento local esté disponible.',
+  'Too many transactions are awaiting confirmation. Check them on-chain before continuing.': 'Demasiadas transacciones esperan confirmación. Compruébalas en la cadena antes de continuar.',
+  'The previous transaction could not be verified. Check it on-chain before continuing.': 'No se pudo verificar la transacción anterior. Compruébala en la cadena antes de continuar.',
+  'The transaction needs a finite time limit before it can be sent.': 'La transacción necesita un límite de tiempo antes de poder enviarse.',
+  'The wallet changed the transaction before signing.': 'La wallet cambió la transacción antes de firmarla.',
+  'The previous transaction has not been confirmed yet. Nothing new was sent; try again shortly.': 'La transacción anterior aún no se ha confirmado. No se envió nada nuevo; inténtalo de nuevo en unos momentos.',
   'Friendbot could not fund the account (HTTP {code}). Try again in a minute.': 'Friendbot no pudo dar fondos a la cuenta (HTTP {code}). Inténtalo en un minuto.', 'Friendbot did not fund the account in time. Try again.': 'Friendbot no dio fondos a tiempo. Inténtalo de nuevo.', 'Could not read the token balance.': 'No se pudo leer el saldo del token.',
   'The recorded PoW Mint is missing on testnet.': 'El PoW Mint registrado no está en testnet.', 'Your wallet is on another network. Switch it to Testnet and connect again.': 'Tu wallet está en otra red. Cámbiala a Testnet y conéctala de nuevo.',
 };

@@ -27,28 +27,28 @@ use pow_reference::{names_only, Reference, DEPOSIT, PAYOUT};
 #[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
 #[repr(u32)]
 pub enum Error {
-    NotFound = 1,
-    UnknownBankKey = 3,
-    BankKeyNotActive = 4,
-    BadSignature = 5,
-    Malformed = 6,
-    WrongBeneficiary = 7,
-    WrongAmount = 8,
-    MissingReference = 9,
-    PaymentBeforeRequest = 10,
-    PaymentInFuture = 11,
-    CepAlreadyUsed = 12,
-    PaymentTooLate = 13,
-    SlaNotOver = 14,
-    InvalidParams = 15,
-    WrongPayer = 16,
-    Halted = 17,
-    BondTooSmall = 18,
-    AlreadySettled = 19,
-    NotAllowed = 20,
-    CapExceeded = 21,
+    NotFound = 101,
+    UnknownBankKey = 103,
+    BankKeyNotActive = 104,
+    BadSignature = 105,
+    Malformed = 106,
+    WrongBeneficiary = 107,
+    WrongAmount = 108,
+    MissingReference = 109,
+    PaymentBeforeRequest = 110,
+    PaymentInFuture = 111,
+    CepAlreadyUsed = 112,
+    PaymentTooLate = 113,
+    SlaNotOver = 114,
+    InvalidParams = 115,
+    WrongPayer = 116,
+    Halted = 117,
+    BondTooSmall = 118,
+    AlreadySettled = 119,
+    NotAllowed = 120,
+    CapExceeded = 121,
     /// No matching withdrawal announcement, or its notice (or the halt) is not over.
-    NoticeNotOver = 22,
+    NoticeNotOver = 122,
 }
 
 #[contracttype]
@@ -759,3 +759,5 @@ mod test;
 mod attacks;
 #[cfg(test)]
 mod fuzz;
+#[cfg(test)]
+mod edge;

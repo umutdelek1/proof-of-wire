@@ -1,14 +1,14 @@
 {
-  "generated_at": "2026-12-18T17:21:36.460Z",
+  "generated_at": "2026-12-19T10:18:41.772Z",
   "copy_of": "CB7Z3552EN4TK2EADDPZ7X5FCIPUTQFARXD62ONGM6EOSXQALUUYUBUC",
   "key_delay": 120,
-  "admin": "GDOXONX3MBDO3SSSG2RFL4XYPGYETXYYNPHVWY62VDPN45O7MUC4MLNU",
-  "guardian": "GARFV7BSLM43OE2DQJV7BE7UINIBM557T7Q2LM7IHXJLLPCHLXA2ACBV",
+  "admin": "GAMQ4QRO6BBXHXMVJA5XFWV6KNO7HWAFNVT5Y6R3YNUBAHFNX7NGER4Y",
+  "guardian": "GCZAGOQHMPM2JMCKVHWIIXXOXVRO27ZCCKGNRET7LUGWD2SNRY2ZIK3V",
   "steps": [
     {
       "what": "Give the admin account three signers and switch its own key off",
       "who": "admin",
-      "tx": "10a4d837bfc6eb8db464d66a38ef90986b733a100d86410de3e4c071d1845466"
+      "tx": "1f573114c2ec7ac540b4d72806c2db4349daa0ceb1b5c2e42d6426a36ed255b3"
     },
     {
       "what": "One person tries to add a bank key",
@@ -18,7 +18,7 @@
     {
       "what": "Two people add it",
       "who": "ana and bruno",
-      "tx": "3c562c5b28a65b63a8a18073c7e066015e7a0b211a5278125391407d1923796b"
+      "tx": "313f09c78f1499bfd6916d3df96805b5e260f0a2e4ca5f5810e5038c44502b20"
     },
     {
       "what": "A receipt signed with that key, during the waiting time",
@@ -28,12 +28,12 @@
     {
       "what": "Two people are fooled into adding the forger’s key",
       "who": "bruno and carla",
-      "tx": "68f8ffb1c6b0bc7172e6e3e416559341a23bcb62de482bb7fb8ff8a2dd9b1dbe"
+      "tx": "ef1cc3a1727c46ebdb5dbbb68021dd04b6396688048461bb84f282210aa4d8af"
     },
     {
       "what": "The guardian sees it waiting and revokes it, alone",
       "who": "guardian",
-      "tx": "c5946e62639ce6a7b31a20affe5c98203ee834f4d26894309625253f439a4bd3"
+      "tx": "97fc9f25218c9f3e5cb97009b9dcfd3fb717263e9c9de2d429c5f95721f1e93d"
     },
     {
       "what": "The bank’s receipt, after the waiting time",
@@ -48,7 +48,7 @@
     {
       "what": "Carla loses her key. The other two put Dario in her place",
       "who": "ana and bruno",
-      "tx": "813d5c0ff4d0e36273bcdba7f6366803bc6ef60ef4e61983dd7c77ab227f321f"
+      "tx": "c2acc412f0c90ef7b577d7cf62fb1eb36a5c967d5c70cebee62d6ed8129c7e97"
     },
     {
       "what": "Carla’s old key, together with a good one",
@@ -57,7 +57,7 @@
     }
   ],
   "wasm_sha256": "4c775f44f2483261ceb4b328c4e93fc3324caaddacbcbed3cb5f888093b962dc",
-  "engine": "CDCKWCJAJJWPCZFQTWGHV7IHLBJBTAPW7NMWXOH3ATACFWVLI4OTH5CS",
+  "engine": "CBHSQGV5X7L57CILS74AP43AM545D6HNHWIPYMEPG467X7IPTG6D6NQ6",
   "signers_before": {
     "needs": 2,
     "signers": [

@@ -2,10 +2,13 @@ extern crate std;
 use super::*;
 use crate::stand_in::StandIn;
 use crate::trustless_work::{Flags, Milestone, Roles, Trustline};
-use soroban_sdk::testutils::{Address as _, Ledger};
+use soroban_sdk::testutils::{Address as _, IssuerFlags, Ledger};
 use soroban_sdk::token::{StellarAssetClient, TokenClient};
 use soroban_sdk::{vec, InvokeError, TryFromVal};
 use std::string::String as Text;
+
+#[path = "edge.rs"]
+mod edge;
 
 const T0: u64 = 1_797_267_600; // 14 Dec 2026 11:00 Mexico City; the receipt says 11:30
 const UNTIL: u64 = T0 + 3600; // 12:00
@@ -47,13 +50,17 @@ fn trustless_work(env: &Env, at: &Address) {
 
 /// An escrow that nobody has accepted or funded yet.
 fn fresh() -> W {
+    fresh_with_fee_receiver(|env, _| Address::generate(env), &[])
+}
+
+fn fresh_with_fee_receiver(fee_receiver: impl FnOnce(&Env, &Terms) -> Address, issuer_flags: &[IssuerFlags]) -> W {
     let env = Env::default();
     env.mock_all_auths();
     env.ledger().set_timestamp(T0);
     let j = std::fs::read_to_string("../../vectors/tw_cases.json").unwrap();
     let new = || Address::generate(&env);
     let verifier = env.register(std::fs::read("../../verifier/cepverify256.wasm").unwrap().as_slice(), ());
-    let (guardian, fee_to) = (new(), new());
+    let guardian = new();
     let engine = pow_engine::PowEngineClient::new(&env, &env.register(pow_engine::PowEngine, (new(), guardian.clone(), verifier, 0u64)));
     let mx = Symbol::new(&env, "MX_BANXICO");
     let part = |k: &str| Bytes::from_slice(&env, &hex(&jstr(&j, 0, k)));
@@ -62,13 +69,18 @@ fn fresh() -> W {
     let at = Address::from_str(&env, &jstr(&j, 0, "escrow"));
     trustless_work(&env, &at);
     let Some(Executable::Wasm(code)) = at.executable() else { panic!("no code") };
-    let c = BankApproverClient::new(&env, &env.register(BankApprover, (Config { engine: engine.address.clone(), issuer: mx, code, fee_to: fee_to.clone() },)));
-    let sac = env.register_stellar_asset_contract_v2(new()).address();
     let account = |k: &str| cep::commit(&env, &BytesN::from_array(&env, &SALT), jstr(&j, 0, k).as_bytes());
     let terms = Terms {
         seller: new(), buyer: new(), payee_commit: account("seller_clabe"), payer_commit: account("buyer_clabe"), minor: 150_000,
         from: T0, until: UNTIL, prove_by: PROVE_BY,
     };
+    let fee_to = fee_receiver(&env, &terms);
+    let c = BankApproverClient::new(&env, &env.register(BankApprover, (Config { engine: engine.address.clone(), issuer: mx, code, fee_to: fee_to.clone() },)));
+    let asset = env.register_stellar_asset_contract_v2(new());
+    for &flag in issuer_flags {
+        asset.issuer().set_flag(flag);
+    }
+    let sac = asset.address();
     StellarAssetClient::new(&env, &sac).mint(&terms.seller, &(2 * AMT));
     W { tw: TrustlessWorkClient::new(&env, &at), t: TokenClient::new(&env, &sac), platform: new(), env, j, c, engine, key, terms, fee_to, guardian }
 }

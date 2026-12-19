@@ -5,10 +5,17 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     name: Rebuild verifier, regenerate vectors, run all tests
-    runs-on: ubuntu-latest
+    # The verifier WASM is compared byte for byte, so the compiler is pinned:
+    # the same image and the same clang build the committed file.
+    runs-on: ubuntu-24.04
+    env:
+      CLANG: clang-18
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -18,7 +25,7 @@ jobs:
           python-version: "3.12"
       - name: Install clang + wasm-ld and Python cryptography
         run: |
-          sudo apt-get update && sudo apt-get install -y clang lld
+          sudo apt-get update && sudo apt-get install -y clang-18 lld-18
           pip install cryptography
       - name: Rebuild the C RSA verifier to raw Soroban WASM
         run: verifier/build.sh
@@ -32,6 +39,14 @@ jobs:
         run: |
           python3 tools/check_docs.py
           python3 tools/mutants.py --check
+      - name: Check committed verifier WASM matches verifier/cepverify256.c
+        run: git diff --exit-code -- verifier/cepverify256.wasm
+      - name: On drift, keep the WASM this toolchain built
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cepverify256-rebuilt
+          path: verifier/cepverify256.wasm
 
   wasm:
     name: Build the Soroban contracts to WASM
@@ -51,14 +66,37 @@ jobs:
           stellar --version
       - name: Build
         run: |
-          for p in pow_engine pow_escrow pow_mint bank_approval; do stellar contract build --package $p; done
+          for p in pow_engine pow_escrow pow_mint bank_approval pow_trustless_work; do stellar contract build --package $p; done
       - name: Collect
         run: |
           mkdir -p out
           cp target/wasm32v1-none/release/pow_engine.wasm target/wasm32v1-none/release/pow_escrow.wasm \
-             target/wasm32v1-none/release/pow_mint.wasm verifier/cepverify256.wasm out/
+             target/wasm32v1-none/release/pow_mint.wasm target/wasm32v1-none/release/pow_trustless_work.wasm \
+             verifier/cepverify256.wasm out/
           ls -la out
       - uses: actions/upload-artifact@v4
         with:
           name: proof-of-wire-wasm
           path: out/
+
+  web:
+    name: Check, test and build the web app
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+      - name: Type-check
+        run: npm run check
+      - name: Unit tests
+        run: npm test
+      - name: Build
+        run: npm run build

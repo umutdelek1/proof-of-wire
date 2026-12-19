@@ -7,12 +7,14 @@ import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
-import { pathToFileURL } from 'node:url';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { bankKey, cep, signCep } from '../../deploy/bank.mjs';
 
 const sdk = createRequire(new URL('../../deploy/', import.meta.url)).resolve('@stellar/stellar-sdk');
 const { Keypair, Networks, Operation, TransactionBuilder, contract, rpc } = await import(pathToFileURL(sdk));
-const at = (f) => new URL(f, import.meta.url).pathname;
+const at = (f) => fileURLToPath(new URL(f, import.meta.url));
 const RPC = process.env.STELLAR_RPC_URL || 'https://soroban-testnet.stellar.org';
 const PASS = Networks.TESTNET;
 const EXPLORER = 'https://stellar.expert/explorer/testnet';
@@ -80,11 +82,17 @@ step('Give the admin account three signers and switch its own key off', 'admin',
 const first = await account();
 if (first.needs !== 2 || String(first.signers) !== 'ana,bruno,carla') throw new Error('signers: ' + JSON.stringify(first));
 
-await cli(['contract', 'fetch', '--id', live.engine, '--network', 'testnet', '--out-file', '/tmp/engine.wasm']);
-out.wasm_sha256 = crypto.createHash('sha256').update(fs.readFileSync('/tmp/engine.wasm')).digest('hex');
-await cli(['keys', 'generate', 'registry-deployer', '--network', 'testnet', '--fund', '--overwrite']);
-out.engine = (await cli(['contract', 'deploy', '--wasm', '/tmp/engine.wasm', '--source', 'registry-deployer', '--network', 'testnet', '--',
-  '--admin', pub('admin'), '--guardian', pub('guardian'), '--verifier', live.verifier, '--key_delay', String(DELAY)])).split('\n').filter(Boolean).pop();
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pow-shared-registry-'));
+const wasmFile = path.join(tmpDir, 'engine.wasm');
+try {
+  await cli(['contract', 'fetch', '--id', live.engine, '--network', 'testnet', '--out-file', wasmFile]);
+  out.wasm_sha256 = crypto.createHash('sha256').update(fs.readFileSync(wasmFile)).digest('hex');
+  await cli(['keys', 'generate', 'registry-deployer', '--network', 'testnet', '--fund', '--overwrite']);
+  out.engine = (await cli(['contract', 'deploy', '--wasm', wasmFile, '--source', 'registry-deployer', '--network', 'testnet', '--',
+    '--admin', pub('admin'), '--guardian', pub('guardian'), '--verifier', live.verifier, '--key_delay', String(DELAY)])).split('\n').filter(Boolean).pop();
+} finally {
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+}
 if (!/^C[A-Z2-7]{55}$/.test(out.engine)) throw new Error('no contract id: ' + out.engine);
 
 const client = (who, names) => again('client', () => contract.Client.from({ contractId: out.engine, rpcUrl: RPC, networkPassphrase: PASS, publicKey: pub(who), signTransaction: signers(names) }));

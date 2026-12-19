@@ -345,3 +345,5 @@ fn bump(env: &Env, k: &DataKey) {
 
 #[cfg(test)]
 mod test;
+#[cfg(test)]
+mod edge;

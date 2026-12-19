@@ -8,19 +8,29 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const DIR = new URL('./demo-bank/', import.meta.url).pathname;
+const DIR = fileURLToPath(new URL('./demo-bank/', import.meta.url));
+export const DEMO_KEYS = ['mx-demo-banxico', 'gb-demo-bank', 'rogue-unregistered'];
 
-/** Load the demo key `name` from demo-bank/<name>.pem, creating it the first time. */
-export function bankKey(name) {
-  const file = path.join(DIR, `${name}.pem`);
+/** Load the demo key `name` from `dir/<name>.pem`. Refuses to generate unless `{ generate: true }`. */
+export function bankKey(name, { generate = false, dir = DIR } = {}) {
+  if (!name || !/^[a-zA-Z0-9._-]+$/.test(name) || name.includes('..')) {
+    throw new Error(`Invalid demo bank key name: ${String(name)}`);
+  }
+  const file = path.join(dir, `${name}.pem`);
   let privateKey;
   if (fs.existsSync(file)) {
     privateKey = crypto.createPrivateKey(fs.readFileSync(file));
-  } else {
-    fs.mkdirSync(DIR, { recursive: true });
+  } else if (generate) {
+    fs.mkdirSync(dir, { recursive: true });
     ({ privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048, publicExponent: 65537 }));
     fs.writeFileSync(file, privateKey.export({ type: 'pkcs8', format: 'pem' }));
+  } else {
+    throw new Error(
+      `Demo bank key not found: ${file}. Refusing to silently generate a new key. ` +
+      `Run "node deploy/bank.mjs --generate ${name}" to create one explicitly.`
+    );
   }
   const n = BigInt('0x' + Buffer.from(privateKey.export({ format: 'jwk' }).n, 'base64url').toString('hex'));
   const r2 = (1n << 4096n) % n;
@@ -105,3 +115,43 @@ export function commit(salt, account) {
 }
 
 export const sha256 = (b) => crypto.createHash('sha256').update(b).digest();
+
+// ------------------------------------------------------------------ CLI entrypoint
+
+function sameFile(a, b) {
+  const ra = path.resolve(a), rb = path.resolve(b);
+  return process.platform === 'win32' ? ra.toLowerCase() === rb.toLowerCase() : ra === rb;
+}
+
+function runCli(argv) {
+  let generate = false;
+  let dir = process.env.DEMO_BANK_DIR || DIR;
+  const names = [];
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--generate') {
+      generate = true;
+    } else if (arg === '--dir') {
+      if (i + 1 >= argv.length) throw new Error('Missing path after --dir');
+      dir = path.resolve(argv[++i]);
+    } else if (arg.startsWith('-')) {
+      throw new Error(`Unknown option: ${arg}. Usage: node deploy/bank.mjs [--generate] [--dir <path>] [key-names...]`);
+    } else {
+      names.push(arg);
+    }
+  }
+  const targets = names.length ? names : DEMO_KEYS;
+  for (const name of targets) {
+    bankKey(name, { generate, dir });
+    console.log(`${generate ? 'ready' : 'ok'}: ${path.join(dir, `${name}.pem`)}`);
+  }
+}
+
+if (process.argv[1] && sameFile(process.argv[1], fileURLToPath(import.meta.url))) {
+  try {
+    runCli(process.argv.slice(2));
+  } catch (e) {
+    console.error(String(e instanceof Error ? e.message : e));
+    process.exit(1);
+  }
+}
