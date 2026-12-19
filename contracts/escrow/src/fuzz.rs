@@ -4,8 +4,9 @@
 //! After every call: no host trap, the result the model expects, and every token accounted for.
 extern crate std;
 use super::*;
-use soroban_sdk::testutils::{Address as _, EnvTestConfig, Ledger};
+use soroban_sdk::testutils::{Address as _, EnvTestConfig, IssuerFlags, Ledger};
 use soroban_sdk::token::{StellarAssetClient, TokenClient};
+use soroban_sdk::InvokeError;
 use std::{format, string::String, vec::Vec as V};
 
 /// Same interface and one-use rule as PoW Engine. A signature is "good" if it is one byte, 1.
@@ -54,7 +55,7 @@ enum S { Open, Taken, Claimed, Challenged, Done }
 #[derive(Clone)]
 struct Doc { bytes: V<u8>, ok_for: Option<(u64, u32)>, time: u64, signed: bool }
 #[derive(Clone)]
-struct O { id: u64, rail: u32, amt: i128, minor: i128, deadline: u64, strict: bool, st: S, taken: u64, claimed: u64, reveal_by: u64, bond: i128, cbond: i128, doc: Option<usize> }
+struct O { id: u64, rail: u32, amt: i128, minor: i128, deadline: u64, strict: bool, st: S, taken: u64, claimed: u64, reveal_by: u64, bond: i128, cbond: i128, doc: Option<usize>, proven: bool }
 
 /// Unix seconds -> civil date, by counting days: not the algorithm the contract uses.
 fn civil(t: u64) -> (u64, u64, u64, u64, u64, u64) {
@@ -93,7 +94,7 @@ fn jws(t: u64, payer: &str, payee: &str, r: &str, minor: i128, status: &str) -> 
 #[test]
 fn z01_random_orders_never_lose_or_create_money() {
     let worlds: u64 = std::env::var("FUZZ").ok().and_then(|x| x.parse().ok()).unwrap_or(60);
-    let (mut calls, mut oks, mut released, mut refunded, mut proofs) = (0, 0, 0, 0, 0);
+    let (mut calls, mut oks, mut released, mut refunded, mut proofs, mut deferred, mut withdraws) = (0, 0, 0, 0, 0, 0, 0);
     for seed in 1..=worlds {
         let mut g = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
         let e = Env::new_with_config(EnvTestConfig { capture_snapshot_at_drop: false });
@@ -101,14 +102,19 @@ fn z01_random_orders_never_lose_or_create_money() {
         e.cost_estimate().budget().reset_unlimited();
         e.ledger().set_timestamp(T0);
         let eng = e.register(stub::Stub, ());
-        let sac = e.register_stellar_asset_contract_v2(Address::generate(&e)).address();
+        let sac_obj = e.register_stellar_asset_contract_v2(Address::generate(&e));
+        sac_obj.issuer().set_flag(IssuerFlags::RevocableFlag);
+        let sac = sac_obj.address();
+        let admin = StellarAssetClient::new(&e, &sac);
         let t = TokenClient::new(&e, &sac);
         let p = Params { engine: eng, issuer: Symbol::new(&e, "MX"), uk_issuer: Symbol::new(&e, "GB"), window: W, reveal: R, buyer_bond_bps: 2000, challenge_bond_bps: 200 };
         let c = PowEscrowClient::new(&e, &e.register(PowEscrow, (p,)));
         let (seller, buyer) = (Address::generate(&e), Address::generate(&e));
         const START: i128 = 1_000_000_000_000;
-        for a in [&seller, &buyer] { StellarAssetClient::new(&e, &sac).mint(a, &START); }
+        for a in [&seller, &buyer] { admin.mint(a, &START); }
         let (mut ms, mut mb) = (START, START); // the model's balances
+        let (mut owed_s, mut owed_b) = (0i128, 0i128);
+        let (mut s_auth, mut b_auth) = (true, true);
         let salt = BytesN::from_array(&e, &[3; 32]);
         let cm = |rail: u32, who: usize| if rail == 0 { commit(&e, &salt, MX[who].as_bytes()) } else { commit(&e, &salt, format!("X:{}", UK[who]).as_bytes()) };
         let mut os: V<O> = V::new();
@@ -117,6 +123,17 @@ fn z01_random_orders_never_lose_or_create_money() {
         let mut now = T0;
         for _ in 0..70 {
             calls += 1;
+            // Randomly toggle seller/buyer SAC authorization so outgoing payouts exercise `Owed`
+            // and incoming transfers / withdrawals exercise SAC error separation.
+            if !os.is_empty() && g.one_in(8) {
+                if g.one_in(2) {
+                    s_auth = !s_auth;
+                    admin.set_authorized(&seller, &s_auth);
+                } else {
+                    b_auth = !b_auth;
+                    admin.set_authorized(&buyer, &b_auth);
+                }
+            }
             // Time moves in small steps, or exactly onto / next to a boundary of some order.
             if g.one_in(3) && !os.is_empty() {
                 let o = g.pick(&os).clone();
@@ -127,11 +144,11 @@ fn z01_random_orders_never_lose_or_create_money() {
             e.ledger().set_timestamp(now);
             let i = if os.is_empty() { 0 } else { g.below(os.len() as u64) as usize };
             // Two calls in three fit the order's state, so that sequences get deep; the rest are anything.
-            let op = if os.is_empty() { 0 } else if g.one_in(3) { g.below(12) } else {
+            let op = if os.is_empty() { 0 } else if (owed_s > 0 || owed_b > 0) && g.one_in(5) { 12 } else if g.one_in(3) { g.below(13) } else {
                 match os[i].st { S::Open => *g.pick(&[0, 1, 1, 11]), S::Taken => *g.pick(&[3, 3, 3, 3, 9, 11]), S::Claimed => *g.pick(&[5, 5, 6, 10]), S::Challenged => *g.pick(&[6, 6, 6, 9, 10]), S::Done => 0 }
             };
             // (what the contract did, what the model says)
-            let (got, want): (Result<(), Error>, bool) = match op {
+            let (got, want): (Out, Want) = match op {
                 0 if os.len() < 5 => {
                     let rail = g.below(2) as u32;
                     let amt = *g.pick(&[1i128, 49, 50, 12_345_678_901, 100_0000000]);
@@ -139,19 +156,21 @@ fn z01_random_orders_never_lose_or_create_money() {
                     let deadline = now + *g.pick(&[1u64, 3600, 86_400, 30 * 86_400]);
                     let strict = g.one_in(3);
                     let r = c.try_open(&seller, &sac, &amt, &minor, &rail, &cm(rail, 0), &deadline, &strict);
-                    let ok = amt * 200 / 10_000 > 0 || !MIN_BONDS;
-                    if ok { if let Ok(Ok(id)) = r {
+                    let ok_params = amt * 200 / 10_000 > 0 || !MIN_BONDS;
+                    let want = if !ok_params { Want::Err } else if !s_auth { Want::SacDeauth } else { Want::Ok };
+                    if want == Want::Ok { if let Ok(Ok(id)) = r {
                         ms -= amt;
-                        os.push(O { id, rail, amt, minor, deadline, strict, st: S::Open, taken: 0, claimed: 0, reveal_by: 0, bond: amt / 5, cbond: 0, doc: None });
+                        os.push(O { id, rail, amt, minor, deadline, strict, st: S::Open, taken: 0, claimed: 0, reveal_by: 0, bond: amt / 5, cbond: 0, doc: None, proven: false });
                     } }
-                    (flat(r.map(|x| x.map(|_| ()))), ok)
+                    (flat_in(r.map(|x| x.map(|_| ()))), want)
                 }
                 1 | 2 => {
                     let o = &mut os[i];
-                    let r = flat(c.try_take(&o.id, &buyer, &cm(o.rail, 1)));
-                    let ok = o.st == S::Open && now < o.deadline;
-                    if ok { o.st = S::Taken; o.taken = now; mb -= o.bond; }
-                    (r, ok)
+                    let r = flat_in(c.try_take(&o.id, &buyer, &cm(o.rail, 1)));
+                    let ok_state = o.st == S::Open && now < o.deadline;
+                    let want = if !ok_state { Want::Err } else if !b_auth { Want::SacDeauth } else { Want::Ok };
+                    if want == Want::Ok { o.st = S::Taken; o.taken = now; mb -= o.bond; }
+                    (r, want)
                 }
                 3 | 4 => {
                     // The bank signs some transfer (maybe the wrong one), and the buyer claims with it.
@@ -170,14 +189,15 @@ fn z01_random_orders_never_lose_or_create_money() {
                     let r = flat(c.try_claim(&o.id, &h));
                     let ok = o.st == S::Taken && now <= o.deadline + GRACE;
                     if ok { let o = &mut os[i]; o.st = S::Claimed; o.claimed = now; o.doc = Some(docs.len() - 1); }
-                    (r, ok)
+                    (Out::from_res(r), Want::from_bool(ok))
                 }
                 5 => {
-                    let r = flat(c.try_challenge(&os[i].id));
+                    let r = flat_in(c.try_challenge(&os[i].id));
                     let o = &mut os[i];
-                    let ok = o.st == S::Claimed && now <= o.claimed + W;
-                    if ok { o.st = S::Challenged; o.cbond = o.amt * 2 / 100; ms -= o.cbond; o.reveal_by = now + R; }
-                    (r, ok)
+                    let ok_state = o.st == S::Claimed && now <= o.claimed + W;
+                    let want = if !ok_state { Want::Err } else if !s_auth { Want::SacDeauth } else { Want::Ok };
+                    if want == Want::Ok { o.st = S::Challenged; o.cbond = o.amt * 2 / 100; ms -= o.cbond; o.reveal_by = now + R; }
+                    (r, want)
                 }
                 6 | 7 | 8 => {
                     let o = os[i].clone();
@@ -191,45 +211,95 @@ fn z01_random_orders_never_lose_or_create_money() {
                     let in_time = d.time + SKEW >= o.taken && d.time <= o.deadline + SKEW && d.time <= now + SKEW;
                     let same = o.doc.map_or(false, |x| docs[x].bytes == d.bytes);
                     let ok = live && same && d.ok_for == Some((o.id, o.rail)) && in_time && d.signed && key_ok && !used.iter().any(|&u| docs[u].bytes == d.bytes);
-                    if ok { used.push(k); proofs += 1; mb += o.amt + o.bond + o.cbond; os[i].st = S::Done; released += 1; }
-                    (r, ok)
+                    if ok {
+                        used.push(k); proofs += 1;
+                        let pay = o.amt + o.bond + o.cbond;
+                        if b_auth { mb += pay; } else { owed_b += pay; deferred += 1; }
+                        os[i].st = S::Done; os[i].proven = true; released += 1;
+                    }
+                    (Out::from_res(r), Want::from_bool(ok))
                 }
                 9 => {
                     let r = flat(c.try_confirm(&os[i].id));
                     let o = &mut os[i];
                     let ok = matches!(o.st, S::Taken | S::Claimed | S::Challenged);
-                    if ok { mb += o.amt + o.bond + o.cbond; o.st = S::Done; released += 1; }
-                    (r, ok)
+                    if ok {
+                        let pay = o.amt + o.bond + o.cbond;
+                        if b_auth { mb += pay; } else { owed_b += pay; deferred += 1; }
+                        o.st = S::Done; released += 1;
+                    }
+                    (Out::from_res(r), Want::from_bool(ok))
                 }
                 10 => {
                     let r = flat(c.try_finalize(&os[i].id).map(|x| x.map(|_| ())));
                     let o = &mut os[i];
                     let ok = match o.st {
-                        S::Claimed if now > o.claimed + W => { if o.strict { o.st = S::Challenged; o.reveal_by = now + R; } else { mb += o.amt + o.bond; o.st = S::Done; released += 1; } true }
-                        S::Challenged if now > o.reveal_by => { ms += o.amt + o.bond + o.cbond; o.st = S::Done; refunded += 1; true }
+                        S::Claimed if now > o.claimed + W => {
+                            if o.strict { o.st = S::Challenged; o.reveal_by = now + R; }
+                            else {
+                                let pay = o.amt + o.bond;
+                                if b_auth { mb += pay; } else { owed_b += pay; deferred += 1; }
+                                o.st = S::Done; released += 1;
+                            }
+                            true
+                        }
+                        S::Challenged if now > o.reveal_by => {
+                            let pay = o.amt + o.bond + o.cbond;
+                            if s_auth { ms += pay; } else { owed_s += pay; deferred += 1; }
+                            o.st = S::Done; refunded += 1; true
+                        }
                         _ => false,
                     };
-                    (r, ok)
+                    (Out::from_res(r), Want::from_bool(ok))
                 }
                 11 => {
                     let r = flat(c.try_refund(&os[i].id));
                     let o = &mut os[i];
                     let ok = match o.st {
-                        S::Open if now >= o.deadline => { ms += o.amt; true }
-                        S::Taken if now > o.deadline + GRACE => { ms += o.amt + o.bond; true }
+                        S::Open if now >= o.deadline => {
+                            if s_auth { ms += o.amt; } else { owed_s += o.amt; deferred += 1; }
+                            true
+                        }
+                        S::Taken if now > o.deadline + GRACE => {
+                            let pay = o.amt + o.bond;
+                            if s_auth { ms += pay; } else { owed_s += pay; deferred += 1; }
+                            true
+                        }
                         _ => false,
                     };
                     if ok { o.st = S::Done; refunded += 1; }
-                    (r, ok)
+                    (Out::from_res(r), Want::from_bool(ok))
+                }
+                12 => {
+                    let pick_seller = if owed_s > 0 && owed_b == 0 { true } else if owed_b > 0 && owed_s == 0 { false } else { g.one_in(2) };
+                    let (who, auth, owed, bal) = if pick_seller {
+                        (&seller, s_auth, &mut owed_s, &mut ms)
+                    } else {
+                        (&buyer, b_auth, &mut owed_b, &mut mb)
+                    };
+                    let raw = c.try_withdraw(who, &sac);
+                    let want = if *owed == 0 { Want::Err } else if !auth { Want::SacDeauth } else { Want::Ok };
+                    if want == Want::Ok {
+                        assert_eq!(raw, Ok(Ok(*owed)), "seed {seed} withdraw amount mismatch");
+                        *bal += *owed;
+                        *owed = 0;
+                        withdraws += 1;
+                    } else if want == Want::Err {
+                        assert_eq!(raw, Err(Ok(Error::NothingOwed)), "seed {seed} expected NothingOwed");
+                    }
+                    (flat_in(raw.map(|x| x.map(|_| ()))), want)
                 }
                 _ => continue,
             };
-            assert_eq!(got.is_ok(), want, "seed {seed} op {op} now {now} got {got:?} order {:?}", os.get(i).map(|o| (o.id, o.rail, o.st, o.strict, o.taken, o.claimed, o.deadline)));
-            oks += want as u32;
+            assert_eq!(got.matches(want), true, "seed {seed} op {op} now {now} got {got:?} want {want:?} s_auth {s_auth} b_auth {b_auth} order {:?}", os.get(i).map(|o| (o.id, o.rail, o.st, o.strict, o.taken, o.claimed, o.deadline)));
+            oks += (want == Want::Ok) as u32;
             let held: i128 = os.iter().map(|o| match o.st { S::Open => o.amt, S::Taken | S::Claimed => o.amt + o.bond, S::Challenged => o.amt + o.bond + o.cbond, S::Done => 0 }).sum();
-            assert_eq!((t.balance(&seller), t.balance(&buyer), t.balance(&c.address)), (ms, mb, held), "seed {seed} op {op}");
+            assert_eq!((c.owed(&seller, &sac), c.owed(&buyer, &sac)), (owed_s, owed_b), "seed {seed} op {op}");
+            assert_eq!((t.balance(&seller), t.balance(&buyer), t.balance(&c.address)), (ms, mb, held + owed_s + owed_b), "seed {seed} op {op}");
+            for o in &os { assert_eq!(c.proven(&o.id), o.proven, "seed {seed} op {op} order {}", o.id); }
         }
-        // Whatever happened, no order is stuck: time alone gets every token out.
+        // Whatever happened (even if parties are still deauthorized), no order is stuck:
+        // time alone closes every order, and re-authorized parties can withdraw everything owed.
         now += 60 * 86_400;
         e.ledger().set_timestamp(now);
         for o in &os {
@@ -238,17 +308,44 @@ fn z01_random_orders_never_lose_or_create_money() {
         }
         e.ledger().set_timestamp(now + R + 1);
         for o in &os { let _ = c.try_finalize(&o.id); }
+        admin.set_authorized(&seller, &true);
+        admin.set_authorized(&buyer, &true);
+        if c.owed(&seller, &sac) > 0 { c.withdraw(&seller, &sac); }
+        if c.owed(&buyer, &sac) > 0 { c.withdraw(&buyer, &sac); }
+        assert_eq!((c.owed(&seller, &sac), c.owed(&buyer, &sac)), (0, 0), "seed {seed}: owed left behind");
         assert_eq!(t.balance(&c.address), 0, "seed {seed}: tokens stuck");
         assert_eq!(t.balance(&seller) + t.balance(&buyer), 2 * START);
     }
-    std::println!("{calls} calls, {oks} accepted, {proofs} proofs, {released} released, {refunded} refunded");
-    assert!(released > 0 && refunded > 0 && proofs > 0);
+    std::println!("{calls} calls, {oks} accepted, {proofs} proofs, {released} released, {refunded} refunded, {deferred} deferred, {withdraws} withdraws");
+    assert!(released > 0 && refunded > 0 && proofs > 0 && deferred > 0 && withdraws > 0);
 }
 const MIN_BONDS: bool = true;
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Want { Ok, Err, SacDeauth }
+impl Want {
+    fn from_bool(ok: bool) -> Self { if ok { Self::Ok } else { Self::Err } }
+}
+#[derive(Debug)]
+enum Out { Ok, Err, SacDeauth }
+impl Out {
+    fn from_res(r: Result<(), Error>) -> Self { match r { Ok(()) => Self::Ok, Err(_) => Self::Err } }
+    fn matches(&self, w: Want) -> bool {
+        matches!((self, w), (Out::Ok, Want::Ok) | (Out::Err, Want::Err) | (Out::SacDeauth, Want::SacDeauth))
+    }
+}
 
 /// A host trap is a failure of the test, whatever the model expected.
 fn flat<X: core::fmt::Debug>(r: Result<Result<(), X>, Result<Error, soroban_sdk::InvokeError>>) -> Result<(), Error> {
     match r { Ok(Ok(())) => Ok(()), Err(Ok(e)) => Err(e), o => panic!("host trap: {o:?}") }
+}
+fn flat_in<X: core::fmt::Debug>(r: Result<Result<(), X>, Result<Error, soroban_sdk::InvokeError>>) -> Out {
+    match r {
+        Ok(Ok(())) => Out::Ok,
+        Err(Ok(_)) => Out::Err,
+        Err(Err(InvokeError::Contract(11))) => Out::SacDeauth,
+        o => panic!("host trap: {o:?}"),
+    }
 }
 
 /// Dates and times: the contract against day-by-day counting, for random instants 2020-2099.

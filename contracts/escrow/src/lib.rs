@@ -26,25 +26,27 @@ use pow_reference::{names_only, Reference};
 #[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
 #[repr(u32)]
 pub enum Error {
-    NotFound = 1,
-    WrongState = 2,
-    UnknownBankKey = 3,
-    BankKeyNotActive = 4,
-    BadSignature = 5,
-    Malformed = 6,
-    WrongBeneficiary = 7,
-    WrongAmount = 8,
-    MissingReference = 9,
-    PaymentBeforeTake = 10,
-    PaymentTooLate = 11,
-    TooEarly = 12,
-    TooLate = 13,
-    HashMismatch = 14,
-    InvalidParams = 15,
-    WrongPayer = 16,
-    NotAllowed = 17,
+    NotFound = 101,
+    WrongState = 102,
+    UnknownBankKey = 103,
+    BankKeyNotActive = 104,
+    BadSignature = 105,
+    Malformed = 106,
+    WrongBeneficiary = 107,
+    WrongAmount = 108,
+    MissingReference = 109,
+    PaymentBeforeTake = 110,
+    PaymentTooLate = 111,
+    TooEarly = 112,
+    TooLate = 113,
+    HashMismatch = 114,
+    InvalidParams = 115,
+    WrongPayer = 116,
+    NotAllowed = 117,
     /// UK: the bank-signed status is not a completed settlement.
-    NotSettled = 18,
+    NotSettled = 118,
+    /// No pending balance to withdraw for this address and token.
+    NothingOwed = 119,
 }
 
 /// Payment rail of an order.
@@ -164,6 +166,22 @@ pub struct Refunded {
     #[topic]
     pub seller: Address,
 }
+#[contractevent]
+pub struct Owed {
+    #[topic]
+    pub to: Address,
+    #[topic]
+    pub token: Address,
+    pub amount: i128,
+}
+#[contractevent]
+pub struct Withdrawn {
+    #[topic]
+    pub to: Address,
+    #[topic]
+    pub token: Address,
+    pub amount: i128,
+}
 
 /// Mirror of PoW Engine's `Proof`.
 #[contracttype]
@@ -181,6 +199,8 @@ enum DataKey {
     Params,
     Next,
     Esc(u64),
+    Owed(Address, Address),
+    Proven(u64),
 }
 
 const MX_OFFSET: u64 = 6 * 3600;
@@ -302,12 +322,11 @@ impl PowEscrow {
             return Err(Error::WrongState);
         }
         let p = Self::params(&env);
-        let t = token::TokenClient::new(&env, &e.token);
-        let me = env.current_contract_address();
         let buyer = e.buyer.clone().unwrap();
-        t.transfer(&me, &buyer, &(e.amount + e.amount * p.buyer_bond_bps / 10_000 + e.cbond));
+        let amount = e.amount + e.amount * p.buyer_bond_bps / 10_000 + e.cbond;
         e.status = Status::Released;
         Self::save(&env, id, &e);
+        Self::pay(&env, &e.token, &buyer, amount);
         Released { id, buyer, proven: false }.publish(&env);
         Ok(())
     }
@@ -358,9 +377,12 @@ impl PowEscrow {
             pay += e.cbond;
         }
         let buyer = e.buyer.clone().unwrap();
-        token::TokenClient::new(&env, &e.token).transfer(&env.current_contract_address(), &buyer, &pay);
         e.status = Status::Released;
         Self::save(&env, id, &e);
+        let pk = DataKey::Proven(id);
+        env.storage().persistent().set(&pk, &true);
+        bump(&env, &pk);
+        Self::pay(&env, &e.token, &buyer, pay);
         Released { id, buyer, proven: true }.publish(&env);
         Ok(())
     }
@@ -371,8 +393,6 @@ impl PowEscrow {
         let mut e = Self::load(&env, id)?;
         let p = Self::params(&env);
         let now = env.ledger().timestamp();
-        let t = token::TokenClient::new(&env, &e.token);
-        let me = env.current_contract_address();
         let bond = e.amount * p.buyer_bond_bps / 10_000;
         match e.status {
             Status::Claimed => {
@@ -384,10 +404,12 @@ impl PowEscrow {
                     // Silence counts as a challenge, with no challenge bond.
                     e.reveal_by = now + p.reveal;
                     e.status = Status::Challenged;
+                    Self::save(&env, id, &e);
                     Challenged { id, buyer, reveal_by: e.reveal_by }.publish(&env);
                 } else {
-                    t.transfer(&me, &buyer, &(e.amount + bond));
                     e.status = Status::Released;
+                    Self::save(&env, id, &e);
+                    Self::pay(&env, &e.token, &buyer, e.amount + bond);
                     Released { id, buyer, proven: false }.publish(&env);
                 }
             }
@@ -395,13 +417,13 @@ impl PowEscrow {
                 if now <= e.reveal_by {
                     return Err(Error::TooEarly);
                 }
-                t.transfer(&me, &e.seller, &(e.amount + bond + e.cbond));
                 e.status = Status::Refunded;
+                Self::save(&env, id, &e);
+                Self::pay(&env, &e.token, &e.seller, e.amount + bond + e.cbond);
                 Refunded { id, seller: e.seller.clone() }.publish(&env);
             }
             _ => return Err(Error::WrongState),
         }
-        Self::save(&env, id, &e);
         Ok(e.status)
     }
 
@@ -409,28 +431,51 @@ impl PowEscrow {
     pub fn refund(env: Env, id: u64) -> Result<(), Error> {
         let mut e = Self::load(&env, id)?;
         let now = env.ledger().timestamp();
-        let t = token::TokenClient::new(&env, &e.token);
-        let me = env.current_contract_address();
-        match e.status {
+        let pay = match e.status {
             Status::Open => {
                 if now < e.deadline {
                     return Err(Error::TooEarly);
                 }
-                t.transfer(&me, &e.seller, &e.amount);
+                e.amount
             }
             Status::Taken => {
                 if now <= e.deadline + GRACE {
                     return Err(Error::TooEarly);
                 }
                 let bond = e.amount * Self::params(&env).buyer_bond_bps / 10_000;
-                t.transfer(&me, &e.seller, &(e.amount + bond));
+                e.amount + bond
             }
             _ => return Err(Error::WrongState),
-        }
+        };
         e.status = Status::Refunded;
         Self::save(&env, id, &e);
+        Self::pay(&env, &e.token, &e.seller, pay);
         Refunded { id, seller: e.seller }.publish(&env);
         Ok(())
+    }
+
+    /// Pending payout that could not be delivered directly when an order settled.
+    pub fn owed(env: Env, to: Address, token: Address) -> i128 {
+        env.storage().persistent().get(&DataKey::Owed(to, token)).unwrap_or(0)
+    }
+
+    /// Pull a pending payout after resolving whatever blocked the original transfer.
+    pub fn withdraw(env: Env, to: Address, token: Address) -> Result<i128, Error> {
+        to.require_auth();
+        let k = DataKey::Owed(to.clone(), token.clone());
+        let amount: i128 = env.storage().persistent().get(&k).unwrap_or(0);
+        if amount <= 0 {
+            return Err(Error::NothingOwed);
+        }
+        env.storage().persistent().remove(&k);
+        token::TokenClient::new(&env, &token).transfer(&env.current_contract_address(), &to, &amount);
+        Withdrawn { to, token, amount }.publish(&env);
+        Ok(amount)
+    }
+
+    /// Whether order `id` was released via a bank-signed document (`prove`).
+    pub fn proven(env: Env, id: u64) -> bool {
+        env.storage().persistent().get(&DataKey::Proven(id)).unwrap_or(false)
     }
 
     /// The windows, bonds and engine this escrow runs with.
@@ -479,6 +524,23 @@ impl PowEscrow {
         let k = DataKey::Esc(id);
         env.storage().persistent().set(&k, e);
         bump(env, &k);
+    }
+    /// Every outgoing payout goes through here: if direct delivery fails (e.g. a deauthorized
+    /// recipient account), the amount is recorded under `Owed` so the order can still settle
+    /// and the recipient can pull it later with `withdraw`.
+    fn pay(env: &Env, token: &Address, to: &Address, amount: i128) {
+        if amount <= 0 {
+            return;
+        }
+        let t = token::TokenClient::new(env, token);
+        if !matches!(t.try_transfer(&env.current_contract_address(), to, &amount), Ok(Ok(()))) {
+            let k = DataKey::Owed(to.clone(), token.clone());
+            let prev: i128 = env.storage().persistent().get(&k).unwrap_or(0);
+            let next = prev.checked_add(amount).expect("owed overflow");
+            env.storage().persistent().set(&k, &next);
+            bump(env, &k);
+            Owed { to: to.clone(), token: token.clone(), amount }.publish(env);
+        }
     }
 
     /// Same checks as the proof-required escrow.
@@ -678,3 +740,5 @@ mod attacks;
 mod test_uk;
 #[cfg(test)]
 mod fuzz;
+#[cfg(test)]
+mod edge;
