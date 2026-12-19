@@ -114,8 +114,8 @@ export interface Client {
 
   /**
    * Construct and simulate a consume transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
-   * Verify and mark used for `app` (which must authorize). One use per document and app;
-   * the mark has no effect on any other app.
+   * Verify and mark these exact signed bytes used for `app` (which must authorize).
+   * Payment-level uniqueness is the application's responsibility.
    */
   consume: ({app, key_id, signed, sig}: {app: string, key_id: Buffer, signed: Buffer, sig: Buffer}, options?: MethodOptions) => Promise<AssembledTransaction<Result<Proof>>>
 
@@ -146,6 +146,12 @@ export interface Client {
    * so apps can pin exact keys. Usable only after the delay.
    */
   propose_key: ({scheme, issuer, material, r2}: {scheme: u32, issuer: string, material: Buffer, r2: Buffer}, options?: MethodOptions) => Promise<AssembledTransaction<Result<Buffer>>>
+
+  /**
+   * Construct and simulate a keep_key_alive transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
+   * Anyone may extend a registered bank key's persistent entry.
+   */
+  keep_key_alive: ({key_id}: {key_id: Buffer}, options?: MethodOptions) => Promise<AssembledTransaction<Result<void>>>
 
 }
 export class Client extends ContractClient {
@@ -179,12 +185,13 @@ export class Client extends ContractClient {
         "AAAAAAAAACVIYXMgYGFwcGAgYWxyZWFkeSB1c2VkIHRoaXMgZG9jdW1lbnQ/AAAAAAAABHVzZWQAAAACAAAAAAAAAANhcHAAAAAAEwAAAAAAAAAIZG9jX2hhc2gAAAPuAAAAIAAAAAEAAAAB",
         "AAAAAAAAAAAAAAAGY29uZmlnAAAAAAAAAAAAAQAAB9AAAAAGQ29uZmlnAAA=",
         "AAAAAAAAADFSZWFkLW9ubHkgY2hlY2suIERvZXMgbm90IG1hcmsgdGhlIGRvY3VtZW50IHVzZWQuAAAAAAAABnZlcmlmeQAAAAAAAwAAAAAAAAAGa2V5X2lkAAAAAAPuAAAAIAAAAAAAAAAGc2lnbmVkAAAAAAAOAAAAAAAAAANzaWcAAAAADgAAAAEAAAPpAAAH0AAAAAVQcm9vZgAAAAAAB9AAAAAFRXJyb3IAAAA=",
-        "AAAAAAAAAH1WZXJpZnkgYW5kIG1hcmsgdXNlZCBmb3IgYGFwcGAgKHdoaWNoIG11c3QgYXV0aG9yaXplKS4gT25lIHVzZSBwZXIgZG9jdW1lbnQgYW5kIGFwcDsKdGhlIG1hcmsgaGFzIG5vIGVmZmVjdCBvbiBhbnkgb3RoZXIgYXBwLgAAAAAAAAdjb25zdW1lAAAAAAQAAAAAAAAAA2FwcAAAAAATAAAAAAAAAAZrZXlfaWQAAAAAA+4AAAAgAAAAAAAAAAZzaWduZWQAAAAAAA4AAAAAAAAAA3NpZwAAAAAOAAAAAQAAA+kAAAfQAAAABVByb29mAAAAAAAH0AAAAAVFcnJvcgAAAA==",
+        "AAAAAAAAAI1WZXJpZnkgYW5kIG1hcmsgdGhlc2UgZXhhY3Qgc2lnbmVkIGJ5dGVzIHVzZWQgZm9yIGBhcHBgICh3aGljaCBtdXN0IGF1dGhvcml6ZSkuClBheW1lbnQtbGV2ZWwgdW5pcXVlbmVzcyBpcyB0aGUgYXBwbGljYXRpb24ncyByZXNwb25zaWJpbGl0eS4AAAAAAAAHY29uc3VtZQAAAAAEAAAAAAAAAANhcHAAAAAAEwAAAAAAAAAGa2V5X2lkAAAAAAPuAAAAIAAAAAAAAAAGc2lnbmVkAAAAAAAOAAAAAAAAAANzaWcAAAAADgAAAAEAAAPpAAAH0AAAAAVQcm9vZgAAAAAAB9AAAAAFRXJyb3IAAAA=",
         "AAAAAAAAALlSZXBsYWNlIHRoZSBhZG1pbiBhbmQgdGhlIGd1YXJkaWFuLiBCb3RoIG9mIHRoZSBwcmVzZW50IG9uZXMgbXVzdCBzaWduOiBhIHN0b2xlbiBhZG1pbiBrZXkKY2Fubm90IHJlbW92ZSB0aGUgZ3VhcmRpYW4gd2hvIHdvdWxkIHJldm9rZSBpdHMga2V5cywgYW5kIGEgc3RvbGVuIGd1YXJkaWFuIGtleSBnYWlucyBub3RoaW5nLgAAAAAAAAlzZXRfcm9sZXMAAAAAAAACAAAAAAAAAAVhZG1pbgAAAAAAABMAAAAAAAAACGd1YXJkaWFuAAAAEwAAAAA=",
         "AAAAAAAAAN9BbnlvbmU6IHBheSB0aGUgcmVudCBvZiB0aGlzIGNvbnRyYWN0IGFuZCBvZiB0aGUgUlNBIHZlcmlmaWVyLCBhcyBmYXIgYWhlYWQgYXMgdGhlIG5ldHdvcmsKYWxsb3dzLiBJZiBub2JvZHkgZG9lcywgdGhleSBhcmUgYXJjaGl2ZWQgYW5kIHRoZSBuZXh0IGNhbGxlciBwYXlzIHRvIHJlc3RvcmUgdGhlbTsgbm90aGluZwppcyBsb3N0IGFuZCBubyB1c2VkIG1hcmsgY2FuIGJlIHNraXBwZWQuAAAAAAprZWVwX2FsaXZlAAAAAAAAAAAAAA==",
         "AAAAAAAAABJBZG1pbiBvciBndWFyZGlhbi4AAAAAAApyZXZva2Vfa2V5AAAAAAACAAAAAAAAAAJieQAAAAAAEwAAAAAAAAAGa2V5X2lkAAAAAAPuAAAAIAAAAAEAAAPpAAAAAgAAB9AAAAAFRXJyb3IAAAA=",
         "AAAAAAAAAIZBZG1pbiBvbmx5LiBUaGUga2V5IGlkIGlzIGRlcml2ZWQgKHNoYTI1NiBvZiB0aGUga2V5IG1hdGVyaWFsKSwgbmV2ZXIgY2hvc2VuLApzbyBhcHBzIGNhbiBwaW4gZXhhY3Qga2V5cy4gVXNhYmxlIG9ubHkgYWZ0ZXIgdGhlIGRlbGF5LgAAAAAAC3Byb3Bvc2Vfa2V5AAAAAAQAAAAAAAAABnNjaGVtZQAAAAAABAAAAAAAAAAGaXNzdWVyAAAAAAARAAAAAAAAAAhtYXRlcmlhbAAAAA4AAAAAAAAAAnIyAAAAAAAOAAAAAQAAA+kAAAPuAAAAIAAAB9AAAAAFRXJyb3IAAAA=",
-        "AAAAAAAAAEJgdmVyaWZpZXJgOiB0aGUgUlNBIFdBU00gKGB2ZXJpZnlgLCBgdmVyaWZ5MjU2YCwgYHZlcmlmeV9wc3MyNTZgKS4AAAAAAA1fX2NvbnN0cnVjdG9yAAAAAAAABAAAAAAAAAAFYWRtaW4AAAAAAAATAAAAAAAAAAhndWFyZGlhbgAAABMAAAAAAAAACHZlcmlmaWVyAAAAEwAAAAAAAAAJa2V5X2RlbGF5AAAAAAAABgAAAAA=" ]),
+        "AAAAAAAAAE9gdmVyaWZpZXJgOiB0aGUgY29tcGFuaW9uIFJTQSBXQVNNLCBpbmNsdWRpbmcgYGNoZWNrX3JzYV9rZXlgIGZvciByZWdpc3RyYXRpb24uAAAAAA1fX2NvbnN0cnVjdG9yAAAAAAAABAAAAAAAAAAFYWRtaW4AAAAAAAATAAAAAAAAAAhndWFyZGlhbgAAABMAAAAAAAAACHZlcmlmaWVyAAAAEwAAAAAAAAAJa2V5X2RlbGF5AAAAAAAABgAAAAA=",
+        "AAAAAAAAADtBbnlvbmUgbWF5IGV4dGVuZCBhIHJlZ2lzdGVyZWQgYmFuayBrZXkncyBwZXJzaXN0ZW50IGVudHJ5LgAAAAAOa2VlcF9rZXlfYWxpdmUAAAAAAAEAAAAAAAAABmtleV9pZAAAAAAD7gAAACAAAAABAAAD6QAAAAIAAAfQAAAABUVycm9yAAAA" ]),
       options
     )
   }
@@ -197,6 +204,7 @@ export class Client extends ContractClient {
         set_roles: this.txFromJSON<null>,
         keep_alive: this.txFromJSON<null>,
         revoke_key: this.txFromJSON<Result<void>>,
-        propose_key: this.txFromJSON<Result<Buffer>>
+        propose_key: this.txFromJSON<Result<Buffer>>,
+        keep_key_alive: this.txFromJSON<Result<void>>
   }
 }

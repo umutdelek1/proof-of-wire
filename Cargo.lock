@@ -1318,6 +1318,8 @@ dependencies = [
 name = "pow_engine"
 version = "0.1.0"
 dependencies = [
+ "k256",
+ "p256",
  "soroban-sdk",
 ]
 

@@ -39,7 +39,7 @@ an independent model. No new way to take somebody's money turned up. These gaps 
 |---|---|---|---|
 | Medium | The mint's daily cap counted calendar days, so a stolen bank key could mint twice the cap around midnight | It counts this hour and the 24 before it | mint b11, z01 |
 | Medium | A claim published no event, so a seller with minutes to answer had nothing to watch. A new bank key published none either, which made its delay pointless | Every step of the escrow, the mint and the key registry is an event | a20, b13, k13 |
-| Medium | Nobody paid rent for the engine and its verifier: archived after the network's minimum, 7 days on testnet. The next caller would have paid to restore them | `keep_alive()`, which extends contract instances and WASM code (including the engine's verifier), though not persistent bank-key entries—see Accepted limits | k16, a22, b14 |
+| Medium | Nobody paid rent for the engine and its verifier: archived after the network's minimum, 7 days on testnet. The next caller would have paid to restore them | `keep_alive()` extends instances and WASM code. `keep_key_alive(key_id)` and successful `consume` calls renew the individual signing key | k16, k22, k23, a22, b14 |
 | Low | On dust, bonds rounded down to zero and lying was free | Such orders are refused | a19 |
 | Low | A mint could be deployed with a bond in its own token, or a deadline that never comes; an escrow with windows that overflow | Refused at deployment | b12, a21 |
 | Low | Admin and guardian could never be replaced, and no contract showed its settings | `set_roles`, signed by both; `config()` on all three | k15 |
@@ -90,10 +90,9 @@ Those with a test are pinned by one named `l..`.
   buyer who misses the reveal window loses the tokens, the bond and the payment.
 - **Other apps on the engine must bind payments themselves.** The engine only says who signed the
   bytes. An app that ignores the reference rule can accept a payment that also paid for an order here.
-- **`keep_alive()` covers contract instances and code, not persistent bank keys.** In `PoW Engine`,
-  `keep_alive()` extends the instance and WASM code TTL of the engine and its RSA verifier, not
-  persistent `DataKey::Key` entries. Registered keys are bumped only at `propose_key` and are
-  archived after `max_ttl` until restored by a transaction.
+- **Bank keys have independent rent.** In `PoW Engine`, `keep_alive()` extends the engine and
+  verifier instance and WASM code. Key records are extended at registration, on successful
+  `consume` calls and by `keep_key_alive(key_id)`. An expired entry must be restored to use it.
 - **Token issuers can freeze accounts or claw back balances.** Stellar Asset Contracts inherit the
   classic asset's issuer flags (`AUTH_REVOCABLE`, `AUTH_CLAWBACK_ENABLED`). A clawback on funds
   held by `PoW Escrow` or the `PoW Mint` bond breaks contract accounting and can cause payouts or

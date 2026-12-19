@@ -67,6 +67,10 @@ jobs:
       - name: Build
         run: |
           for p in pow_engine pow_escrow pow_mint bank_approval pow_trustless_work; do stellar contract build --package $p; done
+      - name: Register and verify keys with the compiled engine
+        env:
+          POW_ENGINE_TEST_WASM: ${{ github.workspace }}/target/wasm32v1-none/release/pow_engine.wasm
+        run: cargo test --release --locked -p pow_engine k01_all_five_schemes_verify_and_cost -- --nocapture
       - name: Collect
         run: |
           mkdir -p out

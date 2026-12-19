@@ -1,6 +1,6 @@
 extern crate std;
 use super::*;
-use pow_engine::{PowEngine as RealEngine, PowEngineClient, PS256, RS512};
+use pow_engine::{PowEngine as RealEngine, PowEngineClient, PS256};
 use soroban_sdk::testutils::Address as _;
 
 fn hex(s: &str) -> std::vec::Vec<u8> {
@@ -18,6 +18,7 @@ fn vector(env: &Env, name: &str) -> [Bytes; 4] {
 struct W {
     env: Env,
     app: BankApprovalClient<'static>,
+    engine: PowEngineClient<'static>,
     key: BytesN<32>,
     doc: Bytes,
     sig: Bytes,
@@ -29,10 +30,11 @@ fn setup(vector_name: &str, scheme: u32, issuer: &str) -> W {
     let verifier = env.register(std::fs::read("../../verifier/cepverify256.wasm").unwrap().as_slice(), ());
     let engine = env.register(RealEngine, (Address::generate(&env), Address::generate(&env), verifier, 0u64));
     let [n, r2, sig, doc] = vector(&env, vector_name);
-    let key = PowEngineClient::new(&env, &engine).propose_key(&scheme, &Symbol::new(&env, issuer), &n, &r2);
+    let engine_client = PowEngineClient::new(&env, &engine);
+    let key = engine_client.propose_key(&scheme, &Symbol::new(&env, issuer), &n, &r2);
     let app = BankApprovalClient::new(&env, &env.register(BankApproval, (engine,)));
     env.set_auths(&[]); // from here on nobody has signed anything: only the bank's signature counts
-    W { env, app, key, doc, sig }
+    W { env, app, engine: engine_client, key, doc, sig }
 }
 
 #[test]
@@ -61,4 +63,12 @@ fn x03_a_document_counts_once() {
 fn x04_another_registered_issuer_is_not_enough() {
     let w = setup("uk_ob", PS256, "GB_OB");
     assert_eq!(w.app.try_approve(&w.key, &w.doc, &w.sig).err(), Some(Ok(Error::WrongIssuer.into())));
+}
+
+#[test]
+fn x05_the_expected_issuer_with_the_wrong_scheme_is_refused_before_consume() {
+    let w = setup("uk_ob", PS256, "MX_BANXICO");
+    assert_eq!(w.app.try_approve(&w.key, &w.doc, &w.sig).err(), Some(Ok(Error::WrongScheme.into())));
+    let hash = w.env.crypto().sha256(&w.doc).to_bytes();
+    assert!(!w.engine.used(&w.app.address, &hash));
 }

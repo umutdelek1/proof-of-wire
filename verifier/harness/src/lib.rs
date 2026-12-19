@@ -14,6 +14,26 @@ fn field(j: &str, key: &str) -> String {
 }
 
 #[test]
+fn rejects_a_2047_bit_modulus_for_every_verifier_entry_point() {
+    let env = Env::default();
+    let wasm = std::fs::read("../cepverify256.wasm").unwrap();
+    let verifier = env.register(wasm.as_slice(), ());
+    // Public key material and genuine signatures generated with a synthetic 2047-bit RSA key.
+    let mut fields = include_str!("../rsa2047.txt").split_whitespace().map(|s| hex(s));
+    let [n, r2, message, digest, rs512, rs256, ps256] = core::array::from_fn(|_| fields.next().unwrap());
+    assert!(n[0] >= 0x40 && n[0] < 0x80);
+    for (f, input, signature) in [
+        ("verify", &message, &rs512),
+        ("verify256", &digest, &rs256),
+        ("verify_pss256", &digest, &ps256),
+    ] {
+        let args = Vec::<Val>::from_array(&env, [n.as_slice(), r2.as_slice(), signature.as_slice(), input.as_slice()]
+            .map(|bytes| Bytes::from_slice(&env, bytes).into_val(&env)));
+        assert!(!env.invoke_contract::<bool>(&verifier, &Symbol::new(&env, f), args), "{f}");
+    }
+}
+
+#[test]
 fn measure_cep_rsa_sha512_under_soroban_metering() {
     let wasm = std::fs::read("../cepverify256.wasm").unwrap();
     let vj = std::fs::read_to_string("../../vectors/vectors.json").unwrap();

@@ -23,7 +23,7 @@ const row = (l: string) => {
 
 export const build = () => html`<section id="build" class="bleed night build" data-theme="dark">
   <div><h2 class="display-l">${t('Use it in your own contract')}</h2>
-    <p>${t('Any Soroban contract can take a bank’s signature as an approval. One call to the engine, and each document counts once.')}</p>
+    <p>${t('A Soroban contract can verify a bank’s signature and mark those exact signed bytes as used. The app tracks whether it has already accepted the payment.')}</p>
     <p class="muted">${t('The engine tells you who signed. Your contract still has to read the account, the amount and the reference in the document.')}</p>
     <div class="row">${button('primary', copied ? t('Copied') : t('Copy the code'), () => void copy())}${link(`${REPO}/tree/main/examples/bank-approval`, t('Full example with tests'))}</div>
     <p>${t('It already decides escrows on Trustless Work’s own contract.')} ${link(`${REPO}/tree/main/adapters/trustless-work`, t('See the adapter'))}</p>

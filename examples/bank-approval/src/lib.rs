@@ -9,12 +9,14 @@ use soroban_sdk::{
 #[repr(u32)]
 pub enum Error {
     WrongIssuer = 1,
+    WrongScheme = 2,
 }
 
 #[contract]
 pub struct BankApproval;
 
 const ENGINE: Symbol = symbol_short!("engine");
+const RS512: u32 = 0;
 
 // --- shown on the site: start
 #[contracttype]
@@ -27,6 +29,8 @@ pub struct Proof {
 
 #[contractclient(name = "PowEngine")]
 pub trait Engine {
+    fn verify(env: Env, key_id: BytesN<32>, signed: Bytes, sig: Bytes) -> Proof;
+
     fn consume(
         env: Env, app: Address,
         key_id: BytesN<32>, signed: Bytes, sig: Bytes,
@@ -47,16 +51,16 @@ impl BankApproval {
         let engine = PowEngine::new(&env, &at);
         let me = env.current_contract_address();
 
-        // Fails unless a registered key signed these exact bytes.
-        // Works once per document.
-        let proof = engine.consume(&me, &key_id, &signed, &sig);
-
+        let proof = engine.verify(&key_id, &signed, &sig);
         if proof.issuer != Symbol::new(&env, "MX_BANXICO") {
             panic_with_error!(&env, Error::WrongIssuer);
         }
-        // The engine says who signed. Now read the document:
-        // the account, the amount and your own reference.
-        proof
+        if proof.scheme != RS512 {
+            panic_with_error!(&env, Error::WrongScheme);
+        }
+        // A payment application also checks the account, amount and reference here.
+        // consume marks these exact signed bytes as used by this contract.
+        engine.consume(&me, &key_id, &signed, &sig)
     }
 }
 // --- shown on the site: end

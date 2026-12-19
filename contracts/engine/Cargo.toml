@@ -11,6 +11,8 @@ doctest = false
 
 [dependencies]
 soroban-sdk = { workspace = true }
+k256 = { version = "0.13.4", default-features = false, features = ["arithmetic"] }
+p256 = { version = "0.13.2", default-features = false, features = ["arithmetic"] }
 
 [dev-dependencies]
 soroban-sdk = { workspace = true, features = ["testutils"] }

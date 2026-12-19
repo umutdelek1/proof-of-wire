@@ -2,17 +2,15 @@
 //!
 //! A reference is `<PREFIX><TAG><id>`, for example `BYBKQXMTFABCD12`:
 //! * prefix: what it pays for (`BYB` escrow order, `MNT` mint deposit, `RDM` redemption payout);
-//! * tag: ten letters derived from the contract's own address, so order 12 of one deployment
-//!   is never order 12 of another;
+//! * tag: ten letters derived from the contract's own address to namespace references by deployment;
 //! * id: the number inside that contract.
 //!
 //! [`names_only`] accepts a payment only if it carries exactly one such reference, the expected
-//! one. A payment that names two orders therefore pays for neither, and a payment that was
-//! released without showing its receipt can never be shown for anything else.
+//! one. The parser recognizes the three built-in prefixes. Use one of those prefixes when
+//! constructing a reference to be checked with `names_only`.
 //!
-//! The tag stops accidents, not a deployer who searches for a contract address with the same
-//! tag: ten letters are 47 bits, and whoever deploys *both* contracts needs far fewer tries.
-//! So use only the published contract address, and run one mint per reserve account.
+//! Use the full published contract address to identify a deployment, and run one mint per
+//! reserve account.
 #![no_std]
 use soroban_sdk::{Address, Bytes, Env};
 
@@ -28,6 +26,7 @@ pub struct Reference {
 }
 
 impl Reference {
+    /// Format a reference. Use `ESCROW`, `DEPOSIT`, or `PAYOUT` for use with `names_only`.
     pub fn new(env: &Env, contract: &Address, prefix: &[u8; 3], id: u64) -> Reference {
         let mut buf = [0u8; HEAD + 20];
         buf[..3].copy_from_slice(prefix);
@@ -66,7 +65,7 @@ fn tag(env: &Env, contract: &Address) -> [u8; TAG] {
     t
 }
 
-/// True if the texts name `want` and nothing that even looks like another reference. The wanted
+/// True if the texts name `want` and contain no other reference with a built-in prefix. The wanted
 /// one must stand alone as a word; repeating it is harmless. Anything else that starts like a
 /// reference, in any case or inside a longer word, refuses the payment. Spelling tricks (a dash
 /// or a space inside a second reference) still pass, so a seller should release only for the

@@ -26,19 +26,25 @@ publishes the receipt, and the receiving bank signs it.
   - `key_id = sha256(scheme_be32 || material)`. The id is derived, not chosen, and the same
     modulus registered under two paddings gets two different ids.
   - A key becomes usable only after `key_delay`.
+  - RSA keys require an odd 2048-bit modulus and the matching Montgomery parameter. EC keys
+    require a valid uncompressed public point on the curve for the selected scheme.
+  - Deploy this version of the engine with its companion RSA verifier so registration can call
+    `check_rsa_key`.
+  - An activation timestamp that cannot represent the configured delay returns `InvalidParams`.
   - A live key cannot be re-proposed (`KeyExists`), so its label and activation time are fixed; revoke first.
   - Publishes `key_proposed`. The delay protects nobody unless somebody watches for that event and
     compares the key with the bank's certificate.
 - `revoke_key(by, key_id)`: admin or guardian, and the caller must sign. Publishes `key_revoked`.
 - `set_roles(admin, guardian)`: the present admin **and** guardian must both sign, so one stolen key cannot take over.
 - `config()`: admin, guardian, verifier and key delay, for anyone to check.
-- `keep_alive()`: anyone extends the **instance and WASM code** TTL of the engine and the verifier
-  up to the network's maximum (with stellar-cli, add `--send=yes`: it writes no data, so tools take
-  it for a read). It does **not** extend persistent `DataKey::Key` entries: registered bank keys are
-  bumped only at `propose_key` and will be archived after `max_ttl` until restored by a transaction.
+- `keep_alive()`: anyone extends the **instance and WASM code** TTL of the engine and the verifier.
+- `keep_key_alive(key_id)`: anyone renews a registered bank key's persistent entry once its
+  remaining TTL is at most half the network maximum. An unknown or revoked key returns `UnknownKey`.
+  Submit these calls as transactions (with stellar-cli, use `--send=yes`).
 - `verify(key_id, signed, sig) -> Proof { doc_hash, key_id, issuer, scheme }`: read-only.
 - `consume(app, key_id, signed, sig) -> Proof`
   - The app must sign.
+  - Successful consumption also renews the signing key when its remaining TTL reaches the renewal threshold.
   - It marks `doc_hash = sha256(signed)` as used **by that app**. Another app's mark has no
     effect, so nobody can use up a document before its rightful app does.
   - It does not bind the payment to the app. Two apps could each accept the same document, so
@@ -46,27 +52,26 @@ publishes the receipt, and the receiving bank signs it.
     [`contracts/reference`](../reference).
   - A hash names bytes, not a payment: a bank may sign two documents about one payment.
 - `used(app, doc_hash)`, `key(key_id)`.
-- After `propose_key`, check a genuine sample with `verify`. A wrong `r2` is not detected at
-  registration: it makes the key refuse genuine signatures (it cannot accept forged ones). An even
-  modulus is refused.
+- After `propose_key`, check a genuine sample with `verify` once the key is active.
 
 ## How each scheme is checked
 - **UK.** The signed bytes are the JWS signing input. From v3.1.4 on that is
   `b64url(header) . b64url(body)`. For v3.0 to v3.1.3 (`b64=false`) it is
   `b64url(header) . body`. Either way the engine takes the bytes and hashes them itself.
-- **ECDSA.** `(r, s)` and `(r, n - s)` are both valid signatures. The host accepts only
+- **ECDSA.** The engine rejects zero or out-of-range `r` and `s` before calling the host.
+  `(r, s)` and `(r, n - s)` are both valid signatures. The host accepts only
   low-S, and real issuers can emit either form, so the engine normalizes. The nullifier is
   on the document, not on the signature, so the two forms cannot be used twice.
-- **ES256.** A bad P-256 signature traps in the host. The call fails as a whole rather than
-  returning `BadSignature`.
+- **Host verification errors.** An invalid in-range P-256 signature or an unrecoverable
+  secp256k1 point can still fail the invocation at the host.
 
 ## Evidence
-- `cargo test -p pow_engine`: 19 tests (k01 to k18, plus 1 edge test in `src/edge.rs`).
+- `cargo test -p pow_engine`: 24 tests (k01 to k23, plus the RSA parameter regression in `src/edge.rs`).
   - Covers all five schemes, tampering, the key delay, and revocation.
   - Shows that scheme confusion is impossible and that a document can be consumed only once
     per app, and never in another app's name.
   - Covers auth, which is checked with `MockAuth`, not `mock_all_auths`.
-  - Covers role changes, public key events, rent, and `s` out of range.
+  - Covers role changes, public key events, instance and key rent, and scalar bounds.
   - Covers high-S signatures, recovery id 1, s just below n/2, and malformed or oversize input.
 - **Mutation testing.** 25 hand-written mutations of `lib.rs`; all 25 are caught.
 - **The RSA verifier (`verifier/cepverify256.c` / `.wasm`)** was checked against Google's Wycheproof

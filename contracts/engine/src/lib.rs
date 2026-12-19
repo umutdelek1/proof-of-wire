@@ -126,7 +126,7 @@ pub struct PowEngine;
 
 #[contractimpl]
 impl PowEngine {
-    /// `verifier`: the RSA WASM (`verify`, `verify256`, `verify_pss256`).
+    /// `verifier`: the companion RSA WASM, including `check_rsa_key` for registration.
     pub fn __constructor(env: Env, admin: Address, guardian: Address, verifier: Address, key_delay: u64) {
         let s = env.storage().instance();
         s.set(&DataKey::Admin, &admin);
@@ -140,11 +140,24 @@ impl PowEngine {
     pub fn propose_key(env: Env, scheme: u32, issuer: Symbol, material: Bytes, r2: Bytes) -> Result<BytesN<32>, Error> {
         Self::admin(&env).require_auth();
         let ok = match scheme {
-            // 2048 bits and odd: Montgomery arithmetic has no meaning for an even modulus.
             RS512 | RS256 | PS256 => {
-                material.len() == 256 && r2.len() == 256 && material.get(0).unwrap() >= 0x80 && material.get(255).unwrap() & 1 == 1
+                material.len() == 256
+                    && r2.len() == 256
+                    && material.get(0).unwrap() >= 0x80
+                    && material.get(255).unwrap() & 1 == 1
+                    && Self::matches_montgomery_parameter(&env, &material, &r2)
             }
-            ES256K | ES256 => material.len() == 65 && material.get(0).unwrap() == 0x04 && r2.len() == 0,
+            ES256K | ES256 => {
+                if material.len() != 65 || material.get(0) != Some(0x04) || !r2.is_empty() {
+                    return Err(Error::InvalidParams);
+                }
+                let mut point = [0u8; 65];
+                material.copy_into_slice(&mut point);
+                match scheme {
+                    ES256K => k256::PublicKey::from_sec1_bytes(&point).is_ok(),
+                    _ => p256::PublicKey::from_sec1_bytes(&point).is_ok(),
+                }
+            }
             _ => false,
         };
         if !ok {
@@ -162,7 +175,7 @@ impl PowEngine {
         if env.storage().persistent().has(&k) {
             return Err(Error::KeyExists);
         }
-        let active_from = env.ledger().timestamp() + delay;
+        let active_from = env.ledger().timestamp().checked_add(delay).ok_or(Error::InvalidParams)?;
         env.storage().persistent().set(&k, &IssuerKey { scheme, issuer: issuer.clone(), material, r2, active_from });
         bump(&env, &k);
         KeyProposed { issuer, key_id: key_id.clone(), scheme, active_from }.publish(&env);
@@ -219,6 +232,16 @@ impl PowEngine {
         env.deployer().extend_ttl(verifier, max - 1, max);
     }
 
+    /// Anyone may extend a registered bank key's persistent entry.
+    pub fn keep_key_alive(env: Env, key_id: BytesN<32>) -> Result<(), Error> {
+        let k = DataKey::Key(key_id);
+        if !env.storage().persistent().has(&k) {
+            return Err(Error::UnknownKey);
+        }
+        bump(&env, &k);
+        Ok(())
+    }
+
     pub fn key(env: Env, key_id: BytesN<32>) -> Option<IssuerKey> {
         env.storage().persistent().get(&DataKey::Key(key_id))
     }
@@ -228,8 +251,8 @@ impl PowEngine {
         Self::check(&env, &key_id, &signed, &sig)
     }
 
-    /// Verify and mark used for `app` (which must authorize). One use per document and app;
-    /// the mark has no effect on any other app.
+    /// Verify and mark these exact signed bytes used for `app` (which must authorize).
+    /// Payment-level uniqueness is the application's responsibility.
     pub fn consume(env: Env, app: Address, key_id: BytesN<32>, signed: Bytes, sig: Bytes) -> Result<Proof, Error> {
         app.require_auth();
         let p = Self::check(&env, &key_id, &signed, &sig)?;
@@ -240,6 +263,7 @@ impl PowEngine {
         // No rent in advance: an archived mark still counts, because the network refuses a call that
         // touches it without restoring it.
         env.storage().persistent().set(&k, &true);
+        bump(&env, &DataKey::Key(key_id));
         Consumed { app, doc_hash: p.doc_hash.clone(), issuer: p.issuer.clone() }.publish(&env);
         Ok(p)
     }
@@ -253,6 +277,12 @@ impl PowEngine {
 
     fn admin(env: &Env) -> Address {
         env.storage().instance().get(&DataKey::Admin).unwrap()
+    }
+
+    fn matches_montgomery_parameter(env: &Env, material: &Bytes, r2: &Bytes) -> bool {
+        let verifier: Address = env.storage().instance().get(&DataKey::Verifier).unwrap();
+        let args: Vec<Val> = (material.clone(), r2.clone()).into_val(env);
+        env.invoke_contract(&verifier, &Symbol::new(env, "check_rsa_key"), args)
     }
 
     fn check(env: &Env, key_id: &BytesN<32>, signed: &Bytes, sig: &Bytes) -> Result<Proof, Error> {
@@ -317,6 +347,10 @@ fn low_s(env: &Env, sig: &Bytes, n: &[u8; 32]) -> Result<BytesN<64>, Error> {
     sig.copy_into_slice(&mut b);
     let mut s = [0u8; 32];
     s.copy_from_slice(&b[32..]);
+    let r = &b[..32];
+    if r == [0u8; 32] || r >= n.as_slice() {
+        return Err(Error::BadSignature);
+    }
     if s == [0u8; 32] || s >= *n {
         return Err(Error::BadSignature);
     }
