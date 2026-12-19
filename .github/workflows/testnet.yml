@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   deploy:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04   # same image and clang as the ci verifier check
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -34,9 +34,11 @@ jobs:
           mkdir -p ~/.config/stellar && printf '[settings]\ndotenv_parent_resolution = false\n' > ~/.config/stellar/config.toml
           stellar --version
       - name: Install clang + wasm-ld
-        run: sudo apt-get update && sudo apt-get install -y clang lld
+        run: sudo apt-get update && sudo apt-get install -y clang-18 lld-18
       - name: Rebuild the C RSA verifier to raw Soroban WASM
         run: verifier/build.sh
+        env:
+          CLANG: clang-18
       - name: Build contracts
         run: for p in pow_engine pow_escrow pow_mint; do stellar contract build --package $p; done
       - uses: actions/setup-node@v4

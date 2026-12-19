@@ -11,7 +11,11 @@ permissions:
 jobs:
   test:
     name: Rebuild verifier, regenerate vectors, run all tests
-    runs-on: ubuntu-latest
+    # The verifier WASM is compared byte for byte, so the compiler is pinned:
+    # the same image and the same clang build the committed file.
+    runs-on: ubuntu-24.04
+    env:
+      CLANG: clang-18
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -21,12 +25,10 @@ jobs:
           python-version: "3.12"
       - name: Install clang + wasm-ld and Python cryptography
         run: |
-          sudo apt-get update && sudo apt-get install -y clang lld
+          sudo apt-get update && sudo apt-get install -y clang-18 lld-18
           pip install cryptography
       - name: Rebuild the C RSA verifier to raw Soroban WASM
         run: verifier/build.sh
-      - name: Check committed verifier WASM matches verifier/cepverify256.c
-        run: git diff --exit-code -- verifier/cepverify256.wasm
       - name: Regenerate every vector (fresh synthetic keys + upstream Google Wycheproof)
         run: vectors/generate.sh
       - name: Test (engine, escrow, mint, verifier vs Wycheproof)
@@ -37,6 +39,14 @@ jobs:
         run: |
           python3 tools/check_docs.py
           python3 tools/mutants.py --check
+      - name: Check committed verifier WASM matches verifier/cepverify256.c
+        run: git diff --exit-code -- verifier/cepverify256.wasm
+      - name: On drift, keep the WASM this toolchain built
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cepverify256-rebuilt
+          path: verifier/cepverify256.wasm
 
   wasm:
     name: Build the Soroban contracts to WASM
