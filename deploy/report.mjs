@@ -4,7 +4,7 @@ const t = JSON.parse(fs.readFileSync(new URL('./testnet.json', import.meta.url))
 const X = 'https://stellar.expert/explorer/testnet';
 const short = (h) => (h ? `${h.slice(0, 8)}…` : '');
 const L = ['# Proof of Wire on Stellar testnet', '',
-  `Deployed and exercised by \`.github/workflows/testnet.yml\` at **${t.generated_at}**. Every row below is a real testnet transaction; click through to Stellar Expert.`,
+  `Deployed and exercised by \`.github/workflows/testnet.yml\` at **${t.generated_at}**. Transaction links open the corresponding testnet records in Stellar Expert.`,
   '', `> ${t.note}`, '', '## Contracts', '', '| contract | id |', '|---|---|'];
 for (const [k, v] of Object.entries(t.contracts)) L.push(`| ${k} | [\`${v}\`](${X}/contract/${v}) |`);
 L.push('', '## PoW Engine: one document per signature scheme, verified on testnet', '', '| document | verified | issuer | CPU instructions |', '|---|---|---|---|');

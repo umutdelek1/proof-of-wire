@@ -13,7 +13,9 @@
 5. Deploys **PoW Mint**:
    - The mint contract becomes the only minter of `WMXN`, and the issuer account is locked.
    - Then the full cycle runs: bond posted, account opened (issuer and user both sign), deposit proven, wMXN minted, part redeemed, payout proven.
-6. Writes `testnet.json`. It holds only public data: addresses, contract IDs, key IDs and transaction hashes with Stellar Expert links. The workflow commits this file.
+6. Gives contract instances and code at least 500,000 ledgers of remaining TTL. Each transaction
+   covers one contract and includes only entries below the target.
+7. Writes `testnet.json`. It holds only public data: addresses, contract IDs, key IDs and transaction hashes with Stellar Expert links. The workflow commits this file.
 
 **Demo bank keys.** `demo-bank/*.pem` are throwaway RSA keys that play a Mexican receiving bank and a UK bank on testnet only. They are public on purpose, so the web demo can sign fresh receipts live. They have no value anywhere else. The real issuers would be each receiving bank's CEP certificate key and each UK bank's Open Banking signing key.
 
