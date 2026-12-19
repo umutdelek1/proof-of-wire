@@ -619,10 +619,11 @@ fn failed_withdraw_while_deauthorized_preserves_owed() {
 #[test]
 fn partial_withdraw_validation_and_remaining_owed() {
     let w = world_with_flags(T_OPEN, &[IssuerFlags::RevocableFlag]);
-    // With nothing owed, every amount option returns NothingOwed.
+    // A non-positive amount is InvalidParams even with nothing owed; a positive
+    // amount with nothing owed is NothingOwed.
     assert_eq!(w.c.try_withdraw(&w.buyer, &w.t.address, &None), Err(Ok(Error::NothingOwed)));
-    assert_eq!(w.c.try_withdraw(&w.buyer, &w.t.address, &Some(0)), Err(Ok(Error::NothingOwed)));
-    assert_eq!(w.c.try_withdraw(&w.buyer, &w.t.address, &Some(-1)), Err(Ok(Error::NothingOwed)));
+    assert_eq!(w.c.try_withdraw(&w.buyer, &w.t.address, &Some(0)), Err(Ok(Error::InvalidParams)));
+    assert_eq!(w.c.try_withdraw(&w.buyer, &w.t.address, &Some(-1)), Err(Ok(Error::InvalidParams)));
     assert_eq!(w.c.try_withdraw(&w.buyer, &w.t.address, &Some(1)), Err(Ok(Error::NothingOwed)));
 
     let id = w.claimed("plain");

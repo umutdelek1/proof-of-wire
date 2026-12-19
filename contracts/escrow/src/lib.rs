@@ -464,6 +464,10 @@ impl PowEscrow {
     pub fn withdraw(env: Env, to: Address, token: Address, amount: Option<i128>) -> Result<i128, Error> {
         to.require_auth();
         let k = DataKey::Owed(to.clone(), token.clone());
+        // A non-positive amount is malformed whatever is owed; checked first.
+        if matches!(amount, Some(a) if a <= 0) {
+            return Err(Error::InvalidParams);
+        }
         let pending: i128 = env.storage().persistent().get(&k).unwrap_or(0);
         if pending <= 0 {
             return Err(Error::NothingOwed);

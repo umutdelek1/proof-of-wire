@@ -299,6 +299,8 @@ fn z01_random_orders_never_lose_or_create_money() {
                         *bal += sent;
                         *owed -= sent;
                         withdraws += 1;
+                    } else if matches!(req, Some(a) if a <= 0) {
+                        assert_eq!(raw, Err(Ok(Error::InvalidParams)), "seed {seed} expected InvalidParams");
                     } else if *owed == 0 {
                         assert_eq!(raw, Err(Ok(Error::NothingOwed)), "seed {seed} expected NothingOwed");
                     } else if bad_amt {
