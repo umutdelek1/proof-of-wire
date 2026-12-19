@@ -5,8 +5,9 @@
 import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import { Keypair, Networks, contract } from '@stellar/stellar-sdk';
+import { Keypair, Networks, contract, rpc } from '@stellar/stellar-sdk';
 import { bankKey, cep, signCep, ukPayment, signPs256, commit, sha256 } from './bank.mjs';
+import { RENT_TARGET_LEDGERS, prepareContractRent } from './rent.mjs';
 
 const NET = 'testnet';
 const PASS = Networks.TESTNET;
@@ -77,7 +78,7 @@ function cpuOf(tx) {
 }
 
 /** Call `fn` on a client and send it; `cosigners` sign their auth entries first. */
-async function call(step, c, fn, args, { cosigners = [], expectError = false, force = false } = {}) {
+async function call(step, c, fn, args, { cosigners = [], expectError = false } = {}) {
   let tx;
   try {
     tx = await c[fn](args);
@@ -86,7 +87,7 @@ async function call(step, c, fn, args, { cosigners = [], expectError = false, fo
       const { kp } = ids[who];
       await tx.signAuthEntries({ address: kp.publicKey(), signAuthEntry: contract.basicNodeSigner(kp, PASS).signAuthEntry });
     }
-    const sent = await tx.signAndSend({ force });
+    const sent = await tx.signAndSend();
     const hash = sent.sendTransactionResponse?.hash;
     const result = show(unwrap(sent.result));
     const cpu = cpuOf(tx);
@@ -249,9 +250,26 @@ async function main() {
   out.mint_stats = show(await readCall(mD, 'stats', {}));
   save();
 
-  // Rent: without this the engine and the verifier would be archived after the network's minimum (7 days).
+  // Extend rent per contract so a large combined footprint cannot exceed the transaction fee limit.
   const rent = flow('Rent paid ahead for the engine, its verifier, the escrow and the mint');
-  for (const c of [engineD, esD, mD]) await call(rent.steps, c, 'keep_alive', {}, { force: true }); // it writes no data, so the SDK takes it for a read
+  const rpcServer = new rpc.Server(RPC);
+  for (const [name, id] of Object.entries({ engine: ENGINE, verifier: VERIFIER, escrow: ESCROW, mint: MINT })) {
+    const fn = `extend_${name}_ttl`;
+    const tx = await prepareContractRent(rpcServer, PASS, D, id);
+    if (!tx) {
+      rent.steps.push({ fn, ok: true, result: `TTL already at least ${RENT_TARGET_LEDGERS}` });
+      continue;
+    }
+    tx.sign(ids['pow-deployer'].kp);
+    const sent = await rpcServer.sendTransaction(tx);
+    if (!sent.hash || !['PENDING', 'DUPLICATE'].includes(sent.status)) {
+      throw new Error(`${fn}: submission ${sent.status}`);
+    }
+    const confirmed = await rpcServer.pollTransaction(sent.hash, { attempts: 40, sleepStrategy: () => 1000 });
+    if (confirmed.status !== 'SUCCESS') throw new Error(`${fn}: ${confirmed.status} (${sent.hash})`);
+    log(`  ok   ${fn} -> ${RENT_TARGET_LEDGERS} ledgers, fee=${tx.fee} ${sent.hash}`);
+    rent.steps.push({ fn, ok: true, result: RENT_TARGET_LEDGERS, tx: sent.hash, link: `${EXPLORER}/tx/${sent.hash}` });
+  }
 
   // 8. Wait out the windows, then settle 6a (optimistic) and 6c (refund)
   log('waiting for the claim window (60 s) and the reveal window (90 s)...');
