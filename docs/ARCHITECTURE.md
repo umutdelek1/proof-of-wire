@@ -146,7 +146,7 @@ receipt again with a new certificate.
 | Decision | Why | Price |
 |---|---|---|
 | Check RSA in our own WASM | The Mexican and UK banks' signatures are RSA, and the network has no native RSA | About 25M CPU per check, 6% of what a testnet transaction may use |
-| Show the document only in a dispute | Privacy, and the normal path costs about 70 times less CPU | A seller who does not watch can lose to a false claim. `strict` orders turn that round |
+| Show the document only in a dispute | Privacy, and an undisputed `finalize` costs about 26× less CPU on testnet (1.09M vs 28.59M for SPEI `prove`; 7.8× across the whole order, 4.19M vs 32.80M) | A seller who does not watch can lose to a false claim. `strict` orders turn that round |
 | Both sides post a bond | A false claim and a false dispute must both cost money | The buyer needs 20% more at hand, the seller 2% |
 | The engine does not read documents | New uses need no change to the code that checks signatures | Each app must bind the payment to itself, with the reference |
 | Keys start after a delay, with a separate guardian | A stolen admin key is noticed before it works | A new bank key cannot be used on the same day |
@@ -179,7 +179,8 @@ receipt again with a new certificate.
 | `prove(id, key_id, msg, sig, salt)` | Anyone | Shows the document. Valid: the buyer is paid |
 | `finalize(id)` | Anyone | Ends an order whose window is over |
 | `refund(id)` | Anyone | Returns an order nobody took, or nobody claimed |
-| `reference`, `pays_to`, `get`, `config` | Anyone | Read an order |
+| `withdraw(to, token, amount)` | Recipient (`to`) | Pulls a pending payout—all with `None`, or a partial `Some(amount)`—that could not be delivered directly at settlement |
+| `reference`, `pays_to`, `get`, `owed`, `proven`, `config` | Anyone | Read an order, pending balance, or proof status |
 
 **PoW Mint**
 
@@ -193,37 +194,43 @@ receipt again with a new certificate.
 | `post_bond`, `announce_withdrawal`, `withdraw_bond`, `resume` | Anyone for the first, issuer for the rest | Manage the bond |
 | `stats`, `bond_floor`, `halted`, `account`, `redemption`, `config` | Anyone | Read the mint |
 
-All three also have `keep_alive()`, with which anyone can pay the storage rent ahead.
+All three also have `keep_alive()`, which extends contract instance and code TTL (and in the engine,
+the RSA verifier's instance and code). It does not extend persistent storage entries such as
+registered bank keys in the engine.
 
 ## Errors
 
+Escrow, Mint and the Trustless Work adapter start their error codes at `101` so they never collide
+with Stellar Asset Contract (SAC) errors (`1–13`).
+
 | Name | Escrow | Mint | Means |
 |---|---|---|---|
-| `NotFound` | 1 | 1 | No such order, account or redemption |
-| `WrongState` | 2 | | The order is not at this step, or the receipt was already used here |
-| `UnknownBankKey` | 3 | 3 | No such key, or its label or scheme is not the one this rail accepts |
-| `BankKeyNotActive` | 4 | 4 | The key's delay is not over |
-| `BadSignature` | 5 | 5 | The bank did not sign these bytes |
-| `Malformed` | 6 | 6 | Not a document of this format |
-| `WrongBeneficiary` | 7 | 7 | Paid to another account |
-| `WrongAmount` | 8 | 8 | Not the exact amount |
-| `MissingReference` | 9 | 9 | Does not name this order, or names something else too |
-| `PaymentBeforeTake`, `PaymentBeforeRequest` | 10 | 10 | An older payment |
-| `PaymentTooLate` | 11 | 13 | Paid after the deadline |
-| `PaymentInFuture` | | 11 | Dated later than now |
-| `TooEarly`, `TooLate` | 12, 13 | | Outside the window for this step |
-| `CepAlreadyUsed` | | 12 | This transfer was minted before |
-| `HashMismatch` | 14 | | Not the document that was claimed |
-| `SlaNotOver` | | 14 | The issuer still has time to pay |
-| `InvalidParams` | 15 | 15 | Amounts, dates or token not allowed |
-| `WrongPayer` | 16 | 16 | Paid from another account |
-| `NotAllowed` | 17 | 20 | Reserved, not returned today. A wrong signer is refused by the network |
-| `Halted` | | 17 | Minting is stopped after a default |
-| `NotSettled` | 18 | | The UK bank has not completed the payment |
-| `BondTooSmall` | | 18 | The bond does not cover this |
-| `AlreadySettled` | | 19 | The redemption is closed |
-| `CapExceeded` | | 21 | Over the daily cap |
-| `NoticeNotOver` | | 22 | The bond withdrawal was not announced, or its notice, or a halt, is not over |
+| `NotFound` | 101 | 101 | No such order, account or redemption |
+| `WrongState` | 102 | | The order is not at this step, or the receipt was already used here |
+| `UnknownBankKey` | 103 | 103 | No such key, or its label or scheme is not the one this rail accepts |
+| `BankKeyNotActive` | 104 | 104 | The key's delay is not over |
+| `BadSignature` | 105 | 105 | The bank did not sign these bytes |
+| `Malformed` | 106 | 106 | Not a document of this format |
+| `WrongBeneficiary` | 107 | 107 | Paid to another account |
+| `WrongAmount` | 108 | 108 | Not the exact amount |
+| `MissingReference` | 109 | 109 | Does not name this order, or names something else too |
+| `PaymentBeforeTake`, `PaymentBeforeRequest` | 110 | 110 | An older payment |
+| `PaymentTooLate` | 111 | 113 | Paid after the deadline |
+| `PaymentInFuture` | | 111 | Dated later than now |
+| `TooEarly`, `TooLate` | 112, 113 | | Outside the window for this step |
+| `CepAlreadyUsed` | | 112 | This transfer was minted before |
+| `HashMismatch` | 114 | | Not the document that was claimed |
+| `SlaNotOver` | | 114 | The issuer still has time to pay |
+| `InvalidParams` | 115 | 115 | Amounts, dates or token not allowed |
+| `WrongPayer` | 116 | 116 | Paid from another account |
+| `NotAllowed` | 117 | 120 | Reserved, not returned today. A wrong signer is refused by the network |
+| `Halted` | | 117 | Minting is stopped after a default |
+| `NotSettled` | 118 | | The UK bank has not completed the payment |
+| `BondTooSmall` | | 118 | The bond does not cover this |
+| `NothingOwed` | 119 | | No pending balance to withdraw for this address and token |
+| `AlreadySettled` | | 119 | The redemption is closed |
+| `CapExceeded` | | 121 | Over the daily cap |
+| `NoticeNotOver` | | 122 | The bond withdrawal was not announced, or its notice, or a halt, is not over |
 
 The [Trustless Work adapter](../adapters/trustless-work/src/lib.rs) has its own list too, from 101 on.
 

@@ -32,9 +32,10 @@ publishes the receipt, and the receiving bank signs it.
 - `revoke_key(by, key_id)`: admin or guardian, and the caller must sign. Publishes `key_revoked`.
 - `set_roles(admin, guardian)`: the present admin **and** guardian must both sign, so one stolen key cannot take over.
 - `config()`: admin, guardian, verifier and key delay, for anyone to check.
-- `keep_alive()`: anyone pays the rent of the engine and the verifier up to the network's maximum. An
-  operator should call it every few months (with stellar-cli, add `--send=yes`: it writes no data, so tools
-  take it for a read). If nobody does, the next caller pays to restore them.
+- `keep_alive()`: anyone extends the **instance and WASM code** TTL of the engine and the verifier
+  up to the network's maximum (with stellar-cli, add `--send=yes`: it writes no data, so tools take
+  it for a read). It does **not** extend persistent `DataKey::Key` entries: registered bank keys are
+  bumped only at `propose_key` and will be archived after `max_ttl` until restored by a transaction.
 - `verify(key_id, signed, sig) -> Proof { doc_hash, key_id, issuer, scheme }`: read-only.
 - `consume(app, key_id, signed, sig) -> Proof`
   - The app must sign.
@@ -60,7 +61,7 @@ publishes the receipt, and the receiving bank signs it.
   returning `BadSignature`.
 
 ## Evidence
-- `cargo test -p pow_engine`: 18 tests (k01 to k18).
+- `cargo test -p pow_engine`: 19 tests (k01 to k18, plus 1 edge test in `src/edge.rs`).
   - Covers all five schemes, tampering, the key delay, and revocation.
   - Shows that scheme confusion is impossible and that a document can be consumed only once
     per app, and never in another app's name.
@@ -71,9 +72,9 @@ publishes the receipt, and the receiving bank signs it.
 - **The RSA verifier (`verifier/cepverify256.c` / `.wasm`)** was checked against Google's Wycheproof
   vectors (C2SP/wycheproof) inside the Soroban host:
   - PSS-2048-SHA256-MGF1-32: 108 vectors.
-  - PKCS#1 v1.5 2048 SHA-256: 257 vectors.
+  - PKCS#1 v1.5 2048 SHA-256: 256 vectors.
   - PKCS#1 v1.5 2048 SHA-512: 257 vectors.
-  - Result: all 622 pass, along with 13 targeted cases.
+  - Result: all 621 pass, along with 13 targeted cases.
   - 15 mutations of the PSS code: 14 caught. The one survivor (the digest-length guard) is
     equivalent, because Soroban gives every call fresh linear memory and callers always pass
     a 32-byte hash.

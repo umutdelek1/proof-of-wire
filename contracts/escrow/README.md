@@ -29,6 +29,8 @@ check. Here, the normal path publishes only `sha256(CEP)`.
    - **Valid CEP revealed:** the buyer receives the escrow, their bond and the seller's challenge bond. The same happens if the seller confirms after challenging.
    - **No valid CEP in time:** the seller receives the escrow, the buyer's bond and their own challenge bond back.
 
+**Pending balances (pull payments):** every outgoing payout (`confirm`, `prove`, `finalize`, `refund`) uses `try_transfer`. If the recipient's account cannot receive directly (for example, it was deauthorized/frozen by the asset issuer, lacks a trustline, or hit a classic trustline limit), settlement still completes (`Released` or `Refunded`) and the unpaid amount is credited to `owed(to, token)` (emitting `owed`). Once the receiving issue is resolved, the owner calls `withdraw(to, token, amount)` (signed by `to`) to pull the full pending balance (`None`) or a partial amount (`Some(amount)`, so a classic trustline limit never traps the balance), emitting `withdrawn` (or returning `NothingOwed`, code `119`, if nothing is owed). `proven(id)` reports whether an order was released via `prove` with a bank-signed document.
+
 **Checks in a dispute:**
 
 - Beneficiary is the seller.
@@ -62,16 +64,17 @@ The signed bytes are the JWS signing input `b64url(header).b64url(body)` (OB v3.
 
 ## Measured
 
-| Path | CPU |
-|---|---|
-| Happy path (`confirm` / `finalize`) | ≈0.36–0.38M |
-| Dispute (`prove`) | ≈25.9M |
+| Path | Local host metering (`cargo test`) | Live testnet ([`deploy/testnet.json`](../../deploy/testnet.json)) |
+|---|---|---|
+| Happy path (`confirm` / `finalize`) | 0.38M / 0.36M CPU (`o01`, `o02`) | 1.09M CPU (`finalize`, order 1) |
+| SPEI dispute (`prove`) | 25.93M CPU (`o04`) | 28.59M CPU (order 2) |
+| UK dispute (`prove`) | — | 50.45M CPU (order 4) |
 
-The happy path is about 70× cheaper, and no personal data appears on-chain.
+On live testnet, an undisputed `finalize` uses about **26× less CPU** than a SPEI `prove` (`28.59M / 1.09M`, or **7.8×** across the full order: `32.80M` vs `4.19M`), and no personal data appears on-chain. In local Soroban unit-test metering (without full transaction overhead), the single-call ratio is about **70×** (`25.93M / 0.36–0.38M`).
 
 ## Tests (synthetic keys and accounts)
 
-- **61 tests**, all passing: the 33 below, 25 in `attacks.rs` from the two reviews ([`SECURITY.md`](../../SECURITY.md)), and 3 in `fuzz.rs`:
+- **75 tests**, all passing: the 33 below, 25 in `attacks.rs` from the two reviews ([`SECURITY.md`](../../SECURITY.md)), 3 in `fuzz.rs`, and 14 in `edge.rs` (pull-payment `owed`/`withdraw`, partial withdrawal, SAC error-code separation at `101+`, `proven(id)`, and known limits):
   - `z01`: random orders against an independent model. Every token is accounted for after every call, and no order can get stuck. Run longer with `FUZZ=6000` (420,000 calls).
   - `z02`, `z03`: dates against a calendar, and the bank's JSON against a general parser, on random and damaged documents (`FUZZ=3000`: 3,000,000 documents).
   - SPEI (`test.rs`): 22. They cover every wrong receipt, receipt swap, windows, roles, bonds, untaken orders, engine key revocation, a wrong issuer label or scheme, another app's use of the same receipt, the key delay, and a 60-seed random-history conservation test.
@@ -91,8 +94,9 @@ Run from the repo root: `cargo test --release -p pow_escrow` (vectors: `vectors/
 - **An offline seller can lose to a false claim.** If the seller does not watch during `window`, a false claim succeeds. The buyer's 20% bond does not cover the loss. Use a longer window, push notifications, or the proof-required mode for large trades.
 - **Disputes still reveal the CEP.** That is unavoidable without zero-knowledge proofs. A seller who challenges an honest claim just to force disclosure loses their bond, even if they confirm before the proof lands. In strict mode silence forces the reveal and nobody posts a bond.
 - **An offline buyer can lose too.** A challenged buyer who does not reveal within `reveal` loses the tokens, the bond and the payment.
-- **Every step is an event** (`opened`, `taken`, `claimed`, `challenged`, `released`, `refunded`). `claimed` carries the time by which the seller must answer.
+- **Every step is an event** (`opened`, `taken`, `claimed`, `challenged`, `released`, `refunded`, `owed`, `withdrawn`). `claimed` carries the time by which the seller must answer.
 - **Orders stay open 30 days at most**, and only Stellar assets (USDC or any other classic asset) can be escrowed, not custom token contracts.
+- **Token issuer freeze/clawback is a trust assumption.** If a recipient is frozen or cannot receive directly, the payout moves to `owed(to, token)` for later `withdraw` rather than blocking settlement. However, if the asset has `AUTH_CLAWBACK_ENABLED` and the issuer claws back tokens held by the escrow contract, on-chain accounting cannot prevent the shortfall.
 - **After a challenge, confirming costs the seller the 2% bond.** Buyers should claim only with their final receipt: a claim made with the wrong hash can never be proven.
 - **Sellers need the 2% challenge bond at hand.** Without it they cannot dispute a false claim.
 - **Buyers: write the reference and nothing else.** Sellers: release only for the exact reference, alone.
