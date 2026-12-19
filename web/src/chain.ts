@@ -275,11 +275,16 @@ export function logTransaction(log: TxRecord[], tx: TxRecord) {
   if (!log.some((x) => x.hash === tx.hash)) log.push(tx);
 }
 
-async function tokenBalance(token: string, who: string) {
+async function tokenBalance(token: string, who: string, allowMissingTrustline = false) {
   const source = deployment.accounts['pow-deployer'];
   const tx = new TransactionBuilder(await server.getAccount(source), { fee: FEE, networkPassphrase: PASSPHRASE })
     .addOperation(new Contract(token).call('balance', nativeToScVal(who, { type: 'address' }))).setTimeout(30).build();
   const sim = await server.simulateTransaction(tx);
+  // A wallet getting its first demo USDC has no trustline yet. Preserve the
+  // observed ledger for the pending-funding check, and propagate other errors.
+  if (allowMissingTrustline && rpc.Api.isSimulationError(sim) && sim.error === 'HostError: Error(Contract, #13)') {
+    return { value: 0n, ledger: sim.latestLedger };
+  }
   if (!rpc.Api.isSimulationSuccess(sim) || !sim.result) throw new Error(t('Could not read the token balance.'));
   return { value: scValToNative(sim.result.retval) as bigint, ledger: sim.latestLedger };
 }
@@ -378,7 +383,7 @@ export async function equipWallet(address: string, need: bigint) {
   const usdc = usdcAsset(), issuer = addr(state.session!.issuer);
   const token = usdc.contractId(PASSPHRASE), fundingKey = `${token}:${address}`;
   const previous = state.funding?.[fundingKey], fn = 'receive demo USDC';
-  const observed = await tokenBalance(token, address);
+  const observed = await tokenBalance(token, address, true);
   if (observed.value >= need) return;
   if (previous?.ledger && observed.ledger <= previous.ledger) throw new PendingTransactionError(previous.hash);
   await sendOps({ kind: 'funding', fn, wallet: address, token, fundingKey }, address, [

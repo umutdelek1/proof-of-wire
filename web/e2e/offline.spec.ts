@@ -54,6 +54,13 @@ test('Spanish: from the address, from the switch, and after a reload', async ({ 
   await page.goto('./#/engine');
   await page.getByRole('button', { name: 'English' }).click();
   await expect(page.locator('h1')).toHaveText('One engine, five kinds of signature');
+  // A pending transaction write must not delay the language preference past a reload.
+  await page.evaluate(() => new Promise<void>((locked) => {
+    void navigator.locks.request('proof-of-wire/v2:write', async () => {
+      locked();
+      await new Promise(() => {}); // navigation releases the document's lock
+    });
+  }));
   await page.getByRole('button', { name: 'Español' }).click();
   await page.reload();
   await expect(page.locator('h1')).toHaveText('Un motor, cinco tipos de firma');
