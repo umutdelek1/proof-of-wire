@@ -18,7 +18,7 @@ import { PendingTransactionError } from './patient.ts';
 import { createOrderSyncPolicy, parseQueryParams, parseRoute } from './safety.ts';
 import { scrollbar } from './scrollbar.ts';
 import { sync, terminal } from './orders.ts';
-import { onChange, refresh, refreshSavedState, reset, save, state } from './store.ts';
+import { LANGUAGE_KEY, onChange, refresh, refreshSavedState, reset, save, setLanguage, state } from './store.ts';
 import { button, link, notice } from './ui.ts';
 import { engineView } from './views/engine.ts';
 import { home } from './views/home.ts';
@@ -59,7 +59,7 @@ function draw() {
     <header class="top" data-theme="dark"><div class="wrap">
       <a class="pow-wordmark" href="#/">${logo}Proof of Wire</a>
       <nav aria-label=${t('Main')}>${nav('#/', t('Orders'), ['', 'new', 'order', 'recorded'])}${nav('#/mint', t('Mint'), ['mint'])}${nav('#/engine', t('Engine'), ['engine'])}</nav>
-      <div class="langs" role="group" aria-label=${t('Language')}>${(['en', 'es'] as const).map((l) => html`<button type="button" lang=${l} aria-label=${l === 'en' ? 'English' : 'Español'} aria-pressed=${String(lang() === l)} @click=${() => { state.lang = l; void save(); }}>${l.toUpperCase()}</button>`)}</div>
+      <div class="langs" role="group" aria-label=${t('Language')}>${(['en', 'es'] as const).map((l) => html`<button type="button" lang=${l} aria-label=${l === 'en' ? 'English' : 'Español'} aria-pressed=${String(lang() === l)} @click=${() => setLanguage(l)}>${l.toUpperCase()}</button>`)}</div>
       <div class="wallet">${wallet.address
         ? html`<span class="pow-hash" title=${wallet.address}>${wallet.name} ${wallet.address.slice(0, 4)}…${wallet.address.slice(-4)}</span>${button('ghost', t('Disconnect'), () => run(t('Disconnecting'), disconnect), { disabled: !!job.busy })}`
         : button('secondary', t('Connect wallet'), () => { connect().catch((e) => { const m = String(e?.message ?? e); if (!/closed/i.test(m)) { wallet.error = m; refresh(); } }); }, { id: 'connect', disabled: !!job.busy })}</div>
@@ -118,7 +118,7 @@ const theme = parseQueryParams(location.search).get('theme');
 if (theme === 'dark' || theme === 'light') state.theme = theme;
 onChange(draw);
 addEventListener('storage', (event) => {
-  if (event.key === null || event.key.startsWith(INTENT_PREFIX) || event.key === 'proof-of-wire/v2') {
+  if (event.key === null || event.key === LANGUAGE_KEY || event.key.startsWith(INTENT_PREFIX) || event.key === 'proof-of-wire/v2') {
     try { refreshSavedState(); } catch (e) { intentError = explain(e); refresh(); }
     void poll();
   }

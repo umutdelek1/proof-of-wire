@@ -31,12 +31,16 @@ export type State = { session?: Session; orders: Order[]; lab?: Lab; funding?: R
 type SavedState = State & { pending?: Record<string, SignedIntent> }; // pre-journal format
 
 const KEY = 'proof-of-wire/v2'; // v2: references carry the contract's tag
+export const LANGUAGE_KEY = `${KEY}:lang`;
 export const state: State = load();
 let baseline = structuredClone(state);
 
 function readState(): SavedState {
   const s: SavedState | null = JSON.parse(localStorage.getItem(KEY) ?? 'null');
-  return s && Array.isArray(s.orders) ? s : { orders: [], theme: 'light' };
+  const current: SavedState = s && Array.isArray(s.orders) ? s : { orders: [], theme: 'light' };
+  const language = localStorage.getItem(LANGUAGE_KEY);
+  if (language === 'en' || language === 'es') current.lang = language;
+  return current;
 }
 function load(): State {
   try {
@@ -53,6 +57,16 @@ export function refresh() {
   if (queued) return;
   queued = true;
   requestAnimationFrame(() => { queued = false; draw(); });
+}
+
+/** The language choice must survive an immediate reload, even while a transaction holds the state lock. */
+export function setLanguage(language: NonNullable<State['lang']>) {
+  state.lang = language;
+  try {
+    localStorage.setItem(LANGUAGE_KEY, language);
+    baseline.lang = language;
+  } catch { /* storage disabled: keep the language for this page */ }
+  refresh();
 }
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
