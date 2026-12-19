@@ -324,10 +324,9 @@ fn l12_uk_payer_side_settlement_is_accepted() {
     assert_eq!(w.prove(&w.c, id, &w.uk, "uk_acsc"), Ok(()));
 }
 
-/// Accepted limit: a key registered with a wrong R^2 refuses genuine signatures (it cannot
-/// accept forged ones). Check a sample document with `verify` before relying on a new key.
+/// A revoked issuer key can only be registered again with valid parameters.
 #[test]
-fn l13_a_wrong_r2_makes_a_key_useless_not_dangerous() {
+fn l13_invalid_rsa_parameters_cannot_register_a_revoked_key() {
     let w = world(T_OPEN);
     let (m, s) = w.doc("plain");
     assert!(w.engine.try_verify(&w.mx, &m, &s).is_ok());
@@ -335,8 +334,11 @@ fn l13_a_wrong_r2_makes_a_key_useless_not_dangerous() {
     let n = Bytes::from_slice(&w.e, &hex(w.j["mx_n"].as_str().unwrap()));
     let mut bad = hex(w.j["mx_r2"].as_str().unwrap());
     bad[255] ^= 1;
-    let k = w.engine.propose_key(&pow_engine::RS512, &Symbol::new(&w.e, "MX_BANXICO"), &n, &Bytes::from_slice(&w.e, &bad));
-    assert!(w.engine.try_verify(&k, &m, &s).is_err());
+    assert_eq!(
+        w.engine.try_propose_key(&pow_engine::RS512, &Symbol::new(&w.e, "MX_BANXICO"), &n, &Bytes::from_slice(&w.e, &bad)),
+        Err(Ok(pow_engine::Error::InvalidParams)),
+    );
+    assert_eq!(w.engine.try_verify(&w.mx, &m, &s), Err(Ok(pow_engine::Error::UnknownKey)));
 }
 
 #[test]
