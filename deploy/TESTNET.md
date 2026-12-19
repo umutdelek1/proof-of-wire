@@ -1,6 +1,6 @@
 # Proof of Wire on Stellar testnet
 
-Deployed and exercised by `.github/workflows/testnet.yml` at **2026-12-19T14:30:26.690Z**. Every row below is a real testnet transaction; click through to Stellar Expert.
+Deployed and exercised by `.github/workflows/testnet.yml` at **2026-12-19T20:29:33.295Z**. Transaction links open the corresponding testnet records in Stellar Expert.
 
 > Demo deployment. The bank keys are synthetic test keys (deploy/demo-bank), not any real bank. key_delay is 0 here; production uses days.
 
@@ -8,22 +8,22 @@ Deployed and exercised by `.github/workflows/testnet.yml` at **2026-12-19T14:30:
 
 | contract | id |
 |---|---|
-| usdc_sac | [`CDP2HLSQWC2TBUGI6AJGL3Z5DEIQJGXDEONFRTPENNVRI7UDYIPF4WF7`](https://stellar.expert/explorer/testnet/contract/CDP2HLSQWC2TBUGI6AJGL3Z5DEIQJGXDEONFRTPENNVRI7UDYIPF4WF7) |
-| verifier | [`CCEL5A46EUNRZHI54MYXVRD6OM2NG3L7WX54YW2KMHENXO5G23PTEINJ`](https://stellar.expert/explorer/testnet/contract/CCEL5A46EUNRZHI54MYXVRD6OM2NG3L7WX54YW2KMHENXO5G23PTEINJ) |
-| engine | [`CDWB673X42L5JQFFHB33QQVD2LY237VQJDKVDBIKOLMYCM7AUFOP5645`](https://stellar.expert/explorer/testnet/contract/CDWB673X42L5JQFFHB33QQVD2LY237VQJDKVDBIKOLMYCM7AUFOP5645) |
-| escrow | [`CD2QELEBMNTAWFT3VKDOAB63T2BFKNWYGRNHGZHND2LKLAI2WWFOXQCA`](https://stellar.expert/explorer/testnet/contract/CD2QELEBMNTAWFT3VKDOAB63T2BFKNWYGRNHGZHND2LKLAI2WWFOXQCA) |
-| mint | [`CDU6AC6KJGATIK63O3VKTN4ECB2YRQFHEPPNABUZDA7ZZCNSQTHNI6WM`](https://stellar.expert/explorer/testnet/contract/CDU6AC6KJGATIK63O3VKTN4ECB2YRQFHEPPNABUZDA7ZZCNSQTHNI6WM) |
-| wmxn_sac | [`CCVTUFDTHGQXMGHCOQZ2PSAY43N5TCO3PLIGOZ6RJW2EMYOXRLZ7LO3O`](https://stellar.expert/explorer/testnet/contract/CCVTUFDTHGQXMGHCOQZ2PSAY43N5TCO3PLIGOZ6RJW2EMYOXRLZ7LO3O) |
+| usdc_sac | [`CANZY4ACEEOGONWCHJ7JSBXS636AYXK5L5PJ5WAA7OB6ZXRXTYLF5W3D`](https://stellar.expert/explorer/testnet/contract/CANZY4ACEEOGONWCHJ7JSBXS636AYXK5L5PJ5WAA7OB6ZXRXTYLF5W3D) |
+| verifier | [`CA2NUWJ35RXVMODKQTCM53OMXYYUC5ARFYNL4NJNYVBP2SHWXWZUOSHI`](https://stellar.expert/explorer/testnet/contract/CA2NUWJ35RXVMODKQTCM53OMXYYUC5ARFYNL4NJNYVBP2SHWXWZUOSHI) |
+| engine | [`CAAPIH2CMFG2K3WIFKRIRDY4BECES57UHK74E62UARC64H43LDZQ5NMA`](https://stellar.expert/explorer/testnet/contract/CAAPIH2CMFG2K3WIFKRIRDY4BECES57UHK74E62UARC64H43LDZQ5NMA) |
+| escrow | [`CDUYMP52FA277JX2NP6MTQERAVXSB7Q5LD7PKERKO7LMPCEG2M23BEDA`](https://stellar.expert/explorer/testnet/contract/CDUYMP52FA277JX2NP6MTQERAVXSB7Q5LD7PKERKO7LMPCEG2M23BEDA) |
+| mint | [`CDNGIFE2O2MXAFD4XKGIFV6IHSGMDBYXPTMPZV2Z63F2JQAQKGVAN7OL`](https://stellar.expert/explorer/testnet/contract/CDNGIFE2O2MXAFD4XKGIFV6IHSGMDBYXPTMPZV2Z63F2JQAQKGVAN7OL) |
+| wmxn_sac | [`CB65GTQTB6425ETRSLEVVVHIAERRHUAD3KGJWM6PPVT32ZKINRIXA3GO`](https://stellar.expert/explorer/testnet/contract/CB65GTQTB6425ETRSLEVVVHIAERRHUAD3KGJWM6PPVT32ZKINRIXA3GO) |
 
 ## PoW Engine: one document per signature scheme, verified on testnet
 
 | document | verified | issuer | CPU instructions |
 |---|---|---|---|
-| MX · SPEI CEP (RS512) | yes | MX_BANXICO | 27,071,233 |
-| UK · Open Banking (PS256) | yes | GB_OB | 27,412,114 |
-| IN_NIC_IRP (RS256) | yes | IN_NIC_IRP | 27,107,150 |
-| SA_ZATCA (ES256K) | yes | SA_ZATCA | 5,443,779 |
-| FAPI_ES256 (ES256) | yes | FAPI_ES256 | 3,748,265 |
+| MX · SPEI CEP (RS512) | yes | MX_BANXICO | 27,077,610 |
+| UK · Open Banking (PS256) | yes | GB_OB | 27,430,921 |
+| IN_NIC_IRP (RS256) | yes | IN_NIC_IRP | 27,119,755 |
+| SA_ZATCA (ES256K) | yes | SA_ZATCA | 5,456,392 |
+| FAPI_ES256 (ES256) | yes | FAPI_ES256 | 3,760,878 |
 
 ## End-to-end flows
 
@@ -31,68 +31,69 @@ Deployed and exercised by `.github/workflows/testnet.yml` at **2026-12-19T14:30:
 
 | step | result | CPU | tx |
 |---|---|---|---|
-| `propose_key` | `"a636ad7160d1a8ee99281c01ad73d2e24c26fba` | 765,532 | [766b7b61…](https://stellar.expert/explorer/testnet/tx/766b7b61844f9b5fff1be89bb1e6a6461c23a2058613bbed4627447fcd6563fa) |
-| `propose_key` | `"4a81d3e90226e535c7aac3e2bd1be47d2eb67ff` | 761,607 | [2e96edcd…](https://stellar.expert/explorer/testnet/tx/2e96edcdac2e881686d8408cececb7a97df6d7cadb2fdc775b439f9435883c1b) |
-| `propose_key` | `"2a66627100c59f8bc52832d7ec2697e4e2bd064` | 765,532 | [34951b5f…](https://stellar.expert/explorer/testnet/tx/34951b5f3802ea905d63f34e451db8e906bab47d2b5bf8a60b724782f9f6ace0) |
-| `propose_key` | `"381e35d1bacd478aa29ed6a151529a750626a0d` | 719,085 | [a0effa23…](https://stellar.expert/explorer/testnet/tx/a0effa232a90115a41f8988d6b3a346e997568982ca1bc8340140a1244bd495b) |
-| `propose_key` | `"79cfafb00535fa3c2ec6ce51651e499fdd1c8ed` | 723,452 | [2e641739…](https://stellar.expert/explorer/testnet/tx/2e641739f600dd78a18994ec4d4c5ca935d38c5984ede97485d0503ef8ec0f9e) |
+| `propose_key` | `"a636ad7160d1a8ee99281c01ad73d2e24c26fba` | 2,334,063 | [bf473799…](https://stellar.expert/explorer/testnet/tx/bf47379949ad6d4c97b2503deae6d1408b77ff33276306338ac35abe761ee239) |
+| `propose_key` | `"4a81d3e90226e535c7aac3e2bd1be47d2eb67ff` | 2,329,981 | [7b3d0985…](https://stellar.expert/explorer/testnet/tx/7b3d0985de4577290d75bb0b9ad38aa9cd1c31655d4ff55b984ad3e8b03ad620) |
+| `propose_key` | `"2a66627100c59f8bc52832d7ec2697e4e2bd064` | 2,334,063 | [7e21c15f…](https://stellar.expert/explorer/testnet/tx/7e21c15f56887ce6edb141bd64be73d60767fc76e10604c317fb5d0299768a0e) |
+| `propose_key` | `"381e35d1bacd478aa29ed6a151529a750626a0d` | 778,721 | [96875c8b…](https://stellar.expert/explorer/testnet/tx/96875c8b47dc606f05574a28c1ad10e64eb8405967e496ed5d2c50df9a7f24e2) |
+| `propose_key` | `"79cfafb00535fa3c2ec6ce51651e499fdd1c8ed` | 890,040 | [ed7b36d1…](https://stellar.expert/explorer/testnet/tx/ed7b36d197e11da229c5c24f2580736018f6cb0e8c6a7e3dc63483ccc1618876) |
 
 ### Escrow · MX SPEI · optimistic release (receipt never revealed) → **Released**
 
 | step | result | CPU | tx |
 |---|---|---|---|
-| `open` | `"1"` | 1,152,319 | [e858403c…](https://stellar.expert/explorer/testnet/tx/e858403ca0c56c4262682a14447f41b517ce6875e8a796bc34e3923bd80d0dca) |
-| `take` | ok | 1,126,554 | [c4aa52ae…](https://stellar.expert/explorer/testnet/tx/c4aa52aec9aeb48daa5f7aa794365f4fc4d174b225f9f98826dc53ec49983bb2) |
-| `claim` | ok | 901,981 | [40d81aff…](https://stellar.expert/explorer/testnet/tx/40d81aff9bd3c752ea6f646c2681d051e2fda3268c116b4982d7dc4815bc9486) |
-| `finalize` | `{"tag":"Released"}` | 1,126,757 | [ecae9a69…](https://stellar.expert/explorer/testnet/tx/ecae9a698213e823d81918bfbf9511517d50fc1769f18910d2eef75d707a6ff7) |
+| `open` | `"1"` | 1,151,255 | [3a539f37…](https://stellar.expert/explorer/testnet/tx/3a539f37a03c2b4041595fe8cb85892c62bc0fb139860c7da9296cb268106d84) |
+| `take` | ok | 1,126,554 | [10ccafc2…](https://stellar.expert/explorer/testnet/tx/10ccafc2bacdc60eb76972c9239a09e2ae9307f4c56548886971eca4e7c4c9d9) |
+| `claim` | ok | 901,981 | [7645e15a…](https://stellar.expert/explorer/testnet/tx/7645e15a62de2f3915ecf0ca96b3de5fb702331270f83278920bfce4f1eef9fd) |
+| `finalize` | `{"tag":"Released"}` | 1,126,757 | [322c586e…](https://stellar.expert/explorer/testnet/tx/322c586ee4dffe64232b1cbca97ab344f7b7f8f8b8c4769ce7bb50fd7ece1a52) |
 
 ### Escrow · MX SPEI · seller disputes, valid receipt revealed, released → **Released**
 
 | step | result | CPU | tx |
 |---|---|---|---|
-| `open` | `"2"` | 1,150,080 | [5b9462ce…](https://stellar.expert/explorer/testnet/tx/5b9462ce6154791bd041a365589226d448c13af89952fe50dca10879a3e86995) |
-| `take` | ok | 1,126,554 | [fc0230b6…](https://stellar.expert/explorer/testnet/tx/fc0230b64c8968144dc969cac3017b7193b2e02c12811ee47b29ee38b799af19) |
-| `claim` | ok | 901,981 | [3ffb5c68…](https://stellar.expert/explorer/testnet/tx/3ffb5c6831c37ebca0e187c6c9eca333aa7e973cafbb609ef071c25c9fb1f2ca) |
-| `challenge` | ok | 1,132,331 | [07ac55dd…](https://stellar.expert/explorer/testnet/tx/07ac55dd2a62a92c016a1432220fbcb3eb0806737d4a8ace172cc4d55cfc4a9a) |
-| `prove` | ok | 28,689,678 | [af7aa62e…](https://stellar.expert/explorer/testnet/tx/af7aa62e86917479180fff596a72cae0c5b974a1f216aeb4567e783260ecae9c) |
+| `open` | `"2"` | 1,150,080 | [a9dd0b09…](https://stellar.expert/explorer/testnet/tx/a9dd0b0925109ebb1b7288886728e929ea343007f58b1e980d0cd7a4a08e34b8) |
+| `take` | ok | 1,126,554 | [1df23d5e…](https://stellar.expert/explorer/testnet/tx/1df23d5e6a1a96a9d343d2d3c0c6737c2b7c4406a574d4f155424b92ad9ac9d7) |
+| `claim` | ok | 901,981 | [eec69f0a…](https://stellar.expert/explorer/testnet/tx/eec69f0a3e720667955c00ff6bc6148266801c63fb084e0e3a3e85927d913ec4) |
+| `challenge` | ok | 1,132,331 | [a6aa84f0…](https://stellar.expert/explorer/testnet/tx/a6aa84f05e86a5b2fdeda5e511f5f8385c013dfaa442c0eb716e369404437f5d) |
+| `prove` | ok | 28,718,177 | [153e012b…](https://stellar.expert/explorer/testnet/tx/153e012ba2341454c15c1af80293873737af4007834c16901d3451bfec78f60f) |
 
 ### Escrow · MX SPEI · forged receipt refused, refunded to seller → **Refunded**
 
 | step | result | CPU | tx |
 |---|---|---|---|
-| `open` | `"3"` | 1,150,080 | [f9357226…](https://stellar.expert/explorer/testnet/tx/f93572261ca0af190cb4f0cb043c314710cf9c9534cac684c7fa1dde3c1c5e1c) |
-| `take` | ok | 1,126,554 | [5ab58ca0…](https://stellar.expert/explorer/testnet/tx/5ab58ca0d2ab6eaf92b6d70588a412d8cd06614d41395f63225b53aa595ce92c) |
-| `claim` | ok | 901,981 | [b0437b1b…](https://stellar.expert/explorer/testnet/tx/b0437b1b330a83c86edb2946a6dda045084e6132dd779a511fdf1467f2c22509) |
-| `challenge` | ok | 1,132,331 | [85eb0860…](https://stellar.expert/explorer/testnet/tx/85eb0860f8bda709e0df9191d4aaa24bb8ad0a8e6cb243dce12277cbc89ff62d) |
+| `open` | `"3"` | 1,150,080 | [258a7ab6…](https://stellar.expert/explorer/testnet/tx/258a7ab642204aba7f0a9f0e8fc06336381afc596c45ca086f1ba565b3c832ba) |
+| `take` | ok | 1,126,554 | [8b27951e…](https://stellar.expert/explorer/testnet/tx/8b27951e551130453c349c3eeaa399d722b8a17ae380497b017816c8a2eea3f1) |
+| `claim` | ok | 901,981 | [8a60e829…](https://stellar.expert/explorer/testnet/tx/8a60e82955572107b5eff32e341362d78968cca86e264acbf9059dc89614d2cd) |
+| `challenge` | ok | 1,132,331 | [a5ddf2c5…](https://stellar.expert/explorer/testnet/tx/a5ddf2c521eee2eebac0452ecb327bf16cd787dff6029bbb834870594016d8eb) |
 | `prove` | refused: `#105` (expected) |  |  |
-| `finalize` | `{"tag":"Refunded"}` | 1,126,347 | [2ac7ff30…](https://stellar.expert/explorer/testnet/tx/2ac7ff3010b9518711b2adc00050123864752f798837d7bd029a4066f7b8008f) |
+| `finalize` | `{"tag":"Refunded"}` | 1,126,347 | [f5e8701e…](https://stellar.expert/explorer/testnet/tx/f5e8701ec8a5fc2d55d2749f1946a66c341fa3952c5e231614c48dafde08237b) |
 
 ### Escrow · UK Faster Payments · seller disputes, bank-signed response revealed, released → **Released**
 
 | step | result | CPU | tx |
 |---|---|---|---|
-| `open` | `"4"` | 1,150,080 | [639e608f…](https://stellar.expert/explorer/testnet/tx/639e608f70623ce8a76247b070e785a2859e957c7dd171011bdd3fa1506e1192) |
-| `take` | ok | 1,126,554 | [b7d0f457…](https://stellar.expert/explorer/testnet/tx/b7d0f457429355b5ce2069013081078f55154881d30f5f92fd747d1f65b36262) |
-| `claim` | ok | 901,981 | [25df499a…](https://stellar.expert/explorer/testnet/tx/25df499a21f7d166723c92bd5b4142a0b9940b57f0c51e76d97b1be7e7595c9e) |
-| `challenge` | ok | 1,132,331 | [e357ee27…](https://stellar.expert/explorer/testnet/tx/e357ee27dc47f33587ab3fe51d17682cb838313c25a486f87dfe1698b0da1565) |
-| `prove` | ok | 50,375,182 | [6266e016…](https://stellar.expert/explorer/testnet/tx/6266e0161524831634461b65afa45943e7af51834d4ff31f410f22b1082166c2) |
+| `open` | `"4"` | 1,150,080 | [e03806d4…](https://stellar.expert/explorer/testnet/tx/e03806d49d11b77ae417ee97d70696eeb3a017561f76017e24a86196f50ea0b6) |
+| `take` | ok | 1,126,554 | [13c900c7…](https://stellar.expert/explorer/testnet/tx/13c900c71c79bb64670e217a8d224eae9f2fe1a42dce11bd6350298086a94622) |
+| `claim` | ok | 901,981 | [51890731…](https://stellar.expert/explorer/testnet/tx/51890731c5f9f41f9cdf69307d5fd52c0422f8c1a90ee90281898e19c949ac65) |
+| `challenge` | ok | 1,132,331 | [bfb51844…](https://stellar.expert/explorer/testnet/tx/bfb51844f70642d492332b2829c496b22b251b048dc3eba38df475797c64b77e) |
+| `prove` | ok | 50,423,524 | [435f66dc…](https://stellar.expert/explorer/testnet/tx/435f66dc5d2e77aa70f9e71e088c9e270532c05cedd05df84a7c8f89386a1301) |
 
 ### Mint · deposit proven, wMXN minted, redeemed, payout proven
 
 | step | result | CPU | tx |
 |---|---|---|---|
-| `post_bond` | ok | 976,592 | [41cadaed…](https://stellar.expert/explorer/testnet/tx/41cadaed123a6281a467dc13d8035f9d6c82c931a1faa80abc104e196ceed25c) |
-| `open_account` | `"1"` | 1,823,321 | [6b85a61c…](https://stellar.expert/explorer/testnet/tx/6b85a61cdbfed94cef3c766aa501de6d7adabb9c037c18498daad1e5ab85501e) |
-| `mint` | `"150000"` | 29,153,462 | [b64365c9…](https://stellar.expert/explorer/testnet/tx/b64365c978d98e6ef866498cc4ca1dab298f232c22f2a9d2109a3ca5d510ebaf) |
-| `redeem` | `"1"` | 1,308,954 | [f9ab8b69…](https://stellar.expert/explorer/testnet/tx/f9ab8b692050aceff955e7dae7585b79fddf76c6f65574b5a938a6d4f087dd86) |
-| `prove_payout` | ok | 28,763,270 | [292717b7…](https://stellar.expert/explorer/testnet/tx/292717b7647ac885598e68a18472dd8639a9800ad9a7d3fa40d11df45d6cb374) |
+| `post_bond` | ok | 976,592 | [13d54598…](https://stellar.expert/explorer/testnet/tx/13d545988a355997f6ab54b2de7b1b327f1cdd0e6d481975e2e30a83126e3f87) |
+| `open_account` | `"1"` | 1,822,345 | [8e09119c…](https://stellar.expert/explorer/testnet/tx/8e09119c52d992496dd955039fc6f3bec20a82df411f387f3eafa9ac5efdea87) |
+| `mint` | `"150000"` | 29,174,236 | [3477c0b9…](https://stellar.expert/explorer/testnet/tx/3477c0b936b154357343e0a166955c944a04b3f0dce856e6393a6031a7ce0870) |
+| `redeem` | `"1"` | 1,308,746 | [44b6477f…](https://stellar.expert/explorer/testnet/tx/44b6477f7de5f931cb4e003658f8382ce30ce2af4f5044a54bd2b499cc6dce4f) |
+| `prove_payout` | ok | 28,805,418 | [4a3cf873…](https://stellar.expert/explorer/testnet/tx/4a3cf873541ae2ddc6552d86b6e6ce26185e68f3f94b60247516741e147506d9) |
 
 ### Rent paid ahead for the engine, its verifier, the escrow and the mint
 
 | step | result | CPU | tx |
 |---|---|---|---|
-| `keep_alive` | ok | 607,040 | [98f64cb1…](https://stellar.expert/explorer/testnet/tx/98f64cb124aece7cf4369ea298748b398f3b5b5eb8ddb95ee17e146e7c311dc3) |
-| `keep_alive` | ok | 645,239 | [fc70a706…](https://stellar.expert/explorer/testnet/tx/fc70a706fda32baad8a9c450ccb9044aad3094c1ffe51dd26977c51e44f8e4ce) |
-| `keep_alive` | ok | 696,768 | [761dc28c…](https://stellar.expert/explorer/testnet/tx/761dc28c85bfc8720d734bf99250bd16403f236ad619be030ba83b2aceedbe58) |
+| `extend_engine_ttl` | `500000` |  | [391e7147…](https://stellar.expert/explorer/testnet/tx/391e7147bcbf71d7e5d4567ca215d3560ac0fcf3434242488a6af32cc344216d) |
+| `extend_verifier_ttl` | `500000` |  | [c71209e2…](https://stellar.expert/explorer/testnet/tx/c71209e20f07bae715d1a86eaaf06755cfc5c03c55e459cf644e8118a3c9f7ea) |
+| `extend_escrow_ttl` | `"TTL already at least 500000"` |  |  |
+| `extend_mint_ttl` | `"TTL already at least 500000"` |  |  |
 
 PoW Mint stats after the run (centavos): minted 150000, paid out 50000, open 0, defaulted 0. wMXN issuer locked: yes.
