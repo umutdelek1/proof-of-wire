@@ -67,6 +67,8 @@ pub enum Error {
     PlatformFee = 124,
     /// The buyer's account has no trustline for the token.
     BuyerCannotReceive = 125,
+    /// The Trustless Work fee recipient cannot receive the token.
+    FeeReceiverCannotReceive = 126,
 }
 
 /// What both sides agree on. `terms_hash` of it goes into the escrow.
@@ -188,6 +190,8 @@ impl BankApprover {
 
     /// The buyer asks this right before paying to `account`, and pays only if it answers: then the
     /// bank's receipt will release the tokens. Only simulate it: a sent call publishes the account.
+    /// Does not check `terms.payer_commit` because the payer's account is not an input here; the
+    /// buyer must verify it off-chain before paying, or `prove` will reject with `WrongPayer`.
     pub fn ready(env: Env, escrow: Address, terms: Terms, account: Bytes, salt: BytesN<32>) -> Result<Ready, Error> {
         let e = Self::load(&env, &escrow, &terms)?;
         let mut pre = Bytes::from_array(&env, &salt.to_array());
@@ -216,8 +220,13 @@ impl BankApprover {
         if token::TokenClient::new(&env, &token).balance(&escrow) < e.amount {
             return Err(Error::NotFunded);
         }
-        if token::StellarAssetClient::new(&env, &token).try_authorized(&terms.buyer) != Ok(Ok(true)) {
+        let sac = token::StellarAssetClient::new(&env, &token);
+        if sac.try_authorized(&terms.buyer) != Ok(Ok(true)) {
             return Err(Error::BuyerCannotReceive);
+        }
+        let fee_to = Self::config(env.clone()).fee_to;
+        if sac.try_authorized(&fee_to) != Ok(Ok(true)) {
+            return Err(Error::FeeReceiverCannotReceive);
         }
         Ok(Ready { reference: String::from(&reference(&env, &escrow)), token, receives: e.amount - e.amount * TW_FEE_BPS / 10_000 })
     }
