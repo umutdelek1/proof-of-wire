@@ -28,6 +28,8 @@ publishes the receipt, and the receiving bank signs it.
   - A key becomes usable only after `key_delay`.
   - RSA keys require an odd 2048-bit modulus and the matching Montgomery parameter. EC keys
     require a valid uncompressed public point on the curve for the selected scheme.
+  - Deploy this version of the engine with its companion RSA verifier so registration can call
+    `check_rsa_key`.
   - An activation timestamp that cannot represent the configured delay returns `InvalidParams`.
   - A live key cannot be re-proposed (`KeyExists`), so its label and activation time are fixed; revoke first.
   - Publishes `key_proposed`. The delay protects nobody unless somebody watches for that event and

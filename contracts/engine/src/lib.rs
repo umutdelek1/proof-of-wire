@@ -20,7 +20,6 @@
 //! the app's job: PoW Escrow and PoW Mint do it with the payment reference, which carries a
 //! tag of the contract it pays for (see contracts/reference).
 #![no_std]
-use crypto_bigint::U2048;
 use soroban_sdk::{
     contract, contracterror, contractevent, contractimpl, contracttype, Address, Bytes, BytesN, Env,
     IntoVal, Symbol, Val, Vec,
@@ -127,7 +126,7 @@ pub struct PowEngine;
 
 #[contractimpl]
 impl PowEngine {
-    /// `verifier`: the RSA WASM (`verify`, `verify256`, `verify_pss256`).
+    /// `verifier`: the companion RSA WASM, including `check_rsa_key` for registration.
     pub fn __constructor(env: Env, admin: Address, guardian: Address, verifier: Address, key_delay: u64) {
         let s = env.storage().instance();
         s.set(&DataKey::Admin, &admin);
@@ -146,7 +145,7 @@ impl PowEngine {
                     && r2.len() == 256
                     && material.get(0).unwrap() >= 0x80
                     && material.get(255).unwrap() & 1 == 1
-                    && matches_montgomery_parameter(&material, &r2)
+                    && Self::matches_montgomery_parameter(&env, &material, &r2)
             }
             ES256K | ES256 => {
                 if material.len() != 65 || material.get(0) != Some(0x04) || !r2.is_empty() {
@@ -280,6 +279,12 @@ impl PowEngine {
         env.storage().instance().get(&DataKey::Admin).unwrap()
     }
 
+    fn matches_montgomery_parameter(env: &Env, material: &Bytes, r2: &Bytes) -> bool {
+        let verifier: Address = env.storage().instance().get(&DataKey::Verifier).unwrap();
+        let args: Vec<Val> = (material.clone(), r2.clone()).into_val(env);
+        env.invoke_contract(&verifier, &Symbol::new(env, "check_rsa_key"), args)
+    }
+
     fn check(env: &Env, key_id: &BytesN<32>, signed: &Bytes, sig: &Bytes) -> Result<Proof, Error> {
         let key: IssuerKey = env.storage().persistent().get(&DataKey::Key(key_id.clone())).ok_or(Error::UnknownKey)?;
         if env.ledger().timestamp() < key.active_from {
@@ -331,17 +336,6 @@ const P256_N: [u8; 32] = [
     0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
     0xBC, 0xE6, 0xFA, 0xAD, 0xA7, 0x17, 0x9E, 0x84, 0xF3, 0xB9, 0xCA, 0xC2, 0xFC, 0x63, 0x25, 0x51,
 ];
-
-fn matches_montgomery_parameter(material: &Bytes, r2: &Bytes) -> bool {
-    let mut modulus = [0u8; 256];
-    material.copy_into_slice(&mut modulus);
-    let mut supplied = [0u8; 256];
-    r2.copy_into_slice(&mut supplied);
-    let n = U2048::from_be_slice(&modulus);
-    // A full-width n is greater than half of R, so R mod n is R - n.
-    let r = U2048::ZERO.wrapping_sub(&n);
-    U2048::const_rem_wide(r.square_wide(), &n).0 == U2048::from_be_slice(&supplied)
-}
 
 /// r||s with s replaced by n - s when s > n/2. ECDSA accepts both (s, n-s); the host
 /// only takes the low form, and real issuers (e.g. OpenSSL-based) emit either.

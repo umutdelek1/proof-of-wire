@@ -25,7 +25,11 @@ fn setup() -> W {
     let verifier = env.register(std::fs::read("../../verifier/cepverify256.wasm").unwrap().as_slice(), ());
     let admin = Address::generate(&env);
     let guardian = Address::generate(&env);
-    let id = env.register(PowEngine, (admin.clone(), guardian.clone(), verifier, DELAY));
+    let args = (admin.clone(), guardian.clone(), verifier, DELAY);
+    let id = match std::env::var_os("POW_ENGINE_TEST_WASM") {
+        Some(path) => env.register(std::fs::read(path).unwrap().as_slice(), args),
+        None => env.register(PowEngine, args),
+    };
     let c = PowEngineClient::new(&env, &id);
     W { env, c, admin, guardian }
 }
@@ -41,7 +45,13 @@ fn go_live(w: &W) { w.env.ledger().set_timestamp(T0 + DELAY); }
 fn k01_all_five_schemes_verify_and_cost() {
     let w = setup();
     let names = [("mx_cep", "MX_BANXICO"), ("in_irp", "IN_NIC_IRP"), ("uk_ob", "GB_BANK"), ("sa_zatca", "SA_ZATCA"), ("es256", "FAPI_ES256")];
-    let ids: std::vec::Vec<_> = names.iter().map(|(n, l)| reg(&w, n, l)).collect();
+    let ids: std::vec::Vec<_> = names.iter().map(|(n, l)| {
+        w.env.cost_estimate().budget().reset_default();
+        let key = reg(&w, n, l);
+        let cpu = w.env.cost_estimate().budget().cpu_instruction_cost();
+        std::println!("{n:9} registration cpu_insns={cpu:>10}");
+        key
+    }).collect();
     go_live(&w);
     for ((n, l), (id, v)) in names.iter().zip(ids.iter()) {
         w.env.cost_estimate().budget().reset_default();

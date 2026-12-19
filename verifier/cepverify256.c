@@ -128,16 +128,41 @@ static void mont_mul(u32 *r, const u32 *a, const u32 *b, const u32 *n, u32 n0inv
 
 static const u8 DI512[19] = {0x30,0x51,0x30,0x0d,0x06,0x09,0x60,0x86,0x48,0x01,0x65,0x03,0x04,0x02,0x03,0x05,0x00,0x04,0x40};
 
+static int valid_modulus(void) {
+    return (N_BE[0] & 0x80) && (N_BE[KBYTES - 1] & 1);
+}
+
+static u32 neg_word_inverse(u32 n0) {
+    // -n^-1 mod 2^32 for odd n.
+    u32 inv = 1;
+    for (int i = 0; i < 5; i++) inv *= 2 - n0*inv;
+    return (u32)(0 - inv);
+}
+
+// The canonical R^2 residue reduces to R mod n in one Montgomery multiplication.
+static int check_rsa_key_core(void) {
+    if (!valid_modulus()) return 0;
+    u32 n[LIMBS], r2[LIMBS], reduced[LIMBS], one[LIMBS], expected[LIMBS];
+    from_be(n, N_BE);
+    from_be(r2, R2_BE);
+    if (geq(r2, n)) return 0;
+    for (int i = 0; i < LIMBS; i++) { one[i] = 0; expected[i] = 0; }
+    one[0] = 1;
+    sub_n(expected, n);  // wraps to R - n, which equals R mod n for this modulus width
+    mont_mul(reduced, r2, one, n, neg_word_inverse(n[0]));
+    for (int i = 0; i < LIMBS; i++) {
+        if (reduced[i] != expected[i]) return 0;
+    }
+    return 1;
+}
+
 // sig^65537 mod n into em (big-endian), for an odd 2048-bit modulus.
 static int rsa_em(u8 em[KBYTES]) {
-    if (!(N_BE[0] & 0x80) || !(N_BE[KBYTES - 1] & 1)) return 0;
+    if (!valid_modulus()) return 0;
     u32 n[LIMBS], r2[LIMBS], s[LIMBS], x[LIMBS], sm[LIMBS], one[LIMBS];
     from_be(n, N_BE); from_be(r2, R2_BE); from_be(s, SIG_BE);
     if (geq(s, n)) return 0;
-    // n0inv = -n^-1 mod 2^32 (Newton)
-    u32 inv = 1;
-    for (int i = 0; i < 5; i++) inv *= 2 - n[0]*inv;
-    u32 n0inv = (u32)(0 - inv);
+    u32 n0inv = neg_word_inverse(n[0]);
     mont_mul(sm, s, r2, n, n0inv);          // s * R mod n
     for (int i = 0; i < LIMBS; i++) x[i] = sm[i];
     for (int i = 0; i < 16; i++) mont_mul(x, x, x, n, n0inv);   // s^(2^16)
@@ -275,6 +300,15 @@ static int copy_in(u64 obj, u8 *dst, u32 maxlen, u32 *out_len) {
     bytes_copy_to_linear_memory(obj, U32VAL(0), U32VAL((u32)(unsigned long)dst), U32VAL(len));
     *out_len = len;
     return 1;
+}
+
+// check_rsa_key(n: Bytes[256], r2: Bytes[256]) -> bool
+__attribute__((export_name("check_rsa_key")))
+u64 check_rsa_key(u64 n, u64 r2) {
+    u32 l;
+    if (!copy_in(n, N_BE, KBYTES, &l) || l != KBYTES) return 0;
+    if (!copy_in(r2, R2_BE, KBYTES, &l) || l != KBYTES) return 0;
+    return check_rsa_key_core() ? 1 : 0;
 }
 
 // verify(n: Bytes[256], r2: Bytes[256], sig: Bytes[256], msg: Bytes) -> bool
