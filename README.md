@@ -6,24 +6,25 @@
 [![testnet](https://github.com/umutdelek1/proof-of-wire/actions/workflows/testnet.yml/badge.svg)](https://github.com/umutdelek1/proof-of-wire/actions/workflows/testnet.yml)
 [![web](https://github.com/umutdelek1/proof-of-wire/actions/workflows/pages.yml/badge.svg)](https://github.com/umutdelek1/proof-of-wire/actions/workflows/pages.yml)
 
-Proof of Wire lets a Stellar smart contract check that a bank transfer really happened. Banks already
-sign digital records of transfers. Our Soroban contracts verify that signature themselves, then release
-escrowed USDC or mint a peso stablecoin. No oracle, arbiter or screenshot decides.
-
-[![The first page of the demo: a bank receipt, read line by line by the contract, is verified, and 300 USDC goes to the buyer](docs/home.jpg)](https://proof-of-wire.vercel.app/)
+Proof of Wire verifies bank-signed payment records in Soroban contracts on Stellar. PoW Escrow uses
+those records to resolve USDC disputes on Mexico's SPEI and the UK's Faster Payments. PoW Mint issues
+demo wMXN against signed SPEI deposit receipts. The public demo uses synthetic bank keys and test assets.
 
 | | |
 |---|---|
-| **Live demo** | **https://proof-of-wire.vercel.app/** (testnet, no wallet needed) |
+| **Live demo** | [Open the demo](https://proof-of-wire.vercel.app/) and select **Watch a dispute**. Runs on testnet without a wallet. [GitHub Pages mirror](https://umutdelek1.github.io/proof-of-wire/) |
+| **Verifiable results** | [Recorded testnet transactions](deploy/TESTNET.md) and [browser test runs](https://github.com/umutdelek1/proof-of-wire/actions/workflows/pages.yml) |
 | **Problem** | A blockchain cannot see a bank. So P2P sellers trust screenshots, and stablecoin holders trust a minting key |
 | **For** | People who trade USDC for pesos or pounds, the P2P platforms and escrows that serve them, and stablecoin issuers |
 | **What we built** | A signature engine, an escrow on two bank rails (Mexico and the UK), a peso stablecoin mint, an adapter for Trustless Work escrows, and a web app |
 | **Stellar tools** | Soroban contracts, Stellar Asset Contract, contract auth and events, Stellar SDK, Stellar CLI, Stellar Wallets Kit ([details](#how-it-uses-stellar)) |
 | **Run it** | `cargo test --release` for the contracts, `cd web && npm ci --ignore-scripts && npm run dev` for the site ([details](#run-it)) |
-| **Status** | Working on Stellar **testnet** with **synthetic** bank keys. Not audited, not on mainnet |
+| **Status** | Stellar testnet only. A professional audit is pending |
 | **Hackathon** | Rise In **Build Your Bridge**, track **Payments & Remittances** |
 | **Team** | [Umut Delek](https://github.com/umutdelek1) |
 | **License** | [MIT](LICENSE) |
+
+[![The demo shows a verified bank receipt and the resulting escrow release](docs/home.jpg)](https://proof-of-wire.vercel.app/)
 
 **Contents:** [Where to look first](#where-to-look-first) · [Problem](#the-problem) · [How it works](#how-it-works) ·
 [Who could cheat](#who-could-cheat-and-what-stops-them) · [Try it](#try-it-in-two-minutes) · [Stellar](#how-it-uses-stellar) ·
@@ -39,6 +40,7 @@ More detail: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) (diagrams, data, eve
 | Question | Short answer | Where to check |
 |---|---|---|
 | Does it work? | Yes, on testnet. Open the site and press **Watch a dispute** | [Live demo](https://proof-of-wire.vercel.app/), [recorded transactions](deploy/TESTNET.md) |
+| What does a release prove? | A successful bank proof sets `proven(id)` to `true`. An ordinary release leaves it `false` | [Order 1: ordinary release](deploy/TESTNET.md#escrow--mx-spei--optimistic-release-receipt-never-revealed--released), [Order 2: bank proof](deploy/TESTNET.md#escrow--mx-spei--seller-disputes-valid-receipt-revealed-released--released) |
 | Is the problem real? | Fake receipts in P2P trades, and stablecoins printed with a stolen key | [The problem](#the-problem), with sources |
 | Why does it need Stellar? | RSA is cheap enough to check inside a contract, and an asset's minting can be handed to one | [How it uses Stellar](#how-it-uses-stellar) |
 | What is new? | The contract checks the bank's own signature. No person or service confirms the payment | [What is different here](#what-is-different-here) |
@@ -110,6 +112,10 @@ The work is split in two. The **engine** answers one question: did a registered 
    bank data ever goes on-chain. (An order can be opened in strict mode, where silence counts as a dispute.)
 5. **Dispute:** the seller posts a bond and challenges. The buyer must show the signed record. The contract checks
    it and releases the USDC. If the buyer cannot show one, the seller gets the USDC back and keeps the buyer's bond.
+
+If the escrow cannot deliver a payout, it records the amount as pending for that recipient. The order
+can still finish. The recipient can check `owed(to, token)` and call `withdraw(to, token, amount)` once
+they can receive the token. See [funds held for withdrawal](contracts/escrow/README.md).
 
 ```mermaid
 stateDiagram-v2
@@ -253,23 +259,21 @@ Each claim, and where to check it:
 | Claim | Check |
 |---|---|
 | **178 tests pass:** engine 19, escrow 75, mint 50, payment reference 2, verifier harness 5, example for builders 4, Trustless Work adapter 23 | `cargo test --release`, or the [ci runs](https://github.com/umutdelek1/proof-of-wire/actions/workflows/ci.yml) |
-| **The RSA verifier is correct:** 621 of 621 Google Wycheproof vectors (plus 13 targeted cases), run inside the Soroban host | [`verifier/harness`](verifier/harness/src/lib.rs) |
+| **RSA verification:** passed 621 of 621 Google Wycheproof vectors and 13 targeted cases inside the Soroban host | [`verifier/harness`](verifier/harness/src/lib.rs) |
 | It agrees with OpenSSL on valid, forged and badly padded signatures: 20,000 compared, 0 differences | [`tools/compare_openssl.py`](tools/compare_openssl.py); ci runs 3,000 |
 | The tests notice bugs: 26 planted in the latest changes, 26 caught | [`tools/mutants.py`](tools/mutants.py) |
-| **The whole product works on testnet:** 21 browser tests, 11 of them on live testnet | [`web/e2e`](web/e2e), [web runs](https://github.com/umutdelek1/proof-of-wire/actions/workflows/pages.yml) |
+| **Browser coverage:** 21 browser tests, 11 of them on live testnet. Includes wallet-funded escrow, mint redemption and the Spanish language switch | [`web/e2e`](web/e2e), [21 of 21 passed in the release run](https://github.com/umutdelek1/proof-of-wire/actions/runs/50504413214) |
 | **It works on a contract we did not write:** the adapter's 23 tests, and three escrows on testnet, on Trustless Work's own code | [workflow](.github/workflows/trustless-work.yml), [transactions](adapters/trustless-work/TESTNET.md) |
-| No order loses or creates money: 420,000 random calls against an independent model | `z01` in [`contracts/escrow/src/fuzz.rs`](contracts/escrow/src/fuzz.rs), with `FUZZ=6000` |
+| Escrow balance conservation, including pending payouts, matched an independent model over 420,000 random calls | `z01` in [`contracts/escrow/src/fuzz.rs`](contracts/escrow/src/fuzz.rs), with `FUZZ=6000` |
 | The mint stays backed by proven deposits and inside its daily cap: 80,000 random calls | `z01` in [`contracts/mint/src/fuzz.rs`](contracts/mint/src/fuzz.rs), with `FUZZ=1000` |
-| The UK JSON reader cannot be tricked: 3,000,000 random and damaged documents against `serde_json` | `z03` in [`contracts/escrow/src/fuzz.rs`](contracts/escrow/src/fuzz.rs), with `FUZZ=3000` |
+| The UK JSON reader was checked against `serde_json` on 3,000,000 random and damaged documents | `z03` in [`contracts/escrow/src/fuzz.rs`](contracts/escrow/src/fuzz.rs), with `FUZZ=3000` |
 
 Claims about cheating, each with its test, are in [the table above](#who-could-cheat-and-what-stops-them). The documents are
 checked too: ci fails if this page names a test, a file or a contract address that does not exist, or a wrong number of
 tests ([`tools/check_docs.py`](tools/check_docs.py)).
 
-**Reviews.** We had the contracts attacked by a separate AI reviewer in three rounds, then went through them line by
-line ourselves. They found 3 critical and 4 high-severity holes, among others. All are closed, and
-[`SECURITY.md`](SECURITY.md) lists each one with the test that now keeps it closed. This is not a
-professional audit.
+**Reviews.** [`SECURITY.md`](SECURITY.md) records findings from the review rounds, related regression tests and
+assumptions that remain. A professional audit is pending.
 
 ## Use it in your own contract
 
@@ -279,8 +283,10 @@ Any Soroban contract can accept a bank's signature with one call:
 let proof = engine.consume(&me, &key_id, &signed, &sig); // fails unless a registered key signed these exact bytes
 ```
 
-Each document counts once per contract. The engine says who signed; your contract still checks the account, the amount
-and its own reference. [`examples/bank-approval`](examples/bank-approval) is a complete contract with four tests, and
+The engine records successful consumption once for the exact signed bytes and the calling contract. An application
+that needs to prevent reuse across different documents for one payment must track the payment itself. Your contract
+also checks the account, the amount and its own reference. [`examples/bank-approval`](examples/bank-approval)
+is a complete contract with four tests, and
 the [Engine page](https://proof-of-wire.vercel.app/#/engine/build) shows the same code to copy.
 
 ### It already works with Trustless Work
@@ -310,8 +316,8 @@ similar services take.
 
 - **The first customer is a platform that already has trades.** 1,000 orders of 300 USDC a month on our own escrow would bring
   900 USDC at 0.3%. That is an example, not a forecast, and it does not pay for an audit.
-- **Running it costs little.** Proving a SPEI dispute cost 0.011 XLM on testnet, and there is no server. The real costs are the people
-  who check and look after the bank keys, an audit, and legal advice in each country.
+- **Operating costs.** [Testnet CPU measurements](#how-it-uses-stellar) show the on-chain work for a dispute.
+  Production costs would also include bank key management, an audit and legal advice in each country.
 - **The engine stays free.** The code is MIT, and any contract can call it.
 - **Not built:** a fee in the escrow. It needs a new version of the contract, and another review.
 
