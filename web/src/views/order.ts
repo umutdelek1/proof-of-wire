@@ -17,7 +17,7 @@ let scenario: Scenario = 'exact';
 /** Open, Taken, Paid, Claimed, (Challenged, Proven), Released or Refunded. */
 export function steps(o: Order, brief = false): Step[] {
   const c = o.chain, over = terminal(o), refunded = c.status === 'Refunded', proven = o.verdicts.some((v) => v.ok);
-  const names = ['Open', 'Taken', 'Paid', 'Claimed', ...(c.challenged ? ['Challenged', ...(refunded ? [] : ['Proven'])] : []), refunded ? 'Refunded' : 'Released'];
+  const names = ['Open', 'Taken', 'Paid', 'Claimed', ...(c.challenged ? ['Challenged', ...(!over || proven ? ['Proven'] : [])] : []), refunded ? 'Refunded' : 'Released'];
   // How many steps have happened, then the one being waited for.
   const at = over ? names.length : ({ Open: 1, Taken: o.payment ? 3 : 2, Claimed: 4, Challenged: proven ? 6 : 5 } as Record<string, number>)[c.status];
   const note = (i: number) => {

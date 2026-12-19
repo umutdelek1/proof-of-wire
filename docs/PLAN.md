@@ -70,7 +70,7 @@ Plan onaylandı: 2026-12-19. Kullanıcı "SEN YAP" diyerek liderin önerdiği va
   - **Tanım:**
     - README'deki Wycheproof sayısı 621 olur.
     - "70×" ve "26×" oranları ölçülen değerle uyumlu hâle gelir.
-    - `SECURITY.md`'deki 47-bit etiketin tek sözleşmeye karşı preimage maliyeti eklenir (~2^47; kiralık GPU ile birkaç saat, birkaç–on USD).
+    - `SECURITY.md` 47 bitlik referans etiketinin rolünü ve dağıtımı tam kontrat adresiyle doğrulama gereğini açıklar.
     - `keep_alive` iddiası, anahtar kayıtlarını kapsamadığı biçimde düzeltilir (2. dilimde kod düzeltilirse tekrar güncellenir).
     - Token ihraççısının clawback/freeze yapabilmesi güven varsayımı olarak yazılır.
     - `check_docs` kör noktaları giderilir.

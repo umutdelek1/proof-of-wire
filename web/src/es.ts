@@ -100,6 +100,10 @@ export const es: Record<string, string> = {
   'Payment reference': 'Referencia del pago', 'Read from the contract just now, not from this site.': 'Leído del contrato ahora mismo, no de este sitio.', 'Open your own order': 'Abre tu propia orden', 'The buyer has not claimed yet': 'El comprador aún no ha reclamado',
   'Unrecognized token. Its issuer can freeze or claw back balances, and the contract cannot prevent it.': 'Token no reconocido. Su emisor puede congelar o recuperar saldos (clawback), y el contrato no puede impedirlo.',
   'Token not verified yet. Checking this order’s token on-chain.': 'Token aún no verificado. Comprobando el token de esta orden en la cadena.',
+  'This deployment does not report whether the bank verified this order.': 'Este contrato no indica si el banco verificó este pedido.',
+  'The token balance or account limit does not allow this transfer': 'El saldo del token o el límite de la cuenta impide esta transferencia',
+  'An account is not authorized to hold this token': 'Una cuenta no tiene autorización para mantener este token',
+  'There is no pending balance to withdraw': 'No hay saldo pendiente para retirar',
 
   // what the contract checks
   'Same document as claimed': 'El mismo documento reclamado', 'Settled by the bank': 'Liquidado por el banco', 'Settlement completed': 'Liquidación completada', 'Settlement in process': 'Liquidación en proceso',

@@ -22,6 +22,7 @@ const account = (who: string, a?: string) => html`<div><dt>${who}</dt><dd>${a ? 
 function story(o: Looked): [title: string, text: string] {
   const c = o.chain;
   if (c.status === 'Released') return o.proven ? [t('Released to the buyer, proven'), t('The contract checked the bank’s signature on the receipt and paid the buyer.')]
+    : o.proven === undefined ? [t('Released to the buyer'), t('This deployment does not report whether the bank verified this order.')]
     : [t('Released to the buyer'), t('Nobody had to prove anything. The bank document never went on-chain.')];
   if (c.status === 'Refunded') return [t('Refunded to the seller'), c.claim_hash ? t('The buyer showed no valid receipt in time.') : t('The buyer never claimed the USDC.')];
   if (c.status === 'Challenged') return [t('In dispute'), t('The buyer must show the bank’s receipt by {time}.', { time: clock(c.reveal_by) })];
@@ -39,7 +40,7 @@ export function lookedOrder(id: string | undefined) {
   const names = ['Open', ...(c.taken_at ? ['Taken'] : []), ...(c.claimed_at ? ['Claimed'] : []), ...(c.challenged ? ['Challenged'] : []), ...(o.proven ? ['Proven'] : []), ...(over ? [c.status] : [])];
   const steps: Step[] = names.map((name) => ({ name: t(name), state: 'done' }));
   if (!over) steps.push({ name: t('Released'), state: 'now' });
-  // Every one of these held, or the contract would not have marked the document as used.
+  // The order's proof marker records that all these checks passed.
   const marks = o.proven ? rules(o.rail, { to: '', from: '', amount: o.fiat, reference: o.reference, hash: c.claim_hash ?? '' }, { secret: true }).map((r) => ({ ...r, ok: true })) : undefined;
   return stage(html`
     <div class="row between"><div><a class="open" href="#/">${t('All orders')}</a><div class="row"><h1 class="display-l" tabindex="-1">${title}</h1>${pill(c.status)}</div></div>

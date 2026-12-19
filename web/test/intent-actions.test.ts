@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import test from 'node:test';
-import { Account, Keypair, SorobanDataBuilder, nativeToScVal, rpc, scValToNative, xdr, type Transaction } from '@stellar/stellar-sdk';
+import { Account, Keypair, SorobanDataBuilder, StrKey, nativeToScVal, rpc, scValToNative, xdr, type Transaction } from '@stellar/stellar-sdk';
 import ts from 'typescript';
 import { memoryStorage } from './memory-storage.ts';
 import { INTENT_PREFIX, INTENT_STORAGE } from '../src/intent.ts';
@@ -51,7 +51,7 @@ test('open recovers the original draft and signed commitment after reference and
   ]);
   const keys = Array.from({ length: 3 }, () => Keypair.random());
   state.session = { seller: keys[0].secret(), buyer: keys[1].secret(), issuer: keys[2].secret(), usdc: deployment.contracts.usdc_sac, stage: 3 };
-  save(true);
+  await save(true);
   const txValues = new Map<string, ReturnType<typeof nativeToScVal>>();
   const commitments: Uint8Array[] = [];
   let opens = 0, referralFailures = 1;
@@ -117,7 +117,7 @@ test('redeem keeps the signed amount on retry and a later redemption gets a diff
   const depositor = Keypair.random();
   state.lab = { stage: 8, mint: deployment.contracts.mint, admin: Keypair.random().secret(), issuer: Keypair.random().secret(),
     depositor: depositor.publicKey(), depositorSecret: depositor.secret(), salt: '11'.repeat(32), account: '3', attempts: [], txs: [] };
-  save(true);
+  await save(true);
   const amounts: bigint[] = [];
   let rejectReference = true;
   server.getAccount = async (address) => new Account(address, String(10 + amounts.length));
@@ -142,10 +142,136 @@ test('redeem keeps the signed amount on retry and a later redemption gets a diff
   assert.deepEqual(amounts, [500_000_000n]);
 
   state.lab.redemption!.paid = true;
-  save(true);
+  await save(true);
   await redeem('75.00');
   assert.equal(state.lab.redemption!.amount, '75.00');
   assert.deepEqual(amounts, [500_000_000n, 750_000_000n]);
+});
+
+test('released orders look up proof by order ID, including when two orders share a receipt hash', async () => {
+  const [{ lookUp }, { server }, { deployment }] = await Promise.all([
+    import('../src/orders.ts'), import('../src/chain.ts'), import('../src/config.ts'),
+  ]);
+  const user = Keypair.random().publicKey();
+  const fields = {
+    amount: nativeToScVal(3_000_000_000n, { type: 'i128' }),
+    buyer: nativeToScVal(user, { type: 'address' }),
+    cbond: nativeToScVal(0n, { type: 'i128' }),
+    claim_hash: nativeToScVal(Buffer.alloc(32, 42)),
+    claimed_at: nativeToScVal(20n, { type: 'u64' }),
+    deadline: nativeToScVal(80n, { type: 'u64' }),
+    minor: nativeToScVal(150_000n, { type: 'i128' }),
+    payee_commit: nativeToScVal(Buffer.alloc(32)),
+    payer_commit: nativeToScVal(Buffer.alloc(32)),
+    rail: nativeToScVal(0, { type: 'u32' }),
+    reveal_by: nativeToScVal(0n, { type: 'u64' }),
+    seller: nativeToScVal(user, { type: 'address' }),
+    status: xdr.ScVal.scvVec([xdr.ScVal.scvSymbol('Released')]),
+    strict: nativeToScVal(false),
+    taken_at: nativeToScVal(10n, { type: 'u64' }),
+    token: nativeToScVal(deployment.contracts.usdc_sac, { type: 'address' }),
+  };
+  const escrowResult = xdr.ScVal.scvMap(Object.entries(fields).map(([key, val]) => new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol(key), val })));
+  server.simulateTransaction = async (tx) => {
+    assert.ok('operations' in tx);
+    const call = invoke(tx.operations[0]);
+    const id = scValToNative(call.args[0]);
+    switch (call.functionName.toString()) {
+      case 'get': return simulation(escrowResult, false);
+      case 'reference': return simulation(nativeToScVal(`ORDER ${id}`), false);
+      case 'proven':
+        if (id === 3n) return rpc.parseRawSimulation({ id: 'sim', latestLedger: 100, error: 'HostError: Error(WasmVm, MissingValue)' });
+        if (id === 4n) throw new Error('RPC unavailable');
+        return simulation(nativeToScVal(id === 1n), false);
+      default: return assert.fail('Lookup must not ask whether the engine has seen the hash');
+    }
+  };
+  const [proved, confirmed, legacy] = await Promise.all([lookUp('1'), lookUp('2'), lookUp('3')]);
+  assert.equal(proved.chain.claim_hash, confirmed.chain.claim_hash);
+  assert.equal(proved.proven, true);
+  assert.equal(confirmed.proven, false);
+  assert.equal(legacy.proven, undefined);
+  await assert.rejects(lookUp('4'), /RPC unavailable/);
+});
+
+test('escrow and mint errors keep their meaning across deployments and token failures', async () => {
+  const [{ ContractError, NAMES, escrow, mint, explain, server, simulate }, { checklist }, { deployment }] = await Promise.all([
+    import('../src/chain.ts'), import('../src/orders.ts'), import('../src/config.ts'),
+  ]);
+  const { escrow: escrowId, mint: mintId, usdc_sac: tokenId } = deployment.contracts;
+  const failure = (code: number, origin?: string) => {
+    const events = origin ? [new xdr.DiagnosticEvent({
+      inSuccessfulContractCall: false,
+      event: new xdr.ContractEvent({
+        ext: xdr.ExtensionPoint.v0(),
+        contractId: new xdr.ContractId(StrKey.decodeContract(origin)),
+        type: xdr.ContractEventType.diagnostic,
+        body: xdr.ContractEventBody.v0(new xdr.ContractEventV0({
+          topics: [xdr.ScVal.scvSymbol('error'), xdr.ScVal.scvError(xdr.ScError.sceContract(code))],
+          data: xdr.ScVal.scvVoid(),
+        })),
+      }),
+    }).toXDR('base64')] : [];
+    return rpc.parseRawSimulation({ id: 'sim', latestLedger: 100, error: `HostError: Error(Contract, #${code})`, events });
+  };
+  const callOrder = () => simulate((o) => escrow(escrowId).get({ id: 1n }, o), NAMES.escrow);
+  const callMint = () => simulate((o) => mint(mintId).stats(o), NAMES.mint);
+  const facts = { to: '', from: '', amount: '1500.00', reference: 'ORDER 1', hash: '' };
+  const expectError = async (call: () => Promise<unknown>, code: number, name: string, origin?: string) => {
+    server.simulateTransaction = async () => failure(code, origin);
+    await assert.rejects(call, (error) => {
+      assert.ok(error instanceof ContractError, String(error));
+      assert.equal(error.code, code);
+      assert.equal(error.contractName, name);
+      return true;
+    });
+  };
+  await expectError(callOrder, 110, 'PaymentBeforeTake');
+  await expectError(callOrder, 10, 'PaymentBeforeTake', escrowId);
+  await expectError(callOrder, 10, 'TokenInsufficientBalance', tokenId);
+  await expectError(callOrder, 11, 'Error 11');
+  await expectError(callMint, 118, 'BondTooSmall');
+  await expectError(callMint, 18, 'BondTooSmall', mintId);
+  await expectError(callMint, 11, 'TokenNotAuthorized', tokenId);
+  assert.equal(explain(new ContractError(10, 'TokenInsufficientBalance')), 'The token balance or account limit does not allow this transfer');
+  for (const code of [10, 110]) {
+    assert.equal(checklist(0, facts, { ok: false, code, name: 'PaymentBeforeTake' }).at(-1)?.text, 'Paid in time');
+  }
+  assert.equal(checklist(0, facts, { ok: false, code: 10, name: 'TokenInsufficientBalance' }).at(-1)?.text, 'The contract refused this call');
+  assert.equal(checklist(0, facts, { ok: false, code: 102, name: 'WrongState' }).at(-1)?.text, 'The contract refused this call');
+});
+
+test('ordinary saves and transaction result writes wait on the same cross-tab state lock', async () => {
+  const { commitState, save, state } = await import('../src/store.ts');
+  const callbacks: (() => Promise<unknown>)[] = [];
+  const previous = Object.getOwnPropertyDescriptor(navigator, 'locks');
+  Object.defineProperty(navigator, 'locks', { configurable: true, value: {
+    request: (key: string, callback: () => Promise<unknown>) => {
+      assert.equal(key, `${stateKey}:write`);
+      return new Promise((resolve, reject) => callbacks.push(() => callback().then(resolve, reject)));
+    },
+  } });
+  try {
+    state.theme = state.theme === 'light' ? 'dark' : 'light';
+    const theme = state.theme;
+    const ordinary = save(true);
+    const confirmation = commitState((next) => {
+      (next.funding ??= {}).confirmed = { fn: 'fund', hash: 'confirmed' };
+    });
+    assert.equal(callbacks.length, 2);
+    const disk = JSON.parse(storage.getItem(stateKey)!);
+    assert.notEqual(disk.theme, theme);
+    disk.funding = { otherTab: { fn: 'fund', hash: 'other' } };
+    storage.setItem(stateKey, JSON.stringify(disk));
+    for (const callback of callbacks) await callback();
+    await Promise.all([ordinary, confirmation]);
+    const saved = JSON.parse(storage.getItem(stateKey)!);
+    assert.equal(saved.theme, theme);
+    assert.deepEqual(Object.keys(saved.funding).sort(), ['confirmed', 'otherTab']);
+  } finally {
+    if (previous) Object.defineProperty(navigator, 'locks', previous);
+    else Reflect.deleteProperty(navigator, 'locks');
+  }
 });
 
 test.after(() => hooks.deregister());

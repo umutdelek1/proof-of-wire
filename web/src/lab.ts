@@ -2,10 +2,10 @@
 // the issuer's admin key. That is the point of the demo: the key cannot print money.
 import { Asset, Contract, Keypair, Operation, nativeToScVal } from '@stellar/stellar-sdk';
 import { cep, commit, sha256, signCep } from './bank.ts';
-import { ContractError, Mint, NAMES, addr, b64, balance, browserLock, buf, documentUsed, ensureSession, exists, fromB64, fromHex, hex, isWallet, equipWallet, logTransaction, mint, now, randomSalt, read, readNew, registerIntent, send, sendOps, server, simulate, syncClock, units, usdcAsset } from './chain.ts';
+import { ContractError, Mint, NAMES, addr, b64, balance, buf, documentUsed, ensureSession, exists, fromB64, fromHex, hex, isWallet, equipWallet, logTransaction, mint, now, randomSalt, read, readNew, registerIntent, send, sendOps, server, simulate, syncClock, units, usdcAsset } from './chain.ts';
 import { PASSPHRASE, RAILS, RPC_URL, bankKeys, deployment } from './config.ts';
 import type { Account, Redemption as ChainRedemption, Stats } from './contracts/mint/index.ts';
-import { commitState, refreshSavedState, save, state, type Deposit, type Lab } from './store.ts';
+import { browserLock, commitState, refreshSavedState, save, state, type Deposit, type Lab } from './store.ts';
 import { UNKNOWN_TRANSACTION } from './intent.ts';
 import { wallet } from './wallet.ts';
 import { m, t } from './i18n.ts';
@@ -32,7 +32,7 @@ export type LabIntent = LabStep | Deploy | OpenAccount | Redeem | MintDeposit | 
 
 const matchingLab = (l: Lab | undefined, admin: string) => l && addr(l.admin) === admin ? l : undefined;
 function updateLab(input: LabIntent, tx: Lab['txs'][number], apply: (l: Lab) => void) {
-  commitState((current) => {
+  return commitState((current) => {
     const l = matchingLab(current.lab, input.admin);
     if (!l) throw new Error(UNKNOWN_TRANSACTION);
     if (l.txs.some((record) => record.hash === tx.hash)) return;
@@ -62,7 +62,7 @@ registerIntent('lab.deploy', (input, { tx, value }) => updateLab(input, tx, (l) 
 registerIntent('lab.open', async (input, { tx, value }) => {
   const id = idOf(value);
   const reference = await readNew<string>((o) => mint(input.contract).deposit_reference({ account: BigInt(id) }, o), M);
-  updateLab(input, tx, (l) => {
+  return updateLab(input, tx, (l) => {
     l.reference = reference; l.account = id; l.salt = input.salt; l.stage = Math.max(l.stage, 8);
   });
 }, async (input, candidate) => {
@@ -73,7 +73,7 @@ registerIntent('lab.open', async (input, { tx, value }) => {
 registerIntent('lab.redeem', async (input, { tx, value }) => {
   const rid = idOf(value);
   const reference = await readNew<string>((o) => mint(input.contract).payout_reference({ rid: BigInt(rid) }, o), M);
-  updateLab(input, tx, (l) => {
+  return updateLab(input, tx, (l) => {
     if (l.redemption?.rid === input.after) l.redemption = { rid, reference, amount: input.amount, paid: false };
   });
 });
@@ -107,7 +107,7 @@ async function launchSteps() {
     const demo = Keypair.random();
     state.lab = { stage: 1, admin: Keypair.random().secret(), issuer: Keypair.random().secret(), salt: hex(randomSalt()), attempts: [], txs: [],
       ...(wallet.address ? { depositor: wallet.address } : { depositor: demo.publicKey(), depositorSecret: demo.secret() }) };
-    save(true);
+    await save(true);
   }
   const l = state.lab, S = addr(s.seller), A = addr(l.admin), W = addr(l.issuer), D = l.depositor;
   const step = (fn: string, from: string, stage?: number, sac?: string) => ({
@@ -132,7 +132,8 @@ async function launchSteps() {
       const { input, options } = step('trust wMXN', D, 2);
       await sendOps(input, D, [Operation.changeTrust({ asset: wmxn(l) })], [D], options);
     } else {
-      l.stage = 2; save(true);
+      l.stage = 2;
+      await save(true);
     }
   }
   if (l.stage === 2) {
@@ -183,7 +184,7 @@ export async function deposit(amount: string) {
   const doc = cep({ time, beneficiary: RESERVE, payer: DEPOSITOR, concepto: `DEPOSITO ${l.reference}`, monto: amount });
   l.deposit = { amount, time, doc: b64(doc), sig: b64(await signCep((await bankKeys()).mx, doc)), minted: false };
   l.attempts = [];
-  save();
+  await save();
 }
 
 const args = (l: Lab, doc: Uint8Array, sig: Uint8Array) =>
@@ -223,7 +224,7 @@ export async function attack(kind: keyof typeof ATTACKS) {
     if (!(e instanceof ContractError)) throw e;
     l.attempts.push({ label, ok: false, code: e.code, name: e.contractName });
   }
-  save();
+  await save();
 }
 
 export async function redeem(amount: string) {

@@ -52,7 +52,7 @@ const orderRatio = (speiTotal / optTotal).toFixed(1);
 const fmtM = (n, d = 1) => `${(n / 1e6).toFixed(d)}M`;
 
 const costBlock = [
-  `**Cost, measured on testnet:** proving a SPEI dispute cost 0.011 XLM and`,
+  `**CPU cost, measured on testnet:** proving a SPEI dispute used`,
   `[${fmtM(speiProve)} CPU](deploy/TESTNET.md#${anchor(speiFlow)})—about`,
   `${callRatio}× the [${fmtM(optFinalize, 2)} CPU](deploy/TESTNET.md#${anchor(optFlow)})`,
   `of an undisputed \`finalize\` (${orderRatio}× across the whole order, ${fmtM(speiTotal)} vs ${fmtM(optTotal)}). A UK dispute took`,

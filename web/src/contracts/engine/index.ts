@@ -57,6 +57,17 @@ doc_hash: Buffer;
 }
 
 
+/**
+ * Who runs the registry. Anyone can read it.
+ */
+export interface Config {
+  admin: string;
+  guardian: string;
+  key_delay: u64;
+  verifier: string;
+}
+
+
 
 export interface IssuerKey {
   active_from: u64;
@@ -75,6 +86,9 @@ r2: Buffer;
   scheme: u32;
 }
 
+
+
+
 export interface Client {
   /**
    * Construct and simulate a key transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
@@ -88,6 +102,11 @@ export interface Client {
   used: ({app, doc_hash}: {app: string, doc_hash: Buffer}, options?: MethodOptions) => Promise<AssembledTransaction<boolean>>
 
   /**
+   * Construct and simulate a config transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
+   */
+  config: (options?: MethodOptions) => Promise<AssembledTransaction<Config>>
+
+  /**
    * Construct and simulate a verify transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
    * Read-only check. Does not mark the document used.
    */
@@ -99,6 +118,21 @@ export interface Client {
    * the mark has no effect on any other app.
    */
   consume: ({app, key_id, signed, sig}: {app: string, key_id: Buffer, signed: Buffer, sig: Buffer}, options?: MethodOptions) => Promise<AssembledTransaction<Result<Proof>>>
+
+  /**
+   * Construct and simulate a set_roles transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
+   * Replace the admin and the guardian. Both of the present ones must sign: a stolen admin key
+   * cannot remove the guardian who would revoke its keys, and a stolen guardian key gains nothing.
+   */
+  set_roles: ({admin, guardian}: {admin: string, guardian: string}, options?: MethodOptions) => Promise<AssembledTransaction<null>>
+
+  /**
+   * Construct and simulate a keep_alive transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
+   * Anyone: pay the rent of this contract and of the RSA verifier, as far ahead as the network
+   * allows. If nobody does, they are archived and the next caller pays to restore them; nothing
+   * is lost and no used mark can be skipped.
+   */
+  keep_alive: (options?: MethodOptions) => Promise<AssembledTransaction<null>>
 
   /**
    * Construct and simulate a revoke_key transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
@@ -135,12 +169,19 @@ export class Client extends ContractClient {
     super(
       new ContractSpec([ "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",
+        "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",
+        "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",
+        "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",
         "AAAAAAAAAH1WZXJpZnkgYW5kIG1hcmsgdXNlZCBmb3IgYGFwcGAgKHdoaWNoIG11c3QgYXV0aG9yaXplKS4gT25lIHVzZSBwZXIgZG9jdW1lbnQgYW5kIGFwcDsKdGhlIG1hcmsgaGFzIG5vIGVmZmVjdCBvbiBhbnkgb3RoZXIgYXBwLgAAAAAAAAdjb25zdW1lAAAAAAQAAAAAAAAAA2FwcAAAAAATAAAAAAAAAAZrZXlfaWQAAAAAA+4AAAAgAAAAAAAAAAZzaWduZWQAAAAAAA4AAAAAAAAAA3NpZwAAAAAOAAAAAQAAA+kAAAfQAAAABVByb29mAAAAAAAH0AAAAAVFcnJvcgAAAA==",
+        "AAAAAAAAALlSZXBsYWNlIHRoZSBhZG1pbiBhbmQgdGhlIGd1YXJkaWFuLiBCb3RoIG9mIHRoZSBwcmVzZW50IG9uZXMgbXVzdCBzaWduOiBhIHN0b2xlbiBhZG1pbiBrZXkKY2Fubm90IHJlbW92ZSB0aGUgZ3VhcmRpYW4gd2hvIHdvdWxkIHJldm9rZSBpdHMga2V5cywgYW5kIGEgc3RvbGVuIGd1YXJkaWFuIGtleSBnYWlucyBub3RoaW5nLgAAAAAAAAlzZXRfcm9sZXMAAAAAAAACAAAAAAAAAAVhZG1pbgAAAAAAABMAAAAAAAAACGd1YXJkaWFuAAAAEwAAAAA=",
+        "AAAAAAAAAN9BbnlvbmU6IHBheSB0aGUgcmVudCBvZiB0aGlzIGNvbnRyYWN0IGFuZCBvZiB0aGUgUlNBIHZlcmlmaWVyLCBhcyBmYXIgYWhlYWQgYXMgdGhlIG5ldHdvcmsKYWxsb3dzLiBJZiBub2JvZHkgZG9lcywgdGhleSBhcmUgYXJjaGl2ZWQgYW5kIHRoZSBuZXh0IGNhbGxlciBwYXlzIHRvIHJlc3RvcmUgdGhlbTsgbm90aGluZwppcyBsb3N0IGFuZCBubyB1c2VkIG1hcmsgY2FuIGJlIHNraXBwZWQuAAAAAAprZWVwX2FsaXZlAAAAAAAAAAAAAA==",
         "AAAAAAAAABJBZG1pbiBvciBndWFyZGlhbi4AAAAAAApyZXZva2Vfa2V5AAAAAAACAAAAAAAAAAJieQAAAAAAEwAAAAAAAAAGa2V5X2lkAAAAAAPuAAAAIAAAAAEAAAPpAAAAAgAAB9AAAAAFRXJyb3IAAAA=",
         "AAAAAAAAAIZBZG1pbiBvbmx5LiBUaGUga2V5IGlkIGlzIGRlcml2ZWQgKHNoYTI1NiBvZiB0aGUga2V5IG1hdGVyaWFsKSwgbmV2ZXIgY2hvc2VuLApzbyBhcHBzIGNhbiBwaW4gZXhhY3Qga2V5cy4gVXNhYmxlIG9ubHkgYWZ0ZXIgdGhlIGRlbGF5LgAAAAAAC3Byb3Bvc2Vfa2V5AAAAAAQAAAAAAAAABnNjaGVtZQAAAAAABAAAAAAAAAAGaXNzdWVyAAAAAAARAAAAAAAAAAhtYXRlcmlhbAAAAA4AAAAAAAAAAnIyAAAAAAAOAAAAAQAAA+kAAAPuAAAAIAAAB9AAAAAFRXJyb3IAAAA=",
         "AAAAAAAAAEJgdmVyaWZpZXJgOiB0aGUgUlNBIFdBU00gKGB2ZXJpZnlgLCBgdmVyaWZ5MjU2YCwgYHZlcmlmeV9wc3MyNTZgKS4AAAAAAA1fX2NvbnN0cnVjdG9yAAAAAAAABAAAAAAAAAAFYWRtaW4AAAAAAAATAAAAAAAAAAhndWFyZGlhbgAAABMAAAAAAAAACHZlcmlmaWVyAAAAEwAAAAAAAAAJa2V5X2RlbGF5AAAAAAAABgAAAAA=" ]),
@@ -150,8 +191,11 @@ export class Client extends ContractClient {
   public readonly fromJSON = {
     key: this.txFromJSON<Option<IssuerKey>>,
         used: this.txFromJSON<boolean>,
+        config: this.txFromJSON<Config>,
         verify: this.txFromJSON<Result<Proof>>,
         consume: this.txFromJSON<Result<Proof>>,
+        set_roles: this.txFromJSON<null>,
+        keep_alive: this.txFromJSON<null>,
         revoke_key: this.txFromJSON<Result<void>>,
         propose_key: this.txFromJSON<Result<Buffer>>
   }

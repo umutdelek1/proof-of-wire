@@ -58,6 +58,11 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const orderKey = (o: Order) => `${o.escrow}:${o.id}`;
 
+export function browserLock<T>(key: string, task: () => Promise<T>): Promise<T> {
+  return typeof navigator !== 'undefined' && navigator.locks
+    ? navigator.locks.request(key, () => task()) : task();
+}
+
 /** Replay this tab's edits on the latest saved state, including independent orders and tx logs. */
 function merge(base: unknown, local: unknown, disk: unknown, key = ''): unknown {
   if (same(base, local)) return disk;
@@ -93,24 +98,26 @@ function adopt(next: State) {
 }
 
 /** Apply a recovered application result atomically. The in-memory state changes only after persistence. */
-export function commitState<T>(update: (current: SavedState) => T): T {
-  let result: T, next: SavedState;
-  try {
-    const disk = readState();
-    next = structuredClone(merge(baseline, state, disk) as SavedState);
-    result = update(next);
-    localStorage.setItem(KEY, JSON.stringify(next));
-    baseline = structuredClone(next);
-  } catch (cause) { throw new Error(INTENT_STORAGE, { cause }); }
-  adopt(next);
-  refresh();
-  return result;
+export function commitState<T>(update: (current: SavedState) => T): Promise<T> {
+  return browserLock(`${KEY}:write`, async () => {
+    let result: T, next: SavedState;
+    try {
+      const disk = readState();
+      next = structuredClone(merge(baseline, state, disk) as SavedState);
+      result = update(next);
+      localStorage.setItem(KEY, JSON.stringify(next));
+      baseline = structuredClone(next);
+    } catch (cause) { throw new Error(INTENT_STORAGE, { cause }); }
+    adopt(next);
+    refresh();
+    return result;
+  });
 }
 
 /** Save ordinary UI edits. Transaction results use commitState and surface storage errors. */
-export function save(required = false) {
+export async function save(required = false) {
   if (required) return commitState(() => {});
-  try { commitState(() => {}); } catch { refresh(); }
+  try { await commitState(() => {}); } catch { refresh(); }
 }
 
 export function refreshSavedState() {
@@ -121,13 +128,14 @@ export function refreshSavedState() {
   refresh();
 }
 
-export function migratePending(importEntry: (action: string, tx: SignedIntent) => void) {
-  const pending = readState().pending;
-  if (!pending) return;
-  for (const [action, tx] of Object.entries(pending)) if (tx?.hash) importEntry(action, tx);
-  commitState((current) => { delete current.pending; });
+export async function migratePending(importEntry: (action: string, tx: SignedIntent) => void) {
+  if (!readState().pending) return;
+  await commitState((current) => {
+    for (const [action, tx] of Object.entries(current.pending ?? {})) if (tx?.hash) importEntry(action, tx);
+    delete current.pending;
+  });
 }
 
 export function reset() {
-  commitState((current) => { delete current.session; current.orders = []; delete current.lab; delete current.funding; });
+  return commitState((current) => { delete current.session; current.orders = []; delete current.lab; delete current.funding; });
 }

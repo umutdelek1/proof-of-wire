@@ -74,16 +74,10 @@ Those with a test are pinned by one named `l..`.
   the issuer take the same pesos out of the reserve and deposit them again.
 - **The payer is the account the buyer declared, not a verified person** (l09). It stops a
   surprise third-party payment. It does not stop a scammer who knows the victim's account in advance.
-- **Use only the published contract addresses, and one mint per reserve account.** The reference
-  tag is 10 letters (`26^10 ≈ 1.41 × 10^14 ≈ 2^47` values, 47 bits) and prevents accidents, not a
-  determined grind. An attacker who chooses both contract addresses can match two tags in under a
-  second on a laptop (`~2^23.8` candidates by the birthday bound). Even against a single
-  already-published contract, finding a colliding address takes `~2^47` (`1.41 × 10^14`) candidates
-  (2 SHA-256 hashes plus strkey encoding each)—as a rough back-of-the-envelope estimate, at an
-  assumed `5–10 × 10^9` candidates/s per rented GPU (~10–20 GH/s SHA-256) and ~$0.50–$1/GPU-hour,
-  that is roughly 4–8 GPU-hours (~$2–$8, order of a few to ten USD)—after which one payment can
-  count in both, or block `accept()` on the Trustless Work adapter. Holders should check that no
-  other mint uses the same reserve CLABE.
+- **Use only the published contract addresses, and one mint per reserve account.** The ten-letter
+  reference tag provides about 47 bits of namespace and helps distinguish references. Use the full
+  contract address to identify a deployment. Holders should check that no other mint uses the same
+  reserve CLABE.
 - **Write the reference and nothing else.** Extra text that looks like a second reference makes the
   payment unprovable. A seller should release only for the exact reference, alone.
 - **Sellers need the 2% challenge bond at hand.** Without it they cannot dispute a false claim.

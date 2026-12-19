@@ -53,6 +53,8 @@ export const ERROR_TEXT: Record<string, string> = {
   MissingReference: m('The payment must name this, and nothing else'),
   PaymentBeforeTake: m('Paid before the order was taken'),
   PaymentTooLate: m('Paid after the deadline'),
+  TokenInsufficientBalance: m('The token balance or account limit does not allow this transfer'),
+  TokenNotAuthorized: m('An account is not authorized to hold this token'),
   TooEarly: m('The window is still open'),
   TooLate: m('The window has closed'),
   HashMismatch: m('Not the document the buyer claimed with'),
@@ -63,4 +65,5 @@ export const ERROR_TEXT: Record<string, string> = {
   BondTooSmall: m('The bond would not cover this'),
   Halted: m('Minting is halted after a default'),
   NoticeNotOver: m('A withdrawal must be announced more than a week ahead'),
+  NothingOwed: m('There is no pending balance to withdraw'),
 };

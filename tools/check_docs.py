@@ -274,12 +274,12 @@ else:
     if not (opt_finalize and spei_prove and uk_prove and opt_total and spei_total):
         bad.append("deploy/testnet.json: missing cpu_instructions in escrow flows 1, 2, or 4")
     else:
-        cost_para = re.search(r"\*\*Cost, measured on testnet:\*\*.*?(?:\r?\n\r?\n|$)", readme, re.S)
+        cost_para = re.search(r"<!-- testnet:cost:start -->(.*?)<!-- testnet:cost:end -->", readme, re.S)
         cost_m = cost_para and re.search(
             r"\[?(\d+(?:\.\d+)?)M CPU\]?.*?about\s+(\d+(?:\.\d+)?)×\s+"
             r"the\s+\[?(\d+(?:\.\d+)?)M CPU\]?.*?\((\d+(?:\.\d+)?)×\s+across the whole order,\s+"
             r"(\d+(?:\.\d+)?)M vs (\d+(?:\.\d+)?)M\)\.\s+A UK dispute took\s+\[?(\d+(?:\.\d+)?)M CPU\]?",
-            cost_para.group(0),
+            cost_para.group(1),
             re.S,
         )
         if not cost_m:
