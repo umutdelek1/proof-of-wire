@@ -69,6 +69,8 @@ pub enum Error {
     BuyerCannotReceive = 125,
     /// The Trustless Work fee recipient cannot receive the token.
     FeeReceiverCannotReceive = 126,
+    /// The seller's account cannot receive the token (needed for a refund on `expire`).
+    SellerCannotReceive = 127,
 }
 
 /// What both sides agree on. `terms_hash` of it goes into the escrow.
@@ -98,7 +100,8 @@ pub struct Ready {
     /// Write this in the transfer, and nothing else that looks like it.
     pub reference: String,
     pub token: Address,
-    /// Token units the buyer receives, after Trustless Work's fee.
+    /// Main payout amount (`escrow.amount` minus Trustless Work's fee), excluding any fee transfer;
+    /// if `buyer == config.fee_to`, the buyer's net balance also increases by the fee.
     pub receives: i128,
 }
 
@@ -192,6 +195,10 @@ impl BankApprover {
     /// bank's receipt will release the tokens. Only simulate it: a sent call publishes the account.
     /// Does not check `terms.payer_commit` because the payer's account is not an input here; the
     /// buyer must verify it off-chain before paying, or `prove` will reject with `WrongPayer`.
+    /// Recipient checks (`buyer`, `seller`, and `fee_to` when the fee is non-zero) only verify
+    /// trustline existence and authorization via SAC `authorized()`; classic trustline limit and
+    /// buying liabilities are not readable from Soroban, so capacity is not checked and a payout or
+    /// refund can still fail if a recipient's trustline lacks headroom.
     pub fn ready(env: Env, escrow: Address, terms: Terms, account: Bytes, salt: BytesN<32>) -> Result<Ready, Error> {
         let e = Self::load(&env, &escrow, &terms)?;
         let mut pre = Bytes::from_array(&env, &salt.to_array());
@@ -217,18 +224,28 @@ impl BankApprover {
         if token.executable() != Some(Executable::StellarAsset) {
             return Err(Error::NotStellarAsset);
         }
-        if token::TokenClient::new(&env, &token).balance(&escrow) < e.amount {
+        let balance = token::TokenClient::new(&env, &token).balance(&escrow);
+        if balance < e.amount {
             return Err(Error::NotFunded);
         }
         let sac = token::StellarAssetClient::new(&env, &token);
         if sac.try_authorized(&terms.buyer) != Ok(Ok(true)) {
             return Err(Error::BuyerCannotReceive);
         }
-        let fee_to = Self::config(env.clone()).fee_to;
-        if sac.try_authorized(&fee_to) != Ok(Ok(true)) {
-            return Err(Error::FeeReceiverCannotReceive);
+        if sac.try_authorized(&terms.seller) != Ok(Ok(true)) {
+            return Err(Error::SellerCannotReceive);
         }
-        Ok(Ready { reference: String::from(&reference(&env, &escrow)), token, receives: e.amount - e.amount * TW_FEE_BPS / 10_000 })
+        // `release_funds` charges the fee on `e.amount`, while `resolve_dispute` (disputed `prove`
+        // or `expire`) charges it on the escrow's full `balance`. Check `fee_to` if either path
+        // would transfer a non-zero fee.
+        let fee = tw_fee(e.amount);
+        if fee > 0 || tw_fee(balance) > 0 {
+            let fee_to = Self::config(env.clone()).fee_to;
+            if sac.try_authorized(&fee_to) != Ok(Ok(true)) {
+                return Err(Error::FeeReceiverCannotReceive);
+            }
+        }
+        Ok(Ready { reference: String::from(&reference(&env, &escrow)), token, receives: e.amount - fee })
     }
 
     /// The seller saw the pesos arrive. Nothing about the bank is published.
@@ -343,6 +360,10 @@ impl BankApprover {
         }
         Settled { escrow: escrow.clone(), to: to.clone(), proven }.publish(env);
     }
+}
+
+fn tw_fee(amount: i128) -> i128 {
+    amount * TW_FEE_BPS / 10_000
 }
 
 fn reference(env: &Env, escrow: &Address) -> Bytes {

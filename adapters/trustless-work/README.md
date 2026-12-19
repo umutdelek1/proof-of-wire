@@ -66,6 +66,10 @@ sequenceDiagram
 - **More than the agreed amount stays in the escrow** on a normal release. Fund it exactly.
 - **`ready` does not check `terms.payer_commit`** because the buyer's sending account is not an input; the buyer must
   verify it off-chain before paying, or `prove` will reject the receipt with `WrongPayer`.
+- **`ready` checks trustline existence and authorization, not capacity.** Soroban contracts cannot read a classic
+  account's trustline limit or buying liabilities, so `ready` only checks SAC `authorized()` for the buyer, the
+  seller, and (when the fee is non-zero) `fee_to`. If any of those classic trustlines lacks free capacity for the
+  transfer amount, `ready` still answers and the later payout or refund will fail.
 - The limits of the [key registry](../../SECURITY.md) apply here too.
 
 ## Tests
@@ -75,5 +79,5 @@ cargo test --release -p pow_trustless_work                                  # on
 TW_WASM=/path/to/their/escrow.wasm cargo test --release -p pow_trustless_work  # on their contract
 ```
 
-19 tests (`t01` to `t14`, plus 5 edge tests in `src/edge.rs`). Their repository has no licence file, so none of their code is copied here: ci
+23 tests (`t01` to `t14`, plus 9 edge tests in `src/edge.rs`). Their repository has no licence file, so none of their code is copied here: ci
 [builds it](../../.github/workflows/trustless-work.yml) from a fixed commit and runs the same tests on it.
