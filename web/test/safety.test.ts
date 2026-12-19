@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
 import { es } from '../src/es.ts';
-import { ISSUER_TRUST_WARNING, createOrderCache, isKnownToken, issuerTrustWarning, parseQueryParams, parseRoute } from '../src/safety.ts';
+import { ISSUER_TRUST_WARNING, UNVERIFIED_TOKEN_WARNING, createOrderCache, createOrderSyncPolicy, isKnownToken, issuerTrustWarning, parseQueryParams, parseRoute, type SyncableOrder } from '../src/safety.ts';
 
 test('URL query parsing ignores __proto__, constructor, prototype and does not pollute Object.prototype', () => {
   const before = Object.getOwnPropertyNames(Object.prototype);
@@ -71,7 +71,52 @@ test('issuer trust warning triggers for unknown tokens and stays silent for know
   assert.ok(es[ISSUER_TRUST_WARNING], 'Spanish translation exists for issuer trust warning');
   assert.match(es[ISSUER_TRUST_WARNING], /congelar|clawback/i);
 
-  // Empty token string is treated as unknown; undefined (legacy localStorage order) returns undefined
+  // Empty token string is treated as unknown; undefined (legacy saved order) shows unverified warning until backfilled
   assert.equal(issuerTrustWarning('', knownUsdc), ISSUER_TRUST_WARNING);
-  assert.equal(issuerTrustWarning(undefined, knownUsdc), undefined);
+  assert.equal(issuerTrustWarning(undefined, knownUsdc), UNVERIFIED_TOKEN_WARNING);
+  assert.match(UNVERIFIED_TOKEN_WARNING, /not verified/i);
+  assert.ok(es[UNVERIFIED_TOKEN_WARNING], 'Spanish translation exists for unverified token warning');
+});
+
+test('legacy terminal orders without token backfill once from chain and never stay silent', async () => {
+  const deployment = JSON.parse(fs.readFileSync(new URL('../../deploy/testnet.json', import.meta.url), 'utf8'));
+  const knownUsdc: string = deployment.contracts.usdc_sac;
+  const unknownToken = 'CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4';
+  const isTerminal = (o: SyncableOrder) => o.chain.status === 'Released' || o.chain.status === 'Refunded';
+  const policy = createOrderSyncPolicy(isTerminal);
+
+  // 1) Legacy Released order missing token -> shows unverified warning -> backfills once -> shows issuer trust warning
+  const legacyUnknown: SyncableOrder = { id: '1', escrow: 'CESCROW', chain: { status: 'Released' } };
+  assert.equal(issuerTrustWarning(legacyUnknown.token, knownUsdc), UNVERIFIED_TOKEN_WARNING);
+  let calls = 0;
+  assert.equal(await policy.syncIfNeeded(legacyUnknown, async (o) => { calls++; o.token = unknownToken; }), true);
+  assert.equal(calls, 1);
+  assert.equal(issuerTrustWarning(legacyUnknown.token, knownUsdc), ISSUER_TRUST_WARNING);
+  assert.equal(await policy.syncIfNeeded(legacyUnknown, async () => { calls++; }), false);
+  assert.equal(calls, 1);
+
+  // 2) Legacy Refunded order missing token -> backfills known USDC once -> warning clears, no further polls
+  const legacyKnown: SyncableOrder = { id: '2', escrow: 'CESCROW', chain: { status: 'Refunded' } };
+  assert.equal(issuerTrustWarning(legacyKnown.token, knownUsdc), UNVERIFIED_TOKEN_WARNING);
+  assert.equal(await policy.syncIfNeeded(legacyKnown, async (o) => { calls++; o.token = knownUsdc; }), true);
+  assert.equal(calls, 2);
+  assert.equal(issuerTrustWarning(legacyKnown.token, knownUsdc), undefined);
+  assert.equal(await policy.syncIfNeeded(legacyKnown, async () => { calls++; }), false);
+  assert.equal(calls, 2);
+
+  // 3) Legacy terminal order whose chain backfill fails -> stays unverified (never silent) and does not re-poll every tick
+  const legacyOffline: SyncableOrder = { id: '3', escrow: 'CESCROW', chain: { status: 'Released' } };
+  await assert.rejects(policy.syncIfNeeded(legacyOffline, async () => { calls++; throw new Error('offline'); }), /offline/);
+  assert.equal(calls, 3);
+  assert.equal(issuerTrustWarning(legacyOffline.token, knownUsdc), UNVERIFIED_TOKEN_WARNING);
+  assert.equal(await policy.syncIfNeeded(legacyOffline, async () => { calls++; }), false);
+  assert.equal(calls, 3);
+
+  // 4) Terminal order that already has a token skips sync; non-terminal order always syncs
+  const modernDone: SyncableOrder = { id: '4', escrow: 'CESCROW', token: knownUsdc, chain: { status: 'Released' } };
+  assert.equal(await policy.syncIfNeeded(modernDone, async () => { calls++; }), false);
+  const active: SyncableOrder = { id: '5', escrow: 'CESCROW', token: knownUsdc, chain: { status: 'Open' } };
+  assert.equal(await policy.syncIfNeeded(active, async () => { calls++; }), true);
+  assert.equal(await policy.syncIfNeeded(active, async () => { calls++; }), true);
+  assert.equal(calls, 5);
 });

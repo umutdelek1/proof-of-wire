@@ -6,8 +6,8 @@ import { FRIENDBOT_URL, PASSPHRASE, RPC_URL, deployment } from './config.ts';
 import { Client as Engine, Errors as EngineErrors } from './contracts/engine/index.ts';
 import { Client as Escrow, Errors as EscrowErrors } from './contracts/escrow/index.ts';
 import { Client as Mint, Errors as MintErrors } from './contracts/mint/index.ts';
-import { save, state, type Session, type TxRecord } from './store.ts';
-import { LEDGER_WAITS, RPC_TIMEOUT, again, late, lost, patient, sendWithRecovery, txHashOf } from './patient.ts';
+import { pendingSlot, save, state, type Session, type TxRecord } from './store.ts';
+import { LEDGER_WAITS, PENDING_TX_MESSAGE, PendingTransactionError, RPC_TIMEOUT, again, isUncertainSendError, late, patient, pendingTxOf, sendWithRecovery, txBoundsOf } from './patient.ts';
 import { signWithWallet, wallet } from './wallet.ts';
 import { m, t } from './i18n.ts';
 
@@ -55,6 +55,7 @@ const toError = (text: string, names: Record<number, { message: string }>) => {
 };
 /** One plain sentence for a failure that is not a contract verdict. */
 export function explain(e: unknown): string {
+  if (e instanceof PendingTransactionError) return t(PENDING_TX_MESSAGE);
   const any = e as { message?: string; code?: number };
   const m = String(any?.message ?? e);
   if (/declin|reject|denied|cancel|closed the modal/i.test(m)) return t('You declined it in your wallet. Nothing was sent.');
@@ -130,18 +131,16 @@ export const registeredKey = (id: string) => read<{ issuer: string; scheme: numb
 export const paysTo = (contractId: string, id: string, account: string, salt: string) => read<boolean>(contractId, 'pays_to', NAMES.escrow,
   nativeToScVal(BigInt(id), { type: 'u64' }), nativeToScVal(Buffer.from(account)), nativeToScVal(fromHex(salt)));
 
-const SEND_FAILED = /Sending the transaction to the network failed/;
-const STILL_PENDING = /Waited \d+ seconds for transaction to complete/;
-
 /** Simulate, sign with the caller's key or wallet, send, and wait for the ledger. */
 export async function send<T>(fn: string, make: (o: typeof callOptions) => Promise<AssembledTransaction<unknown>>,
-  names: Record<number, { message: string }>, log: TxRecord[], cosigner?: string): Promise<T> {
-  // One server behind the RPC address can be a ledger late, or a send/poll can time out.
-  // Before retrying, check the previous tx hash on-chain so we never submit the same action twice.
+  names: Record<number, { message: string }>, log: TxRecord[], cosigner?: string, actionKey = fn): Promise<T> {
+  // Persist the signed tx hash + validity bounds before sending so a timeout, dropped response,
+  // retry or page reload always resolves the previous tx first and never submits the same action twice.
   let cpu: number | undefined, wallets = false;
   let lastTx: AssembledTransaction<unknown> | undefined;
   const sent = await sendWithRecovery({
-    submit: async (recordHash) => {
+    pending: pendingSlot(actionKey),
+    submit: async (recordPending) => {
       const s = await simulate<T>(make, names), tx = s.tx;
       cpu = s.cpu;
       lastTx = tx;
@@ -150,72 +149,87 @@ export async function send<T>(fn: string, make: (o: typeof callOptions) => Promi
         const kp = localKey(cosigner)!;
         await tx.signAuthEntries({ address: cosigner, signAuthEntry: basicNodeSigner(kp, PASSPHRASE).signAuthEntry });
       }
+      await tx.sign();
+      const pending = pendingTxOf(tx.signed);
+      if (pending) recordPending(pending);
       try {
-        return await tx.signAndSend({
-          watcher: {
-            onSubmitted: (r) => { if (r?.hash) recordHash(r.hash); },
+        return await tx.send({
+          onSubmitted: (r) => {
+            if (r?.hash) recordPending({ ...txBoundsOf(tx.signed), hash: r.hash });
           },
         });
       } catch (e) {
-        const h = txHashOf(tx.signed);
-        if (h) recordHash(h);
+        const fallback = pendingTxOf(tx.signed);
+        if (fallback) recordPending(fallback);
         throw e;
       }
     },
     check: (hash) => server.getTransaction(hash),
     onRecovered: (hash, resp) => {
       const r = resp as rpc.Api.GetSuccessfulTransactionResponse;
-      const result = r.returnValue && lastTx ? lastTx.options.parseResultXdr(r.returnValue) : undefined;
+      const result = r.returnValue
+        ? (lastTx ? lastTx.options.parseResultXdr(r.returnValue) : scValToNative(r.returnValue))
+        : undefined;
       return {
         sendTransactionResponse: { hash },
         getTransactionResponse: r,
         result,
       } as Awaited<ReturnType<AssembledTransaction<unknown>['signAndSend']>>;
     },
-    retry: (e) => {
-      const msg = String((e as Error)?.message ?? e);
-      return !wallets && (SEND_FAILED.test(msg) || STILL_PENDING.test(msg) || lost(e));
-    },
-    uncertain: (e) => {
-      const msg = String((e as Error)?.message ?? e);
-      return SEND_FAILED.test(msg) || STILL_PENDING.test(msg) || lost(e);
-    },
-    notFoundMeansDropped: (e) => SEND_FAILED.test(String((e as Error)?.message ?? e)),
+    retry: (e) => !wallets && isUncertainSendError(e),
     waits: [2000, 4000],
     pollWaits: [2000, 3000, 4000, 5000],
   });
   const status = sent.getTransactionResponse?.status;
   if (status === 'FAILED') throw new Error(t('The {fn} transaction failed on the ledger.', { fn }));
-  log.push({ fn, hash: sent.sendTransactionResponse!.hash, cpu });
+  const hash = sent.sendTransactionResponse!.hash;
+  if (!log.some((x) => x.hash === hash)) log.push({ fn, hash, cpu });
   save();
   return unwrap<T>(sent.result);
 }
 
 /** Build, (for Soroban) simulate, sign with every listed account and send plain operations. */
-export async function sendOps(fn: string, source: string, ops: ReturnType<typeof Operation.payment>[], signers: string[], log?: TxRecord[], soroban = false) {
-  const account = await server.getAccount(source);
-  const b = new TransactionBuilder(account, { fee: FEE, networkPassphrase: PASSPHRASE }).setTimeout(90);
-  for (const op of ops) b.addOperation(op);
-  let tx = b.build();
-  if (soroban) tx = await server.prepareTransaction(tx) as typeof tx;
-  let xdr = tx.toXDR();
-  // Local keys first, so a wallet always sees the final transaction.
-  for (const a of [...signers].sort((x, y) => Number(isWallet(x)) - Number(isWallet(y)))) xdr = await signXdr(xdr, a);
-  const signed = TransactionBuilder.fromXDR(xdr, PASSPHRASE);
-  const hash = hex(signed.hash());
-  const res = await server.sendTransaction(signed);
-  if (res.status === 'ERROR') {
-    const existing = await server.getTransaction(hash).catch(() => undefined);
-    if (existing?.status !== 'SUCCESS') throw new Error(t('Testnet refused the {fn} transaction.', { fn }));
-    log?.push({ fn, hash });
-    save();
-    return existing;
+export async function sendOps(fn: string, source: string, ops: ReturnType<typeof Operation.payment>[], signers: string[], log?: TxRecord[], soroban = false, actionKey = `ops:${source}:${fn}`) {
+  const wallets = signers.some(isWallet);
+  const outcome = await sendWithRecovery<{ hash: string; done: rpc.Api.GetTransactionResponse }>({
+    pending: pendingSlot(actionKey),
+    submit: async (recordPending) => {
+      const account = await server.getAccount(source);
+      const b = new TransactionBuilder(account, { fee: FEE, networkPassphrase: PASSPHRASE }).setTimeout(90);
+      for (const op of ops) b.addOperation(op);
+      let tx = b.build();
+      if (soroban) tx = await server.prepareTransaction(tx) as typeof tx;
+      let xdr = tx.toXDR();
+      // Local keys first, so a wallet always sees the final transaction.
+      for (const a of [...signers].sort((x, y) => Number(isWallet(x)) - Number(isWallet(y)))) xdr = await signXdr(xdr, a);
+      const signed = TransactionBuilder.fromXDR(xdr, PASSPHRASE);
+      const pending = pendingTxOf(signed);
+      const hash = pending?.hash ?? hex(signed.hash());
+      recordPending(pending ?? { hash });
+      const res = await server.sendTransaction(signed);
+      if (res.status !== 'PENDING') {
+        throw new Error(t('Testnet refused the {fn} transaction.', { fn }));
+      }
+      const txHash = res.hash || hash;
+      recordPending({ ...txBoundsOf(signed), hash: txHash });
+      const done = await server.pollTransaction(txHash, { attempts: 40, sleepStrategy: () => 1000 });
+      if (done.status !== 'SUCCESS' && done.status !== 'FAILED') {
+        throw new Error(`Waited 40 seconds for transaction to complete (${done.status}).`);
+      }
+      return { hash: txHash, done };
+    },
+    check: (hash) => server.getTransaction(hash),
+    onRecovered: (hash, resp) => ({ hash, done: resp as rpc.Api.GetTransactionResponse }),
+    retry: (e) => !wallets && isUncertainSendError(e),
+    waits: [2000, 4000],
+    pollWaits: [2000, 3000, 4000, 5000],
+  });
+  if (outcome.done.status !== 'SUCCESS') {
+    throw new Error(t('The {fn} transaction did not succeed ({status}).', { fn, status: outcome.done.status }));
   }
-  const done = await server.pollTransaction(res.hash, { attempts: 40, sleepStrategy: () => 1000 });
-  if (done.status !== 'SUCCESS') throw new Error(t('The {fn} transaction did not succeed ({status}).', { fn, status: done.status }));
-  log?.push({ fn, hash: res.hash });
+  if (log && !log.some((x) => x.hash === outcome.hash)) log.push({ fn, hash: outcome.hash });
   save();
-  return done;
+  return outcome.done;
 }
 
 export async function balance(token: string, who: string): Promise<bigint> {

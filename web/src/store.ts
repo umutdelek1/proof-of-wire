@@ -1,6 +1,7 @@
 // Demo state lives in this browser only (localStorage): throwaway testnet accounts, the
 // orders opened here and the receipts the demo bank signed for them.
 import type { Rail } from './config.ts';
+import type { PendingTx, PendingTxStore } from './patient.ts';
 
 export type TxRecord = { fn: string; hash: string; cpu?: number };
 export type Scenario = 'exact' | 'short' | 'third' | 'double' | 'pending';
@@ -25,7 +26,7 @@ export type Lab = {
   stage: number; admin: string; issuer: string; depositor: string; depositorSecret?: string; salt: string; sac?: string; mint?: string;
   account?: string; reference?: string; deposit?: Deposit; lastMinted?: Deposit; attempts: Attempt[]; redemption?: Redemption; txs: TxRecord[];
 };
-export type State = { session?: Session; orders: Order[]; lab?: Lab; theme: 'light' | 'dark'; lang?: 'en' | 'es' };
+export type State = { session?: Session; orders: Order[]; lab?: Lab; pending?: Record<string, PendingTx>; theme: 'light' | 'dark'; lang?: 'en' | 'es' };
 
 const KEY = 'proof-of-wire/v2'; // v2: references carry the contract's tag
 export const state: State = load();
@@ -52,7 +53,27 @@ export function save() {
   try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* private mode: keep going in memory */ }
   refresh();
 }
+export function pendingSlot(key: string): PendingTxStore {
+  return {
+    get: () => {
+      const p = state.pending;
+      return p && typeof p === 'object' && Object.hasOwn(p, key) ? p[key] : undefined;
+    },
+    set: (tx) => {
+      if (!state.pending || typeof state.pending !== 'object') state.pending = {};
+      state.pending[key] = tx;
+      save();
+    },
+    clear: () => {
+      if (state.pending && typeof state.pending === 'object' && Object.hasOwn(state.pending, key)) {
+        delete state.pending[key];
+        if (!Object.keys(state.pending).length) state.pending = undefined;
+        save();
+      }
+    },
+  };
+}
 export function reset() {
-  state.session = undefined; state.orders = []; state.lab = undefined;
+  state.session = undefined; state.orders = []; state.lab = undefined; state.pending = undefined;
   save();
 }

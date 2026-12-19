@@ -59,16 +59,15 @@ export async function launch() {
   if (l.stage === 3) {
     const instance = await server.getContractInstance(deployment.contracts.mint);
     if (instance.executable.type !== 'contractExecutableWasm') throw new Error(t('The recorded PoW Mint is missing on testnet.'));
+    const wasmHash = buf(instance.executable.value.value);
     const client = mint(deployment.contracts.mint, A); // only to reuse its signer
-    const tx = await Mint.deploy({
+    const deployed = await send<string | { options?: { contractId?: string } }>('deploy PoW Mint', () => Mint.deploy({
       admin: A,
       cfg: { sac: l.sac!, bond_token: s.usdc!, engine: deployment.contracts.engine, issuer: CFG.issuer, reserve_clabe: buf(new TextEncoder().encode(RESERVE)),
         sla: BigInt(CFG.sla), rate: RATE, daily_cap: BigInt(CFG.daily_cap) },
-    }, { wasmHash: buf(instance.executable.value.value), rpcUrl: RPC_URL, networkPassphrase: PASSPHRASE, publicKey: A, server,
-      signTransaction: client.options.signTransaction, fee: '100000', timeoutInSeconds: 90 });
-    const sent = await tx.signAndSend();
-    l.mint = sent.result.options.contractId;
-    l.txs.push({ fn: 'deploy PoW Mint', hash: sent.sendTransactionResponse!.hash });
+    }, { wasmHash, rpcUrl: RPC_URL, networkPassphrase: PASSPHRASE, publicKey: A, server,
+      signTransaction: client.options.signTransaction, fee: '100000', timeoutInSeconds: 90 }), M, l.txs, undefined, `lab:${A}:deploy-mint`);
+    l.mint = typeof deployed === 'string' ? deployed : deployed.options!.contractId!;
     next();
   }
   if (l.stage === 4) {
@@ -80,12 +79,12 @@ export async function launch() {
     next();
   }
   if (l.stage === 6) {
-    await send('post_bond', (o) => mint(l.mint!, A).post_bond({ from: A, amount: BOND }, o), M, l.txs);
+    await send('post_bond', (o) => mint(l.mint!, A).post_bond({ from: A, amount: BOND }, o), M, l.txs, undefined, `lab:${l.mint}:post_bond`);
     next();
   }
   if (l.stage === 7) {
     const payer_commit = buf(await commit(fromHex(l.salt), DEPOSITOR));
-    const id = await send<bigint>('open_account', (o) => mint(l.mint!, D).open_account({ user: D, payer_commit }, o), M, l.txs, A);
+    const id = await send<bigint>('open_account', (o) => mint(l.mint!, D).open_account({ user: D, payer_commit }, o), M, l.txs, A, `lab:${l.mint}:open_account`);
     l.reference = await readNew<string>((o) => mint(l.mint!).deposit_reference({ account: id }, o), M);
     l.account = String(id);
     next();
@@ -107,7 +106,7 @@ const args = (l: Lab, doc: Uint8Array, sig: Uint8Array) =>
 
 export async function mintDeposit() {
   const l = state.lab!, d = l.deposit!, A = addr(l.admin);
-  await send('mint', (o) => mint(l.mint!, A).mint(args(l, fromB64(d.doc), fromB64(d.sig)), o), M, l.txs);
+  await send('mint', (o) => mint(l.mint!, A).mint(args(l, fromB64(d.doc), fromB64(d.sig)), o), M, l.txs, undefined, `lab:${l.mint}:mint:${d.time}`);
   d.minted = true;
   l.lastMinted = d;
   save();
@@ -144,7 +143,7 @@ export async function attack(kind: keyof typeof ATTACKS) {
 
 export async function redeem(amount: string) {
   const l = state.lab!;
-  const rid = await send<bigint>('redeem', (o) => mint(l.mint!, l.depositor).redeem({ account: BigInt(l.account!), units: units(amount) }, o), M, l.txs);
+  const rid = await send<bigint>('redeem', (o) => mint(l.mint!, l.depositor).redeem({ account: BigInt(l.account!), units: units(amount) }, o), M, l.txs, undefined, `lab:${l.mint}:redeem`);
   const reference = await readNew<string>((o) => mint(l.mint!).payout_reference({ rid }, o), M);
   l.redemption = { rid: String(rid), reference, amount, paid: false };
   save();
@@ -154,7 +153,7 @@ export async function payout() {
   await syncClock().catch(() => {});
   const doc = cep({ time: now(), beneficiary: DEPOSITOR, payer: RESERVE, concepto: `RETIRO ${r.reference}`, monto: r.amount });
   const sig = await signCep((await bankKeys()).mx, doc);
-  await send('prove_payout', (o) => mint(l.mint!, A).prove_payout({ rid: BigInt(r.rid), key_id: fromHex(RAILS[0].keyId), msg: buf(doc), sig: buf(sig), salt: fromHex(l.salt) }, o), M, l.txs);
+  await send('prove_payout', (o) => mint(l.mint!, A).prove_payout({ rid: BigInt(r.rid), key_id: fromHex(RAILS[0].keyId), msg: buf(doc), sig: buf(sig), salt: fromHex(l.salt) }, o), M, l.txs, undefined, `lab:${l.mint}:prove_payout:${r.rid}`);
   r.paid = true;
   save();
 }

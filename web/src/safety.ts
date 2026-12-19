@@ -76,14 +76,43 @@ export function createOrderCache<T>(ended: (o: T) => boolean) {
 }
 
 export const ISSUER_TRUST_WARNING = m('Unrecognized token. Its issuer can freeze or claw back balances, and the contract cannot prevent it.');
+export const UNVERIFIED_TOKEN_WARNING = m('Token not verified yet. Checking this order’s token on-chain.');
 
 /** True only when `token` matches the deployment's known test USDC contract ID. */
 export function isKnownToken(token: string | undefined, knownToken: string): boolean {
   return Boolean(token) && Boolean(knownToken) && token === knownToken;
 }
 
-/** Returns the issuer trust warning key if `token` is not the deployment's known USDC, else undefined. */
+/**
+ * Returns the issuer trust warning key:
+ * - `undefined` only when `token` is verified to match `knownToken`
+ * - `UNVERIFIED_TOKEN_WARNING` when `token` is missing (`undefined`) on a legacy saved order
+ * - `ISSUER_TRUST_WARNING` when `token` is empty or does not match `knownToken`
+ */
 export function issuerTrustWarning(token: string | undefined, knownToken: string): string | undefined {
-  if (token === undefined) return undefined;
+  if (token === undefined) return UNVERIFIED_TOKEN_WARNING;
   return isKnownToken(token, knownToken) ? undefined : ISSUER_TRUST_WARNING;
+}
+
+export type SyncableOrder = { id: string; escrow: string; token?: string; chain: { status: string } };
+
+/**
+ * Decides whether a saved order needs a chain sync, and performs a one-time chain backfill
+ * for legacy terminal (`Released`/`Refunded`) orders that lack a stored `token`.
+ */
+export function createOrderSyncPolicy<O extends SyncableOrder>(isTerminal: (o: O) => boolean) {
+  const backfilled = new Set<string>();
+  const keyOf = (o: O) => `${o.escrow}:${o.id}`;
+  return {
+    shouldSync(o: O): boolean {
+      if (!isTerminal(o)) return true;
+      return o.token === undefined && !backfilled.has(keyOf(o));
+    },
+    async syncIfNeeded(o: O, runSync: (order: O) => Promise<void>): Promise<boolean> {
+      if (!this.shouldSync(o)) return false;
+      if (isTerminal(o) && o.token === undefined) backfilled.add(keyOf(o));
+      await runSync(o);
+      return true;
+    },
+  };
 }

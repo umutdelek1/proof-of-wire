@@ -55,7 +55,7 @@ export async function open(d: Draft): Promise<Order> {
   const id = await send<bigint>('open', async (o) => escrow(contract, seller).open({
     seller, token: s.usdc!, amount: units(d.usdc), minor: units(d.fiat, 2), rail: d.rail,
     payee_commit: buf(await commit(salt, R.seller)), deadline: BigInt(deadline), strict: false,
-  }, o), E, txs);
+  }, o), E, txs, undefined, `order:open:${contract}:${seller}`);
   const reference = await readNew<string>((o) => escrow(contract).reference({ id }, o), E);
   const order: Order = {
     id: String(id), reference, escrow: contract, token: s.usdc!, rail: d.rail, usdc: d.usdc, fiat: d.fiat, seller, buyer, salt: hex(salt), created: now(), txs, verdicts: [],
@@ -68,7 +68,7 @@ export async function open(d: Draft): Promise<Order> {
 
 const act = async (o: Order, fn: string, who: string, make: (c: ReturnType<typeof escrow>, opt: { fee: string; timeoutInSeconds: number }) => Promise<never>) => {
   // A late server may not have seen the step before this one: it answers NotFound or WrongState. Ask again.
-  await again(() => send(fn, (opt) => make(escrow(o.escrow, who), opt), E, o.txs), LEDGER_WAITS.slice(1, 3), late);
+  await again(() => send(fn, (opt) => make(escrow(o.escrow, who), opt), E, o.txs, undefined, `order:${o.escrow}:${o.id}:${fn}`), LEDGER_WAITS.slice(1, 3), late);
   await sync(o);
 };
 type Any = Promise<never>;

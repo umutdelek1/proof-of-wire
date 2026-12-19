@@ -12,7 +12,7 @@ import { unsafeHTML } from 'lit-html/directives/unsafe-html.js';
 import markSvg from '../../design/logos/pow-mark-on-dark.svg?raw';
 import { REPO, deployment } from './config.ts';
 import { job, run } from './job.ts';
-import { parseQueryParams, parseRoute } from './safety.ts';
+import { createOrderSyncPolicy, parseQueryParams, parseRoute } from './safety.ts';
 import { scrollbar } from './scrollbar.ts';
 import { sync, terminal } from './orders.ts';
 import { onChange, refresh, reset, save, state } from './store.ts';
@@ -79,13 +79,15 @@ function enter() {
   if (page === 'order') void poll(true);
   refresh();
 }
-/** Keep the open order's state and countdowns fresh. */
+const syncPolicy = createOrderSyncPolicy(terminal);
+
+/** Keep the open order's state and countdowns fresh (and backfill missing token once on legacy terminal orders). */
 async function poll(force = false) {
   const [page, id] = route();
   const o = page === 'order' ? state.orders.find((x) => x.id === id) : undefined;
   if (page === 'order' && !o) return document.hidden && !force ? undefined : look(id);
-  if (!o || terminal(o) || job.busy || (document.hidden && !force)) return;
-  await sync(o).catch(() => {});
+  if (!o || job.busy || (document.hidden && !force)) return;
+  await syncPolicy.syncIfNeeded(o, sync).catch(() => {});
 }
 setInterval(() => { if (route()[0] === 'order') refresh(); }, 1000);
 setInterval(poll, 5000);
