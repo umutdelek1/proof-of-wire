@@ -26,18 +26,19 @@ function facts(e: ChainEscrow): ChainOrder {
   };
 }
 /** Everything the contracts know about an order, for somebody who did not open it. */
-export type Looked = { chain: ChainOrder; rail: Rail; usdc: string; fiat: string; seller: string; buyer?: string; reference: string; proven: boolean };
+export type Looked = { chain: ChainOrder; token: string; rail: Rail; usdc: string; fiat: string; seller: string; buyer?: string; reference: string; proven: boolean };
 export async function lookUp(id: string): Promise<Looked> {
   const contract = deployment.contracts.escrow, e = await raw(contract, id), chain = facts(e);
   const [{ value: reference }, proven] = await Promise.all([
     simulate<string>((o) => escrow(contract).reference({ id: BigInt(id) }, o), E), chain.status === 'Released' && chain.claim_hash ? documentUsed(contract, chain.claim_hash) : false,
   ]);
   const plain = (v: bigint, d: number) => { const s = v.toString().padStart(d + 1, '0'); return `${s.slice(0, -d)}.${s.slice(-d)}`; };
-  return { chain, rail: e.rail as Rail, usdc: plain(BigInt(e.amount), 7), fiat: plain(BigInt(e.minor), 2), seller: e.seller, buyer: e.buyer, reference, proven };
+  return { chain, token: e.token, rail: e.rail as Rail, usdc: plain(BigInt(e.amount), 7), fiat: plain(BigInt(e.minor), 2), seller: e.seller, buyer: e.buyer, reference, proven };
 }
 export async function sync(o: Order) {
-  const next = facts(await readNew<ChainEscrow>((opt) => escrow(o.escrow).get({ id: BigInt(o.id) }, opt), E));
-  if (JSON.stringify(next) !== JSON.stringify(o.chain)) { o.chain = next; save(); }
+  const e = await readNew<ChainEscrow>((opt) => escrow(o.escrow).get({ id: BigInt(o.id) }, opt), E);
+  const next = facts(e);
+  if (JSON.stringify(next) !== JSON.stringify(o.chain) || o.token !== e.token) { o.chain = next; o.token = e.token; save(); }
 }
 
 export type Draft = { rail: Rail; usdc: string; fiat: string; walletRole: 'buyer' | 'seller'; demo?: boolean }; // demo: use the demo accounts even if a wallet is connected
@@ -57,7 +58,7 @@ export async function open(d: Draft): Promise<Order> {
   }, o), E, txs);
   const reference = await readNew<string>((o) => escrow(contract).reference({ id }, o), E);
   const order: Order = {
-    id: String(id), reference, escrow: contract, rail: d.rail, usdc: d.usdc, fiat: d.fiat, seller, buyer, salt: hex(salt), created: now(), txs, verdicts: [],
+    id: String(id), reference, escrow: contract, token: s.usdc!, rail: d.rail, usdc: d.usdc, fiat: d.fiat, seller, buyer, salt: hex(salt), created: now(), txs, verdicts: [],
     chain: { status: 'Open', taken_at: 0, claimed_at: 0, reveal_by: 0, deadline, challenged: false },
   };
   state.orders.unshift(order);
@@ -160,10 +161,11 @@ export function rules(rail: Rail, p: Facts, opt: { secret?: boolean } = {}): { t
 export function checklist(rail: Rail, p: Facts, verdict: { ok: boolean; code?: number; name?: string }): Check[] {
   const list = rules(rail, p);
   const at = verdict.ok ? list.length : list.findIndex((r) => r.codes.includes(verdict.code ?? -1));
-  if (at < 0) return [{ text: t('The contract refused this call'), why: '', ok: false, error: verdict.name, plain: t(ERROR_TEXT[verdict.name ?? ''] ?? '') }];
+  const plain = verdict.name && Object.hasOwn(ERROR_TEXT, verdict.name) ? t(ERROR_TEXT[verdict.name]) : '';
+  if (at < 0) return [{ text: t('The contract refused this call'), why: '', ok: false, error: verdict.name, plain }];
   return list.slice(0, verdict.ok ? undefined : at + 1).map((r, i) => (verdict.ok || i < at ? { ...r, ok: true }
-    : { ...r, ok: false, error: verdict.name, plain: t(ERROR_TEXT[verdict.name ?? ''] ?? '') }));
+    : { ...r, ok: false, error: verdict.name, plain }));
 }
 const STAMPS: Record<string, string> = { BadSignature: m('Forged'), WrongPayer: m('Wrong payer'), WrongAmount: m('Wrong amount'), NotSettled: m('Not settled'), MissingReference: m('Wrong reference'), TooLate: m('Too late') };
 export const stamp = (v?: { ok: boolean; name?: string }): Stamp | undefined =>
-  v && (v.ok ? { tone: 'verified', text: t('Verified') } : { tone: 'refused', text: t(STAMPS[v.name ?? ''] ?? 'Refused') });
+  v && (v.ok ? { tone: 'verified', text: t('Verified') } : { tone: 'refused', text: t(v.name && Object.hasOwn(STAMPS, v.name) ? STAMPS[v.name] : 'Refused') });

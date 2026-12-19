@@ -17,4 +17,11 @@
 
 **Demo bank keys.** `demo-bank/*.pem` are throwaway RSA keys that play a Mexican receiving bank and a UK bank on testnet only. They are public on purpose, so the web demo can sign fresh receipts live. They have no value anywhere else. The real issuers would be each receiving bank's CEP certificate key and each UK bank's Open Banking signing key.
 
+`bank.mjs` loads these PEM files and exits with an error if any key is missing instead of silently generating a replacement. To create missing demo keys intentionally, pass `--generate`:
+
+```bash
+node deploy/bank.mjs --generate                     # generate any missing default demo keys
+node deploy/bank.mjs --generate mx-demo-banxico     # generate a specific key
+```
+
 Run locally (needs stellar-cli 30+, Node 22, built WASM): `npm ci --prefix deploy && node deploy/run.mjs`.

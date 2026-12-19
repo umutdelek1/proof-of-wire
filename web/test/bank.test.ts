@@ -1,9 +1,13 @@
 // The browser bank must produce the very bytes deploy/bank.mjs produces (the ones already
 // accepted by the deployed contracts), and signatures that verify under the same keys.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 // @ts-ignore plain JS module without types
 import * as ref from '../../deploy/bank.mjs';
 import * as web from '../src/bank.ts';
@@ -43,4 +47,24 @@ test('keyId gives the ids PoW Engine derived on testnet', async () => {
   const d = JSON.parse(fs.readFileSync(new URL('../../deploy/testnet.json', import.meta.url), 'utf8'));
   for (const [file, k] of [['mx-demo-banxico', d.keys.mx_demo_banxico], ['gb-demo-bank', d.keys.gb_demo_bank]] as const)
     assert.equal(Buffer.from(await web.keyId(pem(file), k.scheme)).toString('hex'), k.key_id);
+});
+
+test('deploy/bank.mjs fails with non-zero exit and writes no files when PEM is missing', () => {
+  const script = fileURLToPath(new URL('../../deploy/bank.mjs', import.meta.url));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pow-bank-test-'));
+  try {
+    assert.throws(() => ref.bankKey('missing-key', { dir: tmp }), /--generate/);
+    assert.deepEqual(fs.readdirSync(tmp), []);
+
+    const res = spawnSync(process.execPath, [script, '--dir', tmp], { encoding: 'utf8' });
+    assert.notEqual(res.status, 0);
+    assert.match(res.stderr, /--generate/);
+    assert.deepEqual(fs.readdirSync(tmp), []);
+
+    const gen = spawnSync(process.execPath, [script, '--generate', '--dir', tmp, 'temp-key'], { encoding: 'utf8' });
+    assert.equal(gen.status, 0, gen.stderr);
+    assert.ok(fs.existsSync(path.join(tmp, 'temp-key.pem')));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });

@@ -98,6 +98,7 @@ export const es: Record<string, string> = {
   'The buyer never claimed the USDC.': 'El comprador nunca reclamó los USDC.', 'In dispute': 'En disputa', 'The buyer must show the bank’s receipt by {time}.': 'El comprador debe mostrar el comprobante del banco antes de las {time}.',
   'The buyer says they paid': 'El comprador dice que pagó', 'The seller can still challenge.': 'El vendedor todavía puede impugnar.', 'In progress': 'En curso', 'The contract holds the USDC.': 'El contrato retiene los USDC.',
   'Payment reference': 'Referencia del pago', 'Read from the contract just now, not from this site.': 'Leído del contrato ahora mismo, no de este sitio.', 'Open your own order': 'Abre tu propia orden', 'The buyer has not claimed yet': 'El comprador aún no ha reclamado',
+  'Unrecognized token. Its issuer can freeze or claw back balances, and the contract cannot prevent it.': 'Token no reconocido. Su emisor puede congelar o recuperar saldos (clawback), y el contrato no puede impedirlo.',
 
   // what the contract checks
   'Same document as claimed': 'El mismo documento reclamado', 'Settled by the bank': 'Liquidado por el banco', 'Settlement completed': 'Liquidación completada', 'Settlement in process': 'Liquidación en proceso',

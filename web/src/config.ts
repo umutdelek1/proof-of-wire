@@ -6,6 +6,7 @@ import { importBankKey, type BankKey } from './bank.ts';
 import { m } from './i18n.ts';
 
 export { deployment };
+export const KNOWN_USDC = deployment.contracts.usdc_sac;
 export const RPC_URL = deployment.rpc;
 export const HORIZON_URL = 'https://horizon-testnet.stellar.org';
 export const FRIENDBOT_URL = 'https://friendbot.stellar.org';

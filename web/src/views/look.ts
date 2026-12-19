@@ -2,24 +2,18 @@
 // Nothing here comes from the browser that made the order.
 import { html } from 'lit-html';
 import { ContractError } from '../chain.ts';
-import { EXPLORER, RAILS, deployment } from '../config.ts';
+import { EXPLORER, KNOWN_USDC, RAILS, deployment } from '../config.ts';
 import { lookUp, rules, type Looked } from '../orders.ts';
+import { createOrderCache, issuerTrustWarning } from '../safety.ts';
 import { refresh } from '../store.ts';
-import { amounts, clock, icon, link, pill, rail, receipt, stage, timeline, track, type Step } from '../ui.ts';
+import { amounts, clock, icon, link, notice, pill, rail, receipt, stage, timeline, track, type Step } from '../ui.ts';
 import { t } from '../i18n.ts';
 
-const seen: Record<string, Looked | 'missing' | 'unavailable' | 'reading'> = {};
 const ended = (o: Looked) => o.chain.status === 'Released' || o.chain.status === 'Refunded';
+const seen = createOrderCache<Looked>(ended);
 
-export async function look(id: string) {
-  const had = seen[id];
-  if (had === 'reading' || had === 'missing' || (typeof had === 'object' && ended(had))) return;
-  if (!/^\d{1,15}$/.test(id ?? '')) { seen[id] = 'missing'; return refresh(); }
-  if (typeof had !== 'object') { seen[id] = 'reading'; refresh(); }
-  try { seen[id] = await lookUp(id); } catch (e) {
-    if (typeof had !== 'object') seen[id] = e instanceof ContractError && e.contractName === 'NotFound' ? 'missing' : 'unavailable';
-  }
-  refresh();
+export async function look(id: string | undefined) {
+  await seen.load(id, lookUp, (e) => e instanceof ContractError && e.contractName === 'NotFound', refresh);
 }
 
 const head = (title: string, text: string) => stage(html`<div><a class="open" href="#/">${t('All orders')}</a><h1 class="display-l" tabindex="-1">${title}</h1></div><p>${text}</p>`);
@@ -35,12 +29,12 @@ function story(o: Looked): [title: string, text: string] {
   return [t('In progress'), t('The contract holds the USDC.')];
 }
 
-export function lookedOrder(id: string) {
-  const o = seen[id], title = t('Order {id}', { id });
+export function lookedOrder(id: string | undefined) {
+  const o = seen.get(id), title = t('Order {id}', { id: id ?? '' });
   if (!o || o === 'reading') return head(title, t('Reading the contract…'));
   if (o === 'missing') return head(t('Order not found'), t('The contract has no order with this number.'));
   if (o === 'unavailable') return head(title, t('Testnet is not answering right now.'));
-  const R = RAILS[o.rail], c = o.chain, [what, text] = story(o), over = ended(o);
+  const R = RAILS[o.rail], c = o.chain, [what, text] = story(o), over = ended(o), warn = issuerTrustWarning(o.token, KNOWN_USDC);
   // The chain cannot see the bank payment, so it is not a step here.
   const names = ['Open', ...(c.taken_at ? ['Taken'] : []), ...(c.claimed_at ? ['Claimed'] : []), ...(c.challenged ? ['Challenged'] : []), ...(o.proven ? ['Proven'] : []), ...(over ? [c.status] : [])];
   const steps: Step[] = names.map((name) => ({ name: t(name), state: 'done' }));
@@ -53,7 +47,7 @@ export function lookedOrder(id: string) {
     <div class="panel" data-theme="dark">${timeline(steps)}
     <div class="bench">
       <div class="col">
-        <section class="act" aria-live="polite"><h2 class="act__title">${what}</h2><p>${text}</p></section>
+        <section class="act" aria-live="polite"><h2 class="act__title">${what}</h2><p>${text}</p>${warn ? notice('pending', t(warn)) : ''}</section>
         ${track(o.usdc, c.status === 'Released' ? 'buyer' : c.status === 'Refunded' ? 'seller' : 'none', marks?.length ?? 0)}
         <section class="rules"><dl>${account(t('Seller'), o.seller)}${account(t('Buyer'), o.buyer)}
           <div><dt>${t('Payment reference')}</dt><dd>${o.reference}</dd></div></dl>

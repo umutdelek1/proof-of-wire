@@ -2,10 +2,10 @@ import { html, type TemplateResult } from 'lit-html';
 import { keyed } from 'lit-html/directives/keyed.js';
 import { isWallet, now } from '../chain.ts';
 import { dismiss, line, pilot, stop, total } from '../pilot.ts';
-import { RAILS } from '../config.ts';
+import { KNOWN_USDC, RAILS, WINDOW, deployment } from '../config.ts';
 import { feedback, job, run } from '../job.ts';
 import { SCENARIOS, askAccount, buyerBond, challenge, challengeBond, checklist, claim, confirm, finalize, pay, prove, stamp, take, terminal } from '../orders.ts';
-import { WINDOW, deployment } from '../config.ts';
+import { issuerTrustWarning } from '../safety.ts';
 import { refresh, state, type Order, type Scenario } from '../store.ts';
 import { amounts, button, checks, clock, countdown, fromUnits, icon, mask, money, notice, pill, rail, receipt, reveal, stage, timeline, track, type Step } from '../ui.ts';
 import { lookedOrder, shareLink } from './look.ts';
@@ -116,10 +116,10 @@ const band = (o: Order) => (pilot.id !== o.id ? '' : html`<div class="band" role
   <span class="chip">${t('{n} of {total}', { n: pilot.at + 1, total })}</span><p>${line()}</p>
   ${pilot.on ? button('secondary', t('Take over'), stop) : button('secondary', t('Close'), dismiss)}</div>`);
 
-export function order(id: string) {
+export function order(id: string | undefined) {
   const o = state.orders.find((x) => x.id === id);
   if (!o) return lookedOrder(id); // somebody else's: read it from the contract
-  const R = RAILS[o.rail], p = panel(o), last = o.verdicts.at(-1);
+  const R = RAILS[o.rail], p = panel(o), last = o.verdicts.at(-1), warn = issuerTrustWarning(o.token, KNOWN_USDC);
   return html`
     ${stage(html`
       ${band(o)}
@@ -130,6 +130,7 @@ export function order(id: string) {
         <div class="col"><section class="act" aria-live="polite">
             <div><h2 class="act__title">${p.title}</h2>${p.who ? html`<p class="body-s muted">${p.who}</p>` : ''}</div>
             <p>${p.text}</p>${p.extra ?? ''}
+            ${warn ? notice('pending', t(warn)) : ''}
             ${p.actions ? html`<div class="row">${p.actions}</div>` : ''}
             ${feedback()}
           </section>

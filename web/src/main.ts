@@ -12,6 +12,7 @@ import { unsafeHTML } from 'lit-html/directives/unsafe-html.js';
 import markSvg from '../../design/logos/pow-mark-on-dark.svg?raw';
 import { REPO, deployment } from './config.ts';
 import { job, run } from './job.ts';
+import { parseQueryParams, parseRoute } from './safety.ts';
 import { scrollbar } from './scrollbar.ts';
 import { sync, terminal } from './orders.ts';
 import { onChange, refresh, reset, save, state } from './store.ts';
@@ -32,7 +33,7 @@ import { lang, t } from './i18n.ts';
 const logo = unsafeHTML(markSvg.replace('<svg ', '<svg class="mark" aria-hidden="true" ').replace(/<title>.*<\/title>/, ''));
 
 const root = document.getElementById('app')!;
-const route = () => location.hash.replace(/^#\/?/, '').split('/');
+const route = () => parseRoute(location.hash);
 
 function view() {
   const [page, id] = route();
@@ -97,7 +98,7 @@ function arrive() {
   document.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
 }
 
-const theme = new URLSearchParams(location.search).get('theme');
+const theme = parseQueryParams(location.search).get('theme');
 if (theme === 'dark' || theme === 'light') state.theme = theme;
 onChange(draw);
 addEventListener('hashchange', () => {

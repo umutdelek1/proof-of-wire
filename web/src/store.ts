@@ -13,7 +13,7 @@ export type ChainOrder = {
   status: string; taken_at: number; claimed_at: number; reveal_by: number; deadline: number; claim_hash?: string; challenged: boolean;
 };
 export type Order = {
-  id: string; reference: string; escrow: string; rail: Rail; usdc: string; fiat: string; seller: string; buyer: string; salt: string; created: number;
+  id: string; reference: string; escrow: string; token?: string; rail: Rail; usdc: string; fiat: string; seller: string; buyer: string; salt: string; created: number;
   txs: TxRecord[]; payment?: Payment; verdicts: Verdict[]; chain: ChainOrder;
   asked?: { account: string; ok: boolean }; // the contract's answer to "does this order pay out for a transfer to this account?"
 };

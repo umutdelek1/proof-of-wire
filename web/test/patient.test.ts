@@ -4,7 +4,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import test from 'node:test';
 import { rpc } from '@stellar/stellar-sdk';
-import { again, late, lost, patient } from '../src/patient.ts';
+import { again, late, lost, patient, sendWithRecovery } from '../src/patient.ts';
 
 const none = [0, 0, 0];
 const fails = (n: number, e: unknown, then: unknown) => { let i = 0; return async () => { if (i++ < n) throw e; return then; }; };
@@ -45,4 +45,131 @@ test('a server that never answers does not hold the page: the request is dropped
     s.closeAllConnections();
     s.close();
   }
+});
+
+test('sendWithRecovery uses previous tx result when it already succeeded (no double submission)', async () => {
+  let submits = 0, checks = 0;
+  const out = await sendWithRecovery({
+    submit: async (recordHash) => {
+      submits++;
+      recordHash('tx-hash-1');
+      throw new Error('timeout of 12000ms exceeded');
+    },
+    check: async (hash) => {
+      checks++;
+      assert.equal(hash, 'tx-hash-1');
+      return { status: 'SUCCESS', result: 'order-42' };
+    },
+    waits: none,
+  });
+  assert.equal(out, 'order-42');
+  assert.equal(submits, 1);
+  assert.equal(checks, 1);
+});
+
+test('sendWithRecovery re-submits when previous tx confirmed FAILED', async () => {
+  let submits = 0, checks = 0;
+  const out = await sendWithRecovery({
+    submit: async (recordHash) => {
+      submits++;
+      if (submits === 1) {
+        recordHash('tx-hash-fail');
+        throw new Error('Failed to fetch');
+      }
+      recordHash('tx-hash-ok');
+      return 'second-ok';
+    },
+    check: async (hash) => {
+      checks++;
+      assert.equal(hash, 'tx-hash-fail');
+      return { status: 'FAILED' };
+    },
+    waits: none,
+  });
+  assert.equal(out, 'second-ok');
+  assert.equal(submits, 2);
+  assert.equal(checks, 1);
+});
+
+test('sendWithRecovery waits while previous tx is still pending, then uses its result', async () => {
+  let submits = 0;
+  const statuses = [{ status: 'PENDING' }, { status: 'NOT_FOUND' }, { status: 'SUCCESS', result: 'settled' }];
+  const out = await sendWithRecovery({
+    submit: async (recordHash) => {
+      submits++;
+      recordHash('tx-pending');
+      throw new Error('timeout');
+    },
+    check: async () => statuses.shift() ?? { status: 'PENDING' },
+    waits: none,
+    pollWaits: [0, 0, 0],
+  });
+  assert.equal(out, 'settled');
+  assert.equal(submits, 1);
+});
+
+test('sendWithRecovery never double-sends if previous tx remains pending', async () => {
+  let submits = 0;
+  await assert.rejects(sendWithRecovery({
+    submit: async (recordHash) => {
+      submits++;
+      recordHash('tx-stuck');
+      throw new Error('timeout');
+    },
+    check: async () => ({ status: 'PENDING' }),
+    waits: none,
+    pollWaits: [0, 0],
+  }), /timeout/);
+  assert.equal(submits, 1);
+});
+
+test('sendWithRecovery retries normally when failure occurs before a tx hash exists', async () => {
+  let submits = 0, checks = 0;
+  const out = await sendWithRecovery({
+    submit: async (recordHash) => {
+      submits++;
+      if (submits === 1) throw new Error('Failed to fetch');
+      recordHash('tx-after-retry');
+      return 'ok-no-prior-hash';
+    },
+    check: async () => { checks++; return { status: 'NOT_FOUND' }; },
+    waits: none,
+  });
+  assert.equal(out, 'ok-no-prior-hash');
+  assert.equal(submits, 2);
+  assert.equal(checks, 0);
+});
+
+test('sendWithRecovery does not double-send when status lookup itself fails with a network error', async () => {
+  let submits = 0, checks = 0;
+  await assert.rejects(sendWithRecovery({
+    submit: async (recordHash) => {
+      submits++;
+      recordHash('tx-uncertain');
+      throw new Error('timeout');
+    },
+    check: async () => {
+      checks++;
+      throw new Error('Network Error');
+    },
+    waits: [0, 0],
+  }), /Network Error/);
+  assert.equal(submits, 1);
+  assert.equal(checks, 3);
+});
+
+test('patient sendTransaction checks tx hash status before re-sending after a lost response', async () => {
+  let sends = 0, lookups = 0;
+  const tx = { hash: () => new Uint8Array([0xab, 0xcd]) };
+  const s = server({
+    sendTransaction: async () => { sends++; throw new Error('Failed to fetch'); },
+    getTransaction: async (hash: string) => {
+      lookups++;
+      assert.equal(hash, 'abcd');
+      return { status: 'SUCCESS' };
+    },
+  });
+  assert.deepEqual(await s.sendTransaction(tx), { status: 'PENDING', hash: 'abcd' });
+  assert.equal(sends, 1);
+  assert.equal(lookups, 1);
 });
