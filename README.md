@@ -224,10 +224,10 @@ whose minting can be handed to a contract.
 
 <!-- testnet:cost:start -->
 **CPU cost, measured on testnet:** proving a SPEI dispute used
-[28.6M CPU](deploy/TESTNET.md#escrow--mx-spei--seller-disputes-valid-receipt-revealed-released--released)—about
-26× the [1.09M CPU](deploy/TESTNET.md#escrow--mx-spei--optimistic-release-receipt-never-revealed--released)
-of an undisputed `finalize` (7.8× across the whole order, 32.8M vs 4.2M). A UK dispute took
-[50.5M CPU](deploy/TESTNET.md#escrow--uk-faster-payments--seller-disputes-bank-signed-response-revealed-released--released),
+[28.7M CPU](deploy/TESTNET.md#escrow--mx-spei--seller-disputes-valid-receipt-revealed-released--released)—about
+25× the [1.13M CPU](deploy/TESTNET.md#escrow--mx-spei--optimistic-release-receipt-never-revealed--released)
+of an undisputed `finalize` (7.7× across the whole order, 33.0M vs 4.3M). A UK dispute took
+[50.4M CPU](deploy/TESTNET.md#escrow--uk-faster-payments--seller-disputes-bank-signed-response-revealed-released--released),
 because the contract also reads the bank's JSON.
 <!-- testnet:cost:end -->
 
@@ -236,10 +236,10 @@ because the contract also reads the bank's JSON.
 <!-- testnet:contracts:start -->
 | Contract | Address |
 |---|---|
-| PoW Engine | [`CB7Z3552EN4TK2EADDPZ7X5FCIPUTQFARXD62ONGM6EOSXQALUUYUBUC`](https://stellar.expert/explorer/testnet/contract/CB7Z3552EN4TK2EADDPZ7X5FCIPUTQFARXD62ONGM6EOSXQALUUYUBUC) |
-| RSA verifier | [`CB6WTSTKY6A333GMBGIYFSMZOOFHKDNTBAKJQHHRJD3ZGLIDGWC2TJAU`](https://stellar.expert/explorer/testnet/contract/CB6WTSTKY6A333GMBGIYFSMZOOFHKDNTBAKJQHHRJD3ZGLIDGWC2TJAU) |
-| PoW Escrow | [`CBN7JADAALYQOAZBRIRATXDP635XAT6ITIFU4AEP6DLUWIXFCORDVXGT`](https://stellar.expert/explorer/testnet/contract/CBN7JADAALYQOAZBRIRATXDP635XAT6ITIFU4AEP6DLUWIXFCORDVXGT) |
-| PoW Mint | [`CCARQ5QS6JW7VM3IW64ZF7XJGBBFHQ2UEQABQEIKROA3B5ZDMFGWJBG5`](https://stellar.expert/explorer/testnet/contract/CCARQ5QS6JW7VM3IW64ZF7XJGBBFHQ2UEQABQEIKROA3B5ZDMFGWJBG5) |
+| PoW Engine | [`CDWB673X42L5JQFFHB33QQVD2LY237VQJDKVDBIKOLMYCM7AUFOP5645`](https://stellar.expert/explorer/testnet/contract/CDWB673X42L5JQFFHB33QQVD2LY237VQJDKVDBIKOLMYCM7AUFOP5645) |
+| RSA verifier | [`CCEL5A46EUNRZHI54MYXVRD6OM2NG3L7WX54YW2KMHENXO5G23PTEINJ`](https://stellar.expert/explorer/testnet/contract/CCEL5A46EUNRZHI54MYXVRD6OM2NG3L7WX54YW2KMHENXO5G23PTEINJ) |
+| PoW Escrow | [`CD2QELEBMNTAWFT3VKDOAB63T2BFKNWYGRNHGZHND2LKLAI2WWFOXQCA`](https://stellar.expert/explorer/testnet/contract/CD2QELEBMNTAWFT3VKDOAB63T2BFKNWYGRNHGZHND2LKLAI2WWFOXQCA) |
+| PoW Mint | [`CDU6AC6KJGATIK63O3VKTN4ECB2YRQFHEPPNABUZDA7ZZCNSQTHNI6WM`](https://stellar.expert/explorer/testnet/contract/CDU6AC6KJGATIK63O3VKTN4ECB2YRQFHEPPNABUZDA7ZZCNSQTHNI6WM) |
 <!-- testnet:contracts:end -->
 
 [`deploy/TESTNET.md`](deploy/TESTNET.md) links every transaction of the recorded run: four orders (released
