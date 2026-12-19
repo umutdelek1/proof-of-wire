@@ -24,7 +24,7 @@ export const txTable = (rows: AnyTx[], caption: string) => html`<div class="scro
   <caption class="skip">${caption}</caption>
   <thead><tr><th>${t('Call')}</th><th>${t('Transaction')}</th><th class="num">CPU</th></tr></thead>
   <tbody>${rows.map((r) => html`<tr><td><code>${r.fn}</code></td>
-    <td>${r.error ? html`${t('Refused')} <code>${r.error}</code>` : r.hash ? txLink(r.hash) : nothing}</td><td class="num">${cpuText(r.cpu)}</td></tr>`)}</tbody></table></div>`;
+    <td>${r.error ? html`${t('Refused')} <code>${r.error}</code>` : r.inferred ? t('Verified') : r.hash ? txLink(r.hash) : nothing}</td><td class="num">${cpuText(r.cpu)}</td></tr>`)}</tbody></table></div>`;
 
 type RawStep = { fn: string; ok: boolean; cpu_instructions?: number | null; tx?: string; error_name?: string | null; contract_error?: number | null };
 type RawFlow = { name: string; steps: RawStep[]; order_id?: number; reference?: string; final_status?: string };

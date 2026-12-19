@@ -9,7 +9,7 @@ import { pilot } from '../pilot.ts';
 import { wallet } from '../wallet.ts';
 import { t } from '../i18n.ts';
 
-const draft: Draft = { rail: 0, usdc: '300.00', fiat: RAILS[0].defaultFiat, walletRole: 'buyer' };
+let draft: Draft;
 const problem = (v: string, max: number) => (!/^\d{1,6}(\.\d{1,2})?$/.test(v) || Number(v) <= 0 ? t('Enter an amount like 300.00') : Number(v) > max ? t('The demo allows up to {max}', { max: max.toLocaleString('en-US') }) : '');
 
 const field = (id: string, label: string, unit: string, value: string, set: (v: string) => void, error: string) => html`
@@ -19,6 +19,14 @@ const field = (id: string, label: string, unit: string, value: string, set: (v: 
     <span class="body-s muted" id=${`${id}-e`}>${error}</span></label>`;
 
 export function newOrder() {
+  const params = new URLSearchParams(location.hash.split('?')[1]);
+  let id = params.get('draft');
+  if (!id || !/^[0-9a-f-]{36}$/.test(id)) {
+    id = crypto.randomUUID();
+    params.set('draft', id);
+    history.replaceState(history.state, '', `#/new?${params}`);
+  }
+  if (draft?.id !== id) draft = { id, rail: 0, usdc: '300.00', fiat: RAILS[0].defaultFiat, walletRole: 'buyer' };
   const R = RAILS[draft.rail];
   const bad = [problem(draft.usdc, 5000), problem(draft.fiat, 100000)];
   const pick = (r: Rail) => { draft.rail = r; draft.fiat = RAILS[r].defaultFiat; refresh(); };

@@ -6,10 +6,10 @@ import { REPO, deployment } from '../config.ts';
 import { t } from '../i18n.ts';
 import { refresh } from '../store.ts';
 import { button, hash, link } from '../ui.ts';
+import { exampleSource } from './build-source.ts';
 
-const code = source.split('// --- shown on the site: start\n')[1].split('\n// --- shown on the site: end')[0];
 /** What the button copies: the whole contract, so that it compiles as pasted. */
-const whole = source.replace(/\/\/ --- shown on the site: .*\n/g, '').split('\n#[cfg(test)]')[0];
+const { code, whole } = exampleSource(source);
 let copied = false;
 async function copy() {
   await navigator.clipboard?.writeText(whole).catch(() => {});

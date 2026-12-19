@@ -78,7 +78,7 @@ test('issuer trust warning triggers for unknown tokens and stays silent for know
   assert.ok(es[UNVERIFIED_TOKEN_WARNING], 'Spanish translation exists for unverified token warning');
 });
 
-test('legacy terminal orders without token backfill once from chain and never stay silent', async () => {
+test('legacy terminal orders deduplicate in-flight token reads and retry after a network error', async () => {
   const deployment = JSON.parse(fs.readFileSync(new URL('../../deploy/testnet.json', import.meta.url), 'utf8'));
   const knownUsdc: string = deployment.contracts.usdc_sac;
   const unknownToken = 'CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4';
@@ -104,13 +104,17 @@ test('legacy terminal orders without token backfill once from chain and never st
   assert.equal(await policy.syncIfNeeded(legacyKnown, async () => { calls++; }), false);
   assert.equal(calls, 2);
 
-  // 3) Legacy terminal order whose chain backfill fails -> stays unverified (never silent) and does not re-poll every tick
+  // A failed query releases the in-flight guard and keeps the warning visible.
   const legacyOffline: SyncableOrder = { id: '3', escrow: 'CESCROW', chain: { status: 'Released' } };
-  await assert.rejects(policy.syncIfNeeded(legacyOffline, async () => { calls++; throw new Error('offline'); }), /offline/);
+  let reject!: (reason: Error) => void;
+  const waiting = policy.syncIfNeeded(legacyOffline, () => new Promise<void>((_, fail) => { calls++; reject = fail; }));
+  assert.equal(await policy.syncIfNeeded(legacyOffline, async () => { calls++; }), false);
+  reject(new Error('offline'));
+  await assert.rejects(waiting, /offline/);
   assert.equal(calls, 3);
   assert.equal(issuerTrustWarning(legacyOffline.token, knownUsdc), UNVERIFIED_TOKEN_WARNING);
-  assert.equal(await policy.syncIfNeeded(legacyOffline, async () => { calls++; }), false);
-  assert.equal(calls, 3);
+  assert.equal(await policy.syncIfNeeded(legacyOffline, async (o) => { calls++; o.token = unknownToken; }), true);
+  assert.equal(issuerTrustWarning(legacyOffline.token, knownUsdc), ISSUER_TRUST_WARNING);
 
   // 4) Terminal order that already has a token skips sync; non-terminal order always syncs
   const modernDone: SyncableOrder = { id: '4', escrow: 'CESCROW', token: knownUsdc, chain: { status: 'Released' } };
@@ -118,5 +122,5 @@ test('legacy terminal orders without token backfill once from chain and never st
   const active: SyncableOrder = { id: '5', escrow: 'CESCROW', token: knownUsdc, chain: { status: 'Open' } };
   assert.equal(await policy.syncIfNeeded(active, async () => { calls++; }), true);
   assert.equal(await policy.syncIfNeeded(active, async () => { calls++; }), true);
-  assert.equal(calls, 5);
+  assert.equal(calls, 6);
 });

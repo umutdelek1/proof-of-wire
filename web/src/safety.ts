@@ -97,22 +97,20 @@ export function issuerTrustWarning(token: string | undefined, knownToken: string
 export type SyncableOrder = { id: string; escrow: string; token?: string; chain: { status: string } };
 
 /**
- * Decides whether a saved order needs a chain sync, and performs a one-time chain backfill
+ * Decides whether a saved order needs a chain sync, and backfills the token
  * for legacy terminal (`Released`/`Refunded`) orders that lack a stored `token`.
  */
 export function createOrderSyncPolicy<O extends SyncableOrder>(isTerminal: (o: O) => boolean) {
-  const backfilled = new Set<string>();
+  const inFlight = new Set<string>();
   const keyOf = (o: O) => `${o.escrow}:${o.id}`;
+  const shouldSync = (o: O) => !inFlight.has(keyOf(o)) && (!isTerminal(o) || o.token === undefined);
   return {
-    shouldSync(o: O): boolean {
-      if (!isTerminal(o)) return true;
-      return o.token === undefined && !backfilled.has(keyOf(o));
-    },
+    shouldSync,
     async syncIfNeeded(o: O, runSync: (order: O) => Promise<void>): Promise<boolean> {
-      if (!this.shouldSync(o)) return false;
-      if (isTerminal(o) && o.token === undefined) backfilled.add(keyOf(o));
-      await runSync(o);
-      return true;
+      if (!shouldSync(o)) return false;
+      const key = keyOf(o);
+      inFlight.add(key);
+      try { await runSync(o); return true; } finally { inFlight.delete(key); }
     },
   };
 }

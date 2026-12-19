@@ -1,13 +1,16 @@
 // Everything that touches Stellar testnet: accounts, the demo USDC, contract calls.
 import { Buffer } from 'buffer';
-import { Account, Asset, BASE_FEE, Contract, Keypair, Operation, TransactionBuilder, nativeToScVal, scValToNative, rpc } from '@stellar/stellar-sdk';
+import { Account, Asset, BASE_FEE, Contract, Keypair, Operation, TransactionBuilder, nativeToScVal, scValToNative, rpc, xdr } from '@stellar/stellar-sdk';
 import { basicNodeSigner, type AssembledTransaction } from '@stellar/stellar-sdk/contract';
 import { FRIENDBOT_URL, PASSPHRASE, RPC_URL, deployment } from './config.ts';
 import { Client as Engine, Errors as EngineErrors } from './contracts/engine/index.ts';
 import { Client as Escrow, Errors as EscrowErrors } from './contracts/escrow/index.ts';
 import { Client as Mint, Errors as MintErrors } from './contracts/mint/index.ts';
-import { pendingSlot, save, state, type Session, type TxRecord } from './store.ts';
-import { LEDGER_WAITS, PENDING_TX_MESSAGE, PendingTransactionError, RPC_TIMEOUT, again, isUncertainSendError, late, patient, pendingTxOf, sendWithRecovery, txBoundsOf } from './patient.ts';
+import { commitState, migratePending, refreshSavedState, save, state, type Session, type TxRecord } from './store.ts';
+import { LEDGER_WAITS, PENDING_TX_MESSAGE, PendingTransactionError, RPC_TIMEOUT, again, late, patient } from './patient.ts';
+import { INTENT_LIMIT, INTENT_STORAGE, MISSING_EXPIRY, UNKNOWN_TRANSACTION, createIntentJournal, type Receipt } from './intent.ts';
+import type { OrderIntent } from './orders.ts';
+import type { LabIntent } from './lab.ts';
 import { signWithWallet, wallet } from './wallet.ts';
 import { m, t } from './i18n.ts';
 
@@ -58,6 +61,7 @@ export function explain(e: unknown): string {
   if (e instanceof PendingTransactionError) return t(PENDING_TX_MESSAGE);
   const any = e as { message?: string; code?: number };
   const m = String(any?.message ?? e);
+  if ([INTENT_LIMIT, INTENT_STORAGE, MISSING_EXPIRY, UNKNOWN_TRANSACTION].some((message) => message === m)) return t(m);
   if (/declin|reject|denied|cancel|closed the modal/i.test(m)) return t('You declined it in your wallet. Nothing was sent.');
   if (/Failed to fetch|NetworkError|Load failed|timeout|timed out|ECONN/i.test(m)) return t('Stellar testnet did not answer. Check your connection and try again.');
   if (/Account not found/i.test(m)) return t('That account does not exist on testnet. Reset the demo accounts at the bottom of the page.');
@@ -81,7 +85,12 @@ async function signXdr(xdr: string, address: string): Promise<string> {
     return tx.toXDR();
   }
   if (wallet.address !== address) throw new Error(t('Connect the wallet that holds {who} to continue.', { who: `${address.slice(0, 4)}…${address.slice(-4)}` }));
-  return signWithWallet(xdr, address);
+  const signed = await signWithWallet(xdr, address);
+  const expected = TransactionBuilder.fromXDR(xdr, PASSPHRASE);
+  const actual = TransactionBuilder.fromXDR(signed, PASSPHRASE);
+  const inner = 'innerTransaction' in actual ? actual.innerTransaction : actual;
+  if (hex(inner.hash()) !== hex(expected.hash())) throw new Error(t('The wallet changed the transaction before signing.'));
+  return signed;
 }
 const options = (contractId: string, who?: string) => ({
   contractId, rpcUrl: RPC_URL, networkPassphrase: PASSPHRASE, server,
@@ -131,115 +140,129 @@ export const registeredKey = (id: string) => read<{ issuer: string; scheme: numb
 export const paysTo = (contractId: string, id: string, account: string, salt: string) => read<boolean>(contractId, 'pays_to', NAMES.escrow,
   nativeToScVal(BigInt(id), { type: 'u64' }), nativeToScVal(Buffer.from(account)), nativeToScVal(fromHex(salt)));
 
-/** Simulate, sign with the caller's key or wallet, send, and wait for the ledger. */
-export async function send<T>(fn: string, make: (o: typeof callOptions) => Promise<AssembledTransaction<unknown>>,
-  names: Record<number, { message: string }>, log: TxRecord[], cosigner?: string, actionKey = fn): Promise<T> {
-  // Persist the signed tx hash + validity bounds before sending so a timeout, dropped response,
-  // retry or page reload always resolves the previous tx first and never submits the same action twice.
-  let cpu: number | undefined, wallets = false;
-  let lastTx: AssembledTransaction<unknown> | undefined;
-  const sent = await sendWithRecovery({
-    pending: pendingSlot(actionKey),
-    submit: async (recordPending) => {
-      const s = await simulate<T>(make, names), tx = s.tx;
-      cpu = s.cpu;
-      lastTx = tx;
-      wallets = isWallet(tx.options.publicKey ?? '');
-      if (cosigner) {
-        const kp = localKey(cosigner)!;
-        await tx.signAuthEntries({ address: cosigner, signAuthEntry: basicNodeSigner(kp, PASSPHRASE).signAuthEntry });
-      }
-      await tx.sign();
-      const pending = pendingTxOf(tx.signed);
-      if (pending) recordPending(pending);
-      try {
-        return await tx.send({
-          onSubmitted: (r) => {
-            if (r?.hash) recordPending({ ...txBoundsOf(tx.signed), hash: r.hash });
-          },
-        });
-      } catch (e) {
-        const fallback = pendingTxOf(tx.signed);
-        if (fallback) recordPending(fallback);
-        throw e;
-      }
-    },
-    check: (hash) => server.getTransaction(hash),
-    onRecovered: (hash, resp) => {
-      const r = resp as rpc.Api.GetSuccessfulTransactionResponse;
-      const result = r.returnValue
-        ? (lastTx ? lastTx.options.parseResultXdr(r.returnValue) : scValToNative(r.returnValue))
-        : undefined;
-      return {
-        sendTransactionResponse: { hash },
-        getTransactionResponse: r,
-        result,
-      } as Awaited<ReturnType<AssembledTransaction<unknown>['signAndSend']>>;
-    },
-    retry: (e) => !wallets && isUncertainSendError(e),
-    waits: [2000, 4000],
-    pollWaits: [2000, 3000, 4000, 5000],
-  });
-  const status = sent.getTransactionResponse?.status;
-  if (status === 'FAILED') throw new Error(t('The {fn} transaction failed on the ledger.', { fn }));
-  const hash = sent.sendTransactionResponse!.hash;
-  if (!log.some((x) => x.hash === hash)) log.push({ fn, hash, cpu });
-  save();
-  return unwrap<T>(sent.result);
+type SessionIntent =
+  | { kind: 'legacy' }
+  | { kind: 'session'; fn: string; seller: string; buyer: string; stage: 2 | 3; token?: string }
+  | { kind: 'funding'; fn: string; wallet: string; token: string; fundingKey: string };
+type Action = (SessionIntent | OrderIntent | LabIntent) & {
+  operations?: { source: string; xdr: string[]; signers: string[]; soroban: boolean };
+};
+type Recorded = { tx: TxRecord; value: unknown; candidate?: string };
+type Handler = {
+  finish(input: Action, result: Recorded): Promise<unknown> | unknown;
+  verify?(input: Action, candidate?: string): Promise<Receipt | undefined>;
+};
+const handlers = new Map<Action['kind'], Handler>();
+export function registerIntent<K extends Action['kind']>(kind: K,
+  finish: (input: Extract<Action, { kind: K }>, result: Recorded) => Promise<unknown> | unknown,
+  verify?: (input: Extract<Action, { kind: K }>, candidate?: string) => Promise<Receipt | undefined>) {
+  handlers.set(kind, { finish: finish as Handler['finish'], verify: verify as Handler['verify'] });
 }
 
-/** Build, (for Soroban) simulate, sign with every listed account and send plain operations. */
-export async function sendOps(fn: string, source: string, ops: ReturnType<typeof Operation.payment>[], signers: string[], log?: TxRecord[], soroban = false, actionKey = `ops:${source}:${fn}`) {
-  const wallets = signers.some(isWallet);
-  const outcome = await sendWithRecovery<{ hash: string; done: rpc.Api.GetTransactionResponse }>({
-    pending: pendingSlot(actionKey),
-    submit: async (recordPending) => {
-      const account = await server.getAccount(source);
-      const b = new TransactionBuilder(account, { fee: FEE, networkPassphrase: PASSPHRASE }).setTimeout(90);
-      for (const op of ops) b.addOperation(op);
-      let tx = b.build();
-      if (soroban) tx = await server.prepareTransaction(tx) as typeof tx;
-      let xdr = tx.toXDR();
-      // Local keys first, so a wallet always sees the final transaction.
-      for (const a of [...signers].sort((x, y) => Number(isWallet(x)) - Number(isWallet(y)))) xdr = await signXdr(xdr, a);
-      const signed = TransactionBuilder.fromXDR(xdr, PASSPHRASE);
-      const pending = pendingTxOf(signed);
-      const hash = pending?.hash ?? hex(signed.hash());
-      recordPending(pending ?? { hash });
-      const res = await server.sendTransaction(signed);
-      if (res.status !== 'PENDING') {
-        throw new Error(t('Testnet refused the {fn} transaction.', { fn }));
-      }
-      const txHash = res.hash || hash;
-      recordPending({ ...txBoundsOf(signed), hash: txHash });
-      const done = await server.pollTransaction(txHash, { attempts: 40, sleepStrategy: () => 1000 });
-      if (done.status !== 'SUCCESS' && done.status !== 'FAILED') {
-        throw new Error(`Waited 40 seconds for transaction to complete (${done.status}).`);
-      }
-      return { hash: txHash, done };
-    },
-    check: (hash) => server.getTransaction(hash),
-    onRecovered: (hash, resp) => ({ hash, done: resp as rpc.Api.GetTransactionResponse }),
-    retry: (e) => !wallets && isUncertainSendError(e),
-    waits: [2000, 4000],
-    pollWaits: [2000, 3000, 4000, 5000],
-  });
-  if (outcome.done.status !== 'SUCCESS') {
-    throw new Error(t('The {fn} transaction did not succeed ({status}).', { fn, status: outcome.done.status }));
-  }
-  if (log && !log.some((x) => x.hash === outcome.hash)) log.push({ fn, hash: outcome.hash });
-  save();
-  return outcome.done;
+export function browserLock<T>(key: string, task: () => Promise<T>): Promise<T> {
+  return typeof navigator !== 'undefined' && navigator.locks
+    ? navigator.locks.request(key, () => task()) : task();
 }
 
-export async function balance(token: string, who: string): Promise<bigint> {
+const journal = createIntentJournal<Action>({
+  storage: () => localStorage,
+  lock: typeof navigator !== 'undefined' && navigator.locks
+    ? browserLock : undefined,
+  check: async (hash) => {
+    const response = await server.getTransaction(hash);
+    return { ...response, receipt: response.status === 'SUCCESS' ? { valueXdr: response.returnValue?.toXDR('base64'), ledger: response.ledger } : undefined };
+  },
+  submit: async (envelope) => { await server.sendTransaction(TransactionBuilder.fromXDR(envelope, PASSPHRASE)); },
+  finish: async (intent, receipt) => {
+    const handler = handlers.get(intent.input.kind);
+    if (!handler || !intent.signed || !('fn' in intent.input)) throw new Error(UNKNOWN_TRANSACTION);
+    const { fn } = intent.input;
+    const { hash, cpu, candidate } = intent.signed;
+    const recovered = !receipt.valueXdr && !receipt.resolvedId && candidate ? await handler.verify?.(intent.input, candidate) : undefined;
+    const value = receipt.valueXdr ? scValToNative(xdr.ScVal.fromXDR(receipt.valueXdr, 'base64')) : receipt.resolvedId ?? recovered?.resolvedId;
+    return browserLock('pow:save-intent-result', async () =>
+      handler.finish(intent.input, { tx: { fn, hash, cpu, action: intent.action, inferred: receipt.inferred, ledger: receipt.ledger }, value, candidate }));
+  },
+  verify: (intent) => handlers.get(intent.input.kind)?.verify?.(intent.input, intent.signed?.candidate) ?? Promise.resolve(undefined),
+});
+
+const importLegacy = () => migratePending((action, tx) => journal.importLegacy(action, tx, { kind: 'legacy' }));
+let reconciling: Promise<boolean> | undefined;
+export function reconcileIntents(onError: (e: unknown) => void, skip: () => boolean) {
+  return (reconciling ??= (async () => {
+    importLegacy();
+    return journal.reconcile(onError, skip);
+  })().catch((e) => { onError(e); return false; }).finally(() => { reconciling = undefined; }));
+}
+
+type SendOptions<T> = {
+  action: string; legacyAction?: string; cosigner?: string;
+  completed?: () => { value: T } | undefined;
+};
+function runIntent<T, I extends Exclude<Action, { kind: 'legacy' }>>(fn: string, options: SendOptions<T>, input: () => I | Promise<I>,
+  prepare: (input: I) => Promise<{ tx: ReturnType<typeof TransactionBuilder.fromXDR>; cpu?: number; candidate?: string }>) {
+  importLegacy();
+  return journal.run<T>(options.action, input, async (record) => {
+    const prepared = await prepare(record as I);
+    const sentAfter = Number((await server.getLatestLedger()).closeTime);
+    return { ...prepared, sentAfter };
+  }, {
+    legacyAction: options.legacyAction,
+    completed: () => { refreshSavedState(); return options.completed?.(); },
+    failed: () => new Error(t('The {fn} transaction failed on the ledger.', { fn })),
+  });
+}
+
+/** Prepare and sign from the intent's saved inputs. The journal handles submission and finalization. */
+export function send<T, I extends Exclude<Action, { kind: 'legacy' }>>(fn: string, options: SendOptions<T>, input: () => I | Promise<I>,
+  make: (input: I, o: typeof callOptions) => Promise<AssembledTransaction<unknown>>, names: Record<number, { message: string }>) {
+  return runIntent(fn, options, input, async (params) => {
+    const { tx, cpu } = await simulate((o) => make(params, o), names);
+    if (options.cosigner) {
+      const kp = localKey(options.cosigner);
+      if (!kp) throw new Error(t('Connect the wallet that holds {who} to continue.', { who: options.cosigner }));
+      await tx.signAuthEntries({ address: options.cosigner, signAuthEntry: basicNodeSigner(kp, PASSPHRASE).signAuthEntry });
+    }
+    await tx.sign();
+    const needsCandidate = params.kind === 'order.open' || params.kind === 'lab.open' || params.kind === 'lab.deploy';
+    const simulation = tx.simulation;
+    const result = needsCandidate && simulation && rpc.Api.isSimulationSuccess(simulation) && simulation.result
+      ? scValToNative(simulation.result.retval) : undefined;
+    const candidate = typeof result === 'bigint' || typeof result === 'string' ? String(result) : undefined;
+    return { tx: tx.signed!, cpu, candidate };
+  });
+}
+
+export function sendOps<I extends Exclude<Action, { kind: 'legacy' }>>(input: I, source: string,
+  ops: ReturnType<typeof Operation.payment>[], signers: string[], options: SendOptions<void>, soroban = false) {
+  return runIntent(input.fn, options, () => ({
+    ...input, operations: { source, signers, soroban, xdr: ops.map((op) => op.toXDR('base64')) },
+  }), async ({ operations: saved }) => {
+    const account = await server.getAccount(saved.source);
+    const b = new TransactionBuilder(account, { fee: FEE, networkPassphrase: PASSPHRASE }).setTimeout(90);
+    for (const op of saved.xdr) b.addOperation(xdr.Operation.fromXDR(op, 'base64'));
+    const raw = b.build();
+    const tx = saved.soroban ? await server.prepareTransaction(raw) : raw;
+    let envelope = tx.toXDR();
+    // The wallet sees the complete transaction after all the local signatures.
+    for (const a of [...saved.signers].sort((x, y) => Number(isWallet(x)) - Number(isWallet(y)))) envelope = await signXdr(envelope, a);
+    return { tx: TransactionBuilder.fromXDR(envelope, PASSPHRASE) };
+  });
+}
+
+export function logTransaction(log: TxRecord[], tx: TxRecord) {
+  if (!log.some((x) => x.hash === tx.hash)) log.push(tx);
+}
+
+async function tokenBalance(token: string, who: string) {
   const source = deployment.accounts['pow-deployer'];
   const tx = new TransactionBuilder(await server.getAccount(source), { fee: FEE, networkPassphrase: PASSPHRASE })
     .addOperation(new Contract(token).call('balance', nativeToScVal(who, { type: 'address' }))).setTimeout(30).build();
   const sim = await server.simulateTransaction(tx);
   if (!rpc.Api.isSimulationSuccess(sim) || !sim.result) throw new Error(t('Could not read the token balance.'));
-  return scValToNative(sim.result.retval) as bigint;
+  return { value: scValToNative(sim.result.retval) as bigint, ledger: sim.latestLedger };
 }
+export const balance = async (token: string, who: string) => (await tokenBalance(token, who)).value;
 
 // -------------------------------------------------- demo accounts and USDC
 export const usdcAsset = () => new Asset('USDC', addr(state.session!.issuer));
@@ -257,6 +280,19 @@ async function fund(address: string) {
 }
 
 export const SESSION_STEPS = [m('Fund a testnet account'), m('Create the seller, the buyer and demo USDC'), m('Deploy the USDC contract')];
+registerIntent('session', (input) => commitState((current) => {
+  const s = current.session;
+  if (s && addr(s.seller) === input.seller && s.stage < input.stage) {
+    s.stage = input.stage;
+    if (input.token) s.usdc = input.token;
+  }
+}), async ({ stage, buyer, token }) => {
+  if (stage === 2 && await exists(buyer)) return {};
+  if (stage === 3 && token && await server.getContractInstance(token)) return {};
+});
+registerIntent('funding', (input, { tx }) => commitState((current) => {
+  (current.funding ??= {})[input.fundingKey] = tx;
+}));
 let running: Promise<Session> | undefined;
 
 /**
@@ -264,41 +300,49 @@ let running: Promise<Session> | undefined;
  * here (not Circle's). Three transactions, resumable after a reload.
  */
 export function ensureSession(): Promise<Session> {
-  return (running ??= build().finally(() => { running = undefined; }));
+  return (running ??= browserLock('pow:demo-session', build).finally(() => { running = undefined; }));
 }
 async function build(): Promise<Session> {
+  refreshSavedState();
   let s = state.session;
   if (s && s.stage === 3 && await exists(addr(s.seller))) return s;
   if (!s || s.stage === 3) { // first visit, or testnet was reset since the last one
     s = state.session = { stage: 0, issuer: Keypair.random().secret(), seller: Keypair.random().secret(), buyer: Keypair.random().secret() };
-    save();
+    save(true);
   }
   const [I, S, B] = [addr(s.issuer), addr(s.seller), addr(s.buyer)];
   const usdc = usdcAsset();
   await syncClock();
   if (s.stage === 0) {
     if (!await exists(S)) await fund(S);
-    s.stage = 1; save();
+    s.stage = 1; save(true);
   }
   if (s.stage === 1) {
     if (!await exists(B)) {
-      await sendOps('create demo accounts', S, [
+      const fn = 'create demo accounts';
+      await sendOps({ kind: 'session', fn, seller: S, buyer: B, stage: 2 }, S, [
         Operation.createAccount({ destination: I, startingBalance: '50' }),
         Operation.createAccount({ destination: B, startingBalance: '3000' }),
         Operation.changeTrust({ asset: usdc }),
         Operation.changeTrust({ asset: usdc, source: B }),
         Operation.payment({ source: I, destination: S, asset: usdc, amount: '50000' }),
         Operation.payment({ source: I, destination: B, asset: usdc, amount: '50000' }),
-      ], [S, I, B]);
+      ], [S, I, B], { action: `ops:${S}:${fn}`, completed: () => state.session!.stage >= 2 ? { value: undefined } : undefined });
+    } else {
+      s.stage = 2; save(true);
     }
-    s.stage = 2; save();
   }
   if (s.stage === 2) {
-    s.usdc = usdc.contractId(PASSPHRASE);
-    if (!await server.getContractInstance(s.usdc).then(() => true, () => false)) {
-      await sendOps('deploy USDC contract', S, [Operation.createStellarAssetContract({ asset: usdc })], [S], undefined, true);
+    const token = usdc.contractId(PASSPHRASE);
+    if (!await contractExists(token)) {
+      const fn = 'deploy USDC contract';
+      await sendOps({ kind: 'session', fn, seller: S, buyer: B, stage: 3, token }, S,
+        [Operation.createStellarAssetContract({ asset: usdc })], [S], {
+          action: `ops:${S}:${fn}`, completed: () => state.session!.stage >= 3 ? { value: undefined } : undefined,
+        }, true);
+    } else {
+      s.usdc = token; s.stage = 3; save(true);
     }
-    s.stage = 3; save();
   }
   return s;
 }
@@ -307,12 +351,23 @@ async function build(): Promise<Session> {
 export async function equipWallet(address: string, need: bigint) {
   if (!isWallet(address)) return;
   if (!await exists(address)) await fund(address);
-  const has = await balance(state.session!.usdc!, address).catch(() => 0n);
-  if (has >= need) return;
   const usdc = usdcAsset(), issuer = addr(state.session!.issuer);
-  await sendOps('receive demo USDC', address, [
+  const token = usdc.contractId(PASSPHRASE), fundingKey = `${token}:${address}`;
+  const previous = state.funding?.[fundingKey], fn = 'receive demo USDC';
+  const observed = await tokenBalance(token, address);
+  if (observed.value >= need) return;
+  if (previous?.ledger && observed.ledger <= previous.ledger) throw new PendingTransactionError(previous.hash);
+  await sendOps({ kind: 'funding', fn, wallet: address, token, fundingKey }, address, [
     Operation.changeTrust({ asset: usdc }),
     Operation.payment({ source: issuer, destination: address, asset: usdc, amount: '50000' }),
-  ], [issuer, address]);
+  ], [issuer, address], {
+    action: `funding:${fundingKey}:${previous?.hash ?? 'first'}`, legacyAction: `ops:${address}:${fn}`,
+    completed: () => state.funding?.[fundingKey]?.hash !== previous?.hash ? { value: undefined } : undefined,
+  });
 }
 export { exists, sleep };
+
+async function contractExists(id: string) {
+  try { return !!await server.getContractInstance(id); }
+  catch (e) { if ((e as { code?: number })?.code === 404) return false; throw e; }
+}

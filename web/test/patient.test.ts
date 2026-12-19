@@ -5,50 +5,20 @@ import type { AddressInfo } from 'node:net';
 import test from 'node:test';
 import { Account, BASE_FEE, Keypair, Networks, Operation, SorobanDataBuilder, TransactionBuilder, nativeToScVal, rpc, scValToNative, xdr } from '@stellar/stellar-sdk';
 import { AssembledTransaction, basicNodeSigner } from '@stellar/stellar-sdk/contract';
-import { es } from '../src/es.ts';
+import { createIntentJournal, INTENT_PREFIX } from '../src/intent.ts';
+import { memoryStorage } from './memory-storage.ts';
 import {
   PENDING_TX_MESSAGE,
-  PendingTransactionError,
   again,
-  isUncertainSendError,
   late,
   lost,
   patient,
-  pendingTxOf,
-  sendWithRecovery,
-  txBoundsOf,
-  txExpired,
   txHashOf,
-  type PendingTx,
-  type PendingTxStore,
 } from '../src/patient.ts';
 
 const none = [0, 0, 0];
 const fails = (n: number, e: unknown, then: unknown) => { let i = 0; return async () => { if (i++ < n) throw e; return then; }; };
 const server = (o: Record<string, unknown>) => patient({ getAccount: async () => 1, getLatestLedger: async () => 1, getLedgerEntries: async () => 1, getTransaction: async () => 1, simulateTransaction: async () => 1, sendTransaction: async () => 1, ...o } as never, none) as Record<string, (...a: unknown[]) => Promise<{ status: string; hash?: string }>>;
-
-/** Simulates localStorage-backed PendingTxStore across page reloads via a serialized JSON blob. */
-function persistedStore(backing: { json: string | null }, key: string): PendingTxStore {
-  const read = (): Record<string, PendingTx> => {
-    try { return JSON.parse(backing.json ?? '{}'); } catch { return {}; }
-  };
-  return {
-    get: () => {
-      const m = read();
-      return Object.hasOwn(m, key) ? m[key] : undefined;
-    },
-    set: (tx) => {
-      const m = read();
-      m[key] = tx;
-      backing.json = JSON.stringify(m);
-    },
-    clear: () => {
-      const m = read();
-      delete m[key];
-      backing.json = Object.keys(m).length ? JSON.stringify(m) : null;
-    },
-  };
-}
 
 function makeAccountEntryXdr(kp: Keypair, seq = 100n): string {
   const entry = new xdr.AccountEntry({
@@ -124,153 +94,6 @@ test('a server that never answers does not hold the page: the request is dropped
   }
 });
 
-test('sendWithRecovery uses previous tx result when it already succeeded (no double submission)', async () => {
-  let submits = 0, checks = 0;
-  const out = await sendWithRecovery({
-    submit: async (recordHash) => {
-      submits++;
-      recordHash('tx-hash-1');
-      throw new Error('timeout of 12000ms exceeded');
-    },
-    check: async (hash) => {
-      checks++;
-      assert.equal(hash, 'tx-hash-1');
-      return { status: 'SUCCESS', result: 'order-42' };
-    },
-    waits: none,
-  });
-  assert.equal(out, 'order-42');
-  assert.equal(submits, 1);
-  assert.equal(checks, 1);
-});
-
-test('sendWithRecovery re-submits when previous tx confirmed FAILED', async () => {
-  let submits = 0, checks = 0;
-  const out = await sendWithRecovery({
-    submit: async (recordHash) => {
-      submits++;
-      if (submits === 1) {
-        recordHash('tx-hash-fail');
-        throw new Error('Failed to fetch');
-      }
-      recordHash('tx-hash-ok');
-      return 'second-ok';
-    },
-    check: async (hash) => {
-      checks++;
-      assert.equal(hash, 'tx-hash-fail');
-      return { status: 'FAILED' };
-    },
-    waits: none,
-  });
-  assert.equal(out, 'second-ok');
-  assert.equal(submits, 2);
-  assert.equal(checks, 1);
-});
-
-test('sendWithRecovery waits while previous tx is still pending, then uses its result', async () => {
-  let submits = 0;
-  const statuses = [{ status: 'PENDING' }, { status: 'NOT_FOUND' }, { status: 'SUCCESS', result: 'settled' }];
-  const out = await sendWithRecovery({
-    submit: async (recordHash) => {
-      submits++;
-      recordHash('tx-pending');
-      throw new Error('timeout');
-    },
-    check: async () => statuses.shift() ?? { status: 'PENDING' },
-    waits: none,
-    pollWaits: [0, 0, 0],
-  });
-  assert.equal(out, 'settled');
-  assert.equal(submits, 1);
-});
-
-test('sendWithRecovery never double-sends if previous tx remains pending', async () => {
-  let submits = 0;
-  await assert.rejects(
-    sendWithRecovery({
-      submit: async (recordHash) => {
-        submits++;
-        recordHash('tx-stuck');
-        throw new Error('timeout');
-      },
-      check: async () => ({ status: 'PENDING' }),
-      waits: none,
-      pollWaits: [0, 0],
-    }),
-    (e: unknown) => {
-      assert.ok(e instanceof PendingTransactionError);
-      assert.equal(e.hash, 'tx-stuck');
-      assert.equal(e.message, PENDING_TX_MESSAGE);
-      return true;
-    },
-  );
-  assert.equal(submits, 1);
-});
-
-test('sendWithRecovery retries normally when failure occurs before a tx hash exists', async () => {
-  let submits = 0, checks = 0;
-  const out = await sendWithRecovery({
-    submit: async (recordHash) => {
-      submits++;
-      if (submits === 1) throw new Error('Failed to fetch');
-      recordHash('tx-after-retry');
-      return 'ok-no-prior-hash';
-    },
-    check: async () => { checks++; return { status: 'NOT_FOUND' }; },
-    waits: none,
-  });
-  assert.equal(out, 'ok-no-prior-hash');
-  assert.equal(submits, 2);
-  assert.equal(checks, 0);
-});
-
-test('sendWithRecovery does not double-send when status lookup continuously fails with network errors', async () => {
-  const backing = { json: null as string | null };
-  const slot = persistedStore(backing, 'order:1:take');
-  let submits = 0, checks = 0;
-
-  await assert.rejects(
-    sendWithRecovery({
-      pending: slot,
-      submit: async (recordPending) => {
-        submits++;
-        recordPending({ hash: 'tx-uncertain', maxTime: 5000 });
-        throw new Error('timeout');
-      },
-      check: async () => {
-        checks++;
-        throw new Error('Network Error');
-      },
-      waits: [0, 0],
-    }),
-    (e: unknown) => {
-      assert.ok(e instanceof PendingTransactionError);
-      assert.equal(e.hash, 'tx-uncertain');
-      assert.equal(e.message, PENDING_TX_MESSAGE);
-      assert.match(String((e.cause as Error)?.message), /Network Error/);
-      return true;
-    },
-  );
-  assert.equal(submits, 1);
-  assert.equal(checks, 3);
-  assert.deepEqual(slot.get(), { hash: 'tx-uncertain', maxTime: 5000 });
-  assert.ok(es[PENDING_TX_MESSAGE], 'Spanish translation exists for pending tx warning');
-
-  // User clicks retry while status lookups still fail: still no new transaction sent
-  await assert.rejects(
-    sendWithRecovery({
-      pending: slot,
-      submit: async () => { submits++; return 'should-not-run'; },
-      check: async () => { checks++; throw new Error('Failed to fetch'); },
-      waits: [0, 0],
-    }),
-    (e: unknown) => e instanceof PendingTransactionError && e.hash === 'tx-uncertain',
-  );
-  assert.equal(submits, 1);
-  assert.equal(checks, 6);
-});
-
 test('patient sendTransaction checks tx hash status before re-sending after a lost response', async () => {
   let sends = 0, lookups = 0;
   const tx = { hash: () => new Uint8Array([0xab, 0xcd]) };
@@ -319,32 +142,7 @@ test('patient sendTransaction preserves uncertainty when retry after lost respon
   await assert.rejects(noHash.sendTransaction('opaque-tx'), /Failed to fetch/);
 });
 
-test('sendWithRecovery does not treat SendFailedError + unexpired NOT_FOUND as dropped', async () => {
-  let submits = 0;
-  const checks = [
-    { status: 'NOT_FOUND', latestLedgerCloseTime: 1990 },
-    { status: 'NOT_FOUND', latestLedgerCloseTime: 2000 }, // boundary: not yet strictly past maxTime
-    { status: 'SUCCESS', result: 'recovered-after-error' },
-  ];
-  const out = await sendWithRecovery({
-    submit: async (recordPending) => {
-      submits++;
-      recordPending({ hash: 'tx-1', maxTime: 2000 });
-      throw new Error('Sending the transaction to the network failed!');
-    },
-    check: async (hash) => {
-      assert.equal(hash, 'tx-1');
-      return checks.shift() ?? { status: 'NOT_FOUND', latestLedgerCloseTime: 2000 };
-    },
-    retry: isUncertainSendError,
-    waits: [0, 0],
-    pollWaits: [0, 0],
-  });
-  assert.equal(out, 'recovered-after-error');
-  assert.equal(submits, 1);
-});
-
-test('end-to-end SDK + patient RPC + sendWithRecovery: lost first send -> retry ERROR -> lagging NOT_FOUND -> SUCCESS sends only ONE hash', async () => {
+test('end-to-end SDK + patient RPC + intent journal: lost first send -> retry ERROR -> lagging NOT_FOUND -> SUCCESS sends only ONE hash', async () => {
   const kp = Keypair.random();
   const contractId = 'CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4';
   const accountEntryXdr = makeAccountEntryXdr(kp, 100n);
@@ -437,245 +235,38 @@ test('end-to-end SDK + patient RPC + sendWithRecovery: lost first send -> retry 
   try {
     const rpcUrl = `http://127.0.0.1:${(rpcHttp.address() as AddressInfo).port}`;
     const rpcServer = patient(new rpc.Server(rpcUrl, { allowHttp: true, timeout: 2000 }), [0, 0]);
-    const backing = { json: null as string | null };
-    const slot = persistedStore(backing, 'order:42:take');
+    const storage = memoryStorage();
     const signer = basicNodeSigner(kp, Networks.TESTNET);
-
     let submits = 0;
-    let lastTx: AssembledTransaction<bigint> | undefined;
-    const sent = await sendWithRecovery({
-      pending: slot,
-      submit: async (recordPending) => {
-        submits++;
-        const tx = await AssembledTransaction.build<bigint>({
-          contractId,
-          method: 'take',
-          args: [],
-          rpcUrl,
-          allowHttp: true,
-          networkPassphrase: Networks.TESTNET,
-          publicKey: kp.publicKey(),
-          signTransaction: signer.signTransaction,
-          server: rpcServer,
-          fee: BASE_FEE,
-          timeoutInSeconds: 5,
-          parseResultXdr: (v) => scValToNative(v as xdr.ScVal) as bigint,
-        });
-        lastTx = tx;
-        await tx.sign();
-        const pending = pendingTxOf(tx.signed);
-        assert.ok(pending?.hash);
-        assert.ok(pending.maxTime && pending.maxTime > nowSec);
-        recordPending(pending);
-        return await tx.send({
-          onSubmitted: (r) => {
-            if (r?.hash) recordPending({ ...txBoundsOf(tx.signed), hash: r.hash });
-          },
-        });
+    const journal = createIntentJournal({
+      storage: () => storage,
+      waits: [0, 0, 0],
+      check: async (hash) => {
+        const r = await rpcServer.getTransaction(hash);
+        return { ...r, receipt: r.status === 'SUCCESS' ? { valueXdr: r.returnValue?.toXDR('base64') } : undefined };
       },
-      check: (hash) => rpcServer.getTransaction(hash),
-      onRecovered: (hash, resp) => {
-        const r = resp as rpc.Api.GetSuccessfulTransactionResponse;
-        const result = r.returnValue && lastTx ? lastTx.options.parseResultXdr(r.returnValue) : undefined;
-        return { sendTransactionResponse: { hash }, getTransactionResponse: r, result } as never;
-      },
-      retry: isUncertainSendError,
-      waits: [0, 0],
-      pollWaits: [0, 0],
+      submit: async (envelope) => { await rpcServer.sendTransaction(TransactionBuilder.fromXDR(envelope, Networks.TESTNET)); },
+      finish: async (_, receipt) => scValToNative(xdr.ScVal.fromXDR(receipt.valueXdr!, 'base64')),
     });
+    const sent = await journal.run('order:42:take', () => ({ kind: 'take' }), async () => {
+      submits++;
+      const tx = await AssembledTransaction.build<bigint>({
+        contractId, method: 'take', args: [], rpcUrl, allowHttp: true, networkPassphrase: Networks.TESTNET,
+        publicKey: kp.publicKey(), signTransaction: signer.signTransaction, server: rpcServer,
+        fee: BASE_FEE, timeoutInSeconds: 5, parseResultXdr: (v) => scValToNative(v) as bigint,
+      });
+      await tx.sign();
+      return { tx: tx.signed!, sentAfter: nowSec };
+    }, { failed: () => new Error('failed') });
 
     assert.equal(submits, 1, 'must never build or submit a second transaction');
     assert.equal(sendCalls, 2, 'patient retried the exact same signed tx once after 503');
     assert.equal(submittedHashes.size, 1, 'ONLY ONE distinct transaction hash reached RPC');
     assert.equal(getTxCalls, 3, 'NOT_FOUND (patient) -> NOT_FOUND (lagging) -> SUCCESS');
-    assert.equal(sent.getTransactionResponse?.status, 'SUCCESS');
-    assert.equal(sent.result, 42n);
-    assert.equal(slot.get(), undefined, 'pending slot cleared after SUCCESS');
+    assert.equal(sent, 42n);
+    assert.equal(storage.getItem(INTENT_PREFIX + 'order:42:take'), null);
   } finally {
     rpcHttp.closeAllConnections();
     rpcHttp.close();
   }
-});
-
-test('persisted pending hash survives a page reload and resolves without sending a second tx', async () => {
-  const backing = { json: null as string | null };
-  const actionKey = 'order:C123:7:claim';
-  let firstSubmits = 0;
-
-  // Before reload: submit times out and polling still sees unexpired NOT_FOUND
-  await assert.rejects(
-    sendWithRecovery({
-      pending: persistedStore(backing, actionKey),
-      submit: async (recordPending) => {
-        firstSubmits++;
-        recordPending({ hash: 'tx-before-reload', maxTime: 2000 });
-        throw new Error('Waited 90 seconds for transaction to complete');
-      },
-      check: async (hash) => {
-        assert.equal(hash, 'tx-before-reload');
-        return { status: 'NOT_FOUND', latestLedgerCloseTime: 1950 };
-      },
-      retry: isUncertainSendError,
-      waits: [0, 0],
-      pollWaits: [0, 0],
-    }),
-    (e: unknown) => e instanceof PendingTransactionError && e.hash === 'tx-before-reload',
-  );
-  assert.equal(firstSubmits, 1);
-  assert.ok(backing.json && backing.json.includes('tx-before-reload'), 'pending tx persisted in storage');
-
-  // After page reload: fresh PendingTxStore reads from storage and resolves previous hash first
-  let secondSubmits = 0;
-  let checkedHash = '';
-  const recovered = await sendWithRecovery({
-    pending: persistedStore(backing, actionKey),
-    submit: async () => {
-      secondSubmits++;
-      return 'unexpected-second-tx';
-    },
-    check: async (hash) => {
-      checkedHash = hash;
-      return { status: 'SUCCESS', result: 'recovered-after-reload' };
-    },
-    waits: [0, 0],
-    pollWaits: [0, 0],
-  });
-  assert.equal(recovered, 'recovered-after-reload');
-  assert.equal(checkedHash, 'tx-before-reload');
-  assert.equal(secondSubmits, 0, 'zero new transactions created after reload');
-  assert.equal(persistedStore(backing, actionKey).get(), undefined, 'pending entry cleared once resolved');
-});
-
-test('sendOps-style flow preserves hash when pollTransaction fails and resolves on next attempt', async () => {
-  const kp = Keypair.random();
-  const backing = { json: null as string | null };
-  const actionKey = `ops:${kp.publicKey()}:create demo accounts`;
-  const submittedHashes = new Set<string>();
-  let phase: 'network-down' | 'recovered' = 'network-down';
-
-  const fakeRpc = patient({
-    getAccount: async () => new Account(kp.publicKey(), '50'),
-    getLatestLedger: async () => ({ sequence: 100 }),
-    getLedgerEntries: async () => ({ entries: [] }),
-    simulateTransaction: async () => ({}),
-    sendTransaction: async (signed: ReturnType<TransactionBuilder['build']>) => {
-      const hash = txHashOf(signed)!;
-      submittedHashes.add(hash);
-      return { status: 'PENDING', hash };
-    },
-    getTransaction: async (hash: string) => {
-      if (phase === 'network-down') throw new Error('Failed to fetch');
-      return { status: 'SUCCESS', txHash: hash };
-    },
-    pollTransaction: async () => {
-      throw new Error('Failed to fetch');
-    },
-  }, [0, 0]);
-
-  const runSendOps = () => sendWithRecovery({
-    pending: persistedStore(backing, actionKey),
-    submit: async (recordPending) => {
-      const account = await fakeRpc.getAccount();
-      const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase: Networks.TESTNET })
-        .addOperation(Operation.setOptions({}))
-        .setTimeout(90)
-        .build();
-      tx.sign(kp);
-      const pending = pendingTxOf(tx)!;
-      recordPending(pending);
-      const res = await fakeRpc.sendTransaction(tx);
-      if (res.status !== 'PENDING') throw new Error('refused');
-      const done = await fakeRpc.pollTransaction();
-      return { hash: pending.hash, done };
-    },
-    check: (hash) => fakeRpc.getTransaction(hash),
-    onRecovered: (hash, resp) => ({ hash, done: resp }),
-    retry: isUncertainSendError,
-    waits: [0, 0],
-    pollWaits: [0, 0],
-  });
-
-  // Attempt 1: pollTransaction + status lookups fail with network error -> hash stays persisted
-  await assert.rejects(runSendOps(), (e: unknown) => e instanceof PendingTransactionError);
-  assert.equal(submittedHashes.size, 1);
-  const stored = persistedStore(backing, actionKey).get();
-  assert.ok(stored?.hash && submittedHashes.has(stored.hash));
-  assert.ok(stored.maxTime && stored.maxTime > 0);
-
-  // Attempt 2 while network still down: still refuses to submit a second tx
-  await assert.rejects(runSendOps(), (e: unknown) => e instanceof PendingTransactionError);
-  assert.equal(submittedHashes.size, 1);
-
-  // Attempt 3 once RPC answers SUCCESS: recovers original hash with zero new submissions
-  phase = 'recovered';
-  const out = await runSendOps();
-  assert.equal(out.hash, stored.hash);
-  assert.equal((out.done as { status: string }).status, 'SUCCESS');
-  assert.equal(submittedHashes.size, 1);
-  assert.equal(persistedStore(backing, actionKey).get(), undefined);
-});
-
-test('txExpired and sendWithRecovery allow a new tx ONLY after maxTime or maxLedger has passed', async () => {
-  // Boundary checks
-  assert.equal(txExpired({ hash: 'h', maxTime: 1000 }, { latestLedgerCloseTime: 1000 }), false);
-  assert.equal(txExpired({ hash: 'h', maxTime: 1000 }, { latestLedgerCloseTime: 1001 }), true);
-  assert.equal(txExpired({ hash: 'h', maxTime: 1000 }, { latestLedgerCloseTime: '1001' }), true);
-  assert.equal(txExpired({ hash: 'h', maxLedger: 500 }, { latestLedger: 499 }), false);
-  assert.equal(txExpired({ hash: 'h', maxLedger: 500 }, { latestLedger: 500 }), true);
-  assert.equal(txExpired({ hash: 'h' }, { latestLedger: 999999, latestLedgerCloseTime: 9999999999 }), false);
-
-  // 1) timeBounds.maxTime expiry
-  const backing = { json: null as string | null };
-  const slot = persistedStore(backing, 'order:9:confirm');
-  slot.set({ hash: 'tx-old-time', maxTime: 1000 });
-
-  let submits = 0;
-  // Not expired yet (closeTime === maxTime): MUST NOT send a new tx
-  await assert.rejects(
-    sendWithRecovery({
-      pending: slot,
-      submit: async () => { submits++; return 'should-not-run'; },
-      check: async () => ({ status: 'NOT_FOUND', latestLedgerCloseTime: 1000 }),
-      waits: [0],
-      pollWaits: [0],
-    }),
-    (e: unknown) => e instanceof PendingTransactionError && e.hash === 'tx-old-time',
-  );
-  assert.equal(submits, 0);
-  assert.equal(slot.get()?.hash, 'tx-old-time');
-
-  // Now closeTime > maxTime: expired -> clears old pending and allows fresh tx
-  const fresh = await sendWithRecovery({
-    pending: slot,
-    submit: async (recordPending) => {
-      submits++;
-      recordPending({ hash: 'tx-fresh-after-time', maxTime: 2000 });
-      return 'fresh-ok';
-    },
-    check: async () => ({ status: 'NOT_FOUND', latestLedgerCloseTime: 1001 }),
-    waits: [0],
-    pollWaits: [0],
-  });
-  assert.equal(fresh, 'fresh-ok');
-  assert.equal(submits, 1);
-  assert.equal(slot.get(), undefined);
-
-  // 2) ledgerBounds.maxLedger expiry
-  const ledgerSlot = persistedStore(backing, 'order:10:challenge');
-  ledgerSlot.set({ hash: 'tx-old-ledger', maxLedger: 500 });
-  let ledgerSubmits = 0;
-  const freshLedger = await sendWithRecovery({
-    pending: ledgerSlot,
-    submit: async (recordPending) => {
-      ledgerSubmits++;
-      recordPending({ hash: 'tx-fresh-after-ledger', maxLedger: 600 });
-      return 'fresh-ledger-ok';
-    },
-    check: async () => ({ status: 'NOT_FOUND', latestLedger: 500 }),
-    waits: [0],
-    pollWaits: [0],
-  });
-  assert.equal(freshLedger, 'fresh-ledger-ok');
-  assert.equal(ledgerSubmits, 1);
-  assert.equal(ledgerSlot.get(), undefined);
 });

@@ -1,10 +1,11 @@
 // Order logic: what the buyer's bank signs, which contract rule each error belongs to, and
 // the actions on PoW Escrow. No DOM here.
 import { cep, commit, sha256, signCep, signPs256, ukPayment, type UkAccount } from './bank.ts';
-import { ContractError, NAMES, addr, b64, buf, documentUsed, ensureSession, equipWallet, escrow, fromB64, fromHex, hex, now, paysTo, randomSalt, readNew, send, simulate, sleep, syncClock, units } from './chain.ts';
+import { ContractError, NAMES, addr, b64, buf, documentUsed, ensureSession, equipWallet, escrow, fromB64, fromHex, hex, logTransaction, now, paysTo, randomSalt, readNew, registerIntent, send, simulate, sleep, syncClock, units } from './chain.ts';
 import { BUYER_BOND_BPS, CHALLENGE_BOND_BPS, ERROR_TEXT, RAILS, bankKeys, deployment, type Rail } from './config.ts';
 import type { Escrow as ChainEscrow } from './contracts/escrow/index.ts';
-import { save, state, type ChainOrder, type Order, type Payment, type Scenario } from './store.ts';
+import { commitState, save, state, type ChainOrder, type Order, type Payment, type Scenario } from './store.ts';
+import { UNKNOWN_TRANSACTION } from './intent.ts';
 import { clock, mask, money, type Check, type Row, type Stamp } from './ui.ts';
 import { LEDGER_WAITS, again, late } from './patient.ts';
 import { wallet } from './wallet.ts';
@@ -38,44 +39,113 @@ export async function lookUp(id: string): Promise<Looked> {
 export async function sync(o: Order) {
   const e = await readNew<ChainEscrow>((opt) => escrow(o.escrow).get({ id: BigInt(o.id) }, opt), E);
   const next = facts(e);
-  if (JSON.stringify(next) !== JSON.stringify(o.chain) || o.token !== e.token) { o.chain = next; o.token = e.token; save(); }
+  if (JSON.stringify(next) !== JSON.stringify(o.chain) || o.token !== e.token) {
+    commitState((current) => {
+      const saved = current.orders.find((x) => x.id === o.id && x.escrow === o.escrow);
+      if (saved) { saved.chain = next; saved.token = e.token; }
+    });
+  }
 }
 
-export type Draft = { rail: Rail; usdc: string; fiat: string; walletRole: 'buyer' | 'seller'; demo?: boolean }; // demo: use the demo accounts even if a wallet is connected
+export type Draft = { id: string; rail: Rail; usdc: string; fiat: string; walletRole: 'buyer' | 'seller'; demo?: boolean };
+type OpenIntent = {
+  kind: 'order.open'; fn: 'open'; draft: Draft; escrow: string; buyer: string; seller: string;
+  token: string; salt: string; payee: string; deadline: number; created: number; strict: boolean;
+};
+type OrderAction = {
+  kind: 'order.action'; fn: 'take' | 'claim' | 'confirm' | 'challenge' | 'finalize' | 'prove'; escrow: string; id: string; who: string;
+  payer?: string; salt?: string; docHash?: string; keyId?: string; doc?: string; sig?: string; forged?: boolean;
+};
+export type OrderIntent = OpenIntent | OrderAction;
 
-export async function open(d: Draft): Promise<Order> {
-  const s = await ensureSession();
-  const [S, B] = [addr(s.seller), addr(s.buyer)];
-  const mine = d.demo ? undefined : wallet.address;
-  const seller = mine && d.walletRole === 'seller' ? mine : S;
-  const buyer = mine && d.walletRole === 'buyer' ? mine : B;
-  if (mine) await equipWallet(mine, units(d.usdc) * 2n);
-  const salt = randomSalt(), R = RAILS[d.rail], contract = deployment.contracts.escrow, txs: Order['txs'] = [];
-  const deadline = now() + 3600;
-  const id = await send<bigint>('open', async (o) => escrow(contract, seller).open({
-    seller, token: s.usdc!, amount: units(d.usdc), minor: units(d.fiat, 2), rail: d.rail,
-    payee_commit: buf(await commit(salt, R.seller)), deadline: BigInt(deadline), strict: false,
-  }, o), E, txs, undefined, `order:open:${contract}:${seller}`);
-  const reference = await readNew<string>((o) => escrow(contract).reference({ id }, o), E);
+registerIntent('order.open', async (input, { tx, value }) => {
+  const { draft, escrow: contract, token, seller, buyer, salt, created, deadline } = input;
+  if (typeof value !== 'bigint' && typeof value !== 'string') throw new Error(UNKNOWN_TRANSACTION);
+  const id = String(value);
+  const reference = await readNew<string>((o) => escrow(contract).reference({ id: BigInt(id) }, o), E);
   const order: Order = {
-    id: String(id), reference, escrow: contract, token: s.usdc!, rail: d.rail, usdc: d.usdc, fiat: d.fiat, seller, buyer, salt: hex(salt), created: now(), txs, verdicts: [],
+    id, draftId: draft.id, reference, escrow: contract, token, rail: draft.rail, usdc: draft.usdc, fiat: draft.fiat,
+    seller, buyer, salt, created, txs: [tx], verdicts: [],
     chain: { status: 'Open', taken_at: 0, claimed_at: 0, reveal_by: 0, deadline, challenged: false },
   };
-  state.orders.unshift(order);
-  save();
-  return order;
+  return commitState((current) => {
+    const existing = current.orders.find((o) => o.escrow === contract && o.id === id);
+    if (existing) return existing;
+    current.orders.unshift(order);
+    return order;
+  });
+}, async (input, candidate) => {
+  if (!candidate) return;
+  const e = await raw(input.escrow, candidate);
+  if (e.seller === input.seller && e.token === input.token && Number(e.rail) === input.draft.rail &&
+      BigInt(e.amount) === units(input.draft.usdc) && BigInt(e.minor) === units(input.draft.fiat, 2) &&
+      Number(e.deadline) === input.deadline && await paysTo(input.escrow, candidate, input.payee, input.salt)) return { resolvedId: candidate };
+});
+
+export async function open(d: Draft): Promise<Order> {
+  const mine = d.demo ? undefined : wallet.address;
+  const contract = deployment.contracts.escrow, draft = { ...d };
+  const legacySeller = mine && d.walletRole === 'seller' ? mine : state.session && addr(state.session.seller);
+  return send<Order, OpenIntent>('open', {
+    action: `order:open:${contract}:draft:${d.id}`, legacyAction: legacySeller ? `order:open:${contract}:${legacySeller}` : undefined,
+    completed: () => {
+      const order = state.orders.find((o) => o.draftId === draft.id && o.escrow === contract);
+      return order && { value: order };
+    },
+  }, async () => {
+    const s = await ensureSession();
+    const seller = mine && draft.walletRole === 'seller' ? mine : addr(s.seller);
+    const buyer = mine && draft.walletRole === 'buyer' ? mine : addr(s.buyer);
+    if (mine) await equipWallet(mine, units(draft.usdc) * 2n);
+    const created = now();
+    return { kind: 'order.open', fn: 'open', draft, escrow: contract, buyer, seller, token: s.usdc!,
+      salt: hex(randomSalt()), payee: RAILS[draft.rail].seller, deadline: created + 3600, created, strict: false };
+  }, async (input, o) => escrow(input.escrow, input.seller).open({
+    seller: input.seller, token: input.token, amount: units(input.draft.usdc), minor: units(input.draft.fiat, 2), rail: input.draft.rail,
+    payee_commit: buf(await commit(fromHex(input.salt), input.payee)), deadline: BigInt(input.deadline), strict: input.strict,
+  }, o), E);
 }
 
-const act = async (o: Order, fn: string, who: string, make: (c: ReturnType<typeof escrow>, opt: { fee: string; timeoutInSeconds: number }) => Promise<never>) => {
-  // A late server may not have seen the step before this one: it answers NotFound or WrongState. Ask again.
-  await again(() => send(fn, (opt) => make(escrow(o.escrow, who), opt), E, o.txs, undefined, `order:${o.escrow}:${o.id}:${fn}`), LEDGER_WAITS.slice(1, 3), late);
-  await sync(o);
+registerIntent('order.action', async (input, { tx }) => {
+  const e = await readNew<ChainEscrow>((opt) => escrow(input.escrow).get({ id: BigInt(input.id) }, opt), E);
+  return commitState((current) => {
+    const order = current.orders.find((o) => o.escrow === input.escrow && o.id === input.id);
+    if (!order || order.txs.some((x) => x.hash === tx.hash)) return;
+    order.chain = facts(e);
+    order.token = e.token;
+    if (input.fn === 'prove') order.verdicts.push({ ok: true, forged: !!input.forged });
+    logTransaction(order.txs, tx);
+  });
+}, async (input) => {
+  const e = await raw(input.escrow, input.id);
+  const chain = facts(e);
+  if (input.fn === 'take' && e.buyer === input.who && e.payer_commit &&
+      hex(e.payer_commit) === hex(await commit(fromHex(input.salt!), input.payer!))) return {};
+  if (input.fn === 'claim' && chain.claim_hash === input.docHash) return {};
+  if (input.fn === 'challenge' && chain.challenged) return {};
+  if ((input.fn === 'confirm' || input.fn === 'finalize') && (chain.status === 'Released' || chain.status === 'Refunded')) return {};
+  if (input.fn === 'prove' && chain.status === 'Released' && chain.claim_hash === input.docHash &&
+      await documentUsed(input.escrow, input.docHash!)) return {};
+});
+
+const act = (o: Order, fn: OrderAction['fn'], who: string, extra: Partial<OrderAction> = {}) => {
+  const action = `order:${o.escrow}:${o.id}:${fn}`;
+  return again(() => send<void, OrderAction>(fn, {
+    action,
+    completed: () => state.orders.find((x) => x.id === o.id && x.escrow === o.escrow)?.txs.some((tx) => tx.action === action) ? { value: undefined } : undefined,
+  }, () => ({ ...extra, kind: 'order.action', fn, escrow: o.escrow, id: o.id, who }), async (i, opt) => {
+    const c = escrow(i.escrow, i.who), id = BigInt(i.id);
+    switch (i.fn) {
+      case 'take': return c.take({ id, buyer: i.who, payer_commit: buf(await commit(fromHex(i.salt!), i.payer!)) }, opt);
+      case 'claim': return c.claim({ id, cep_hash: fromHex(i.docHash!) }, opt);
+      case 'prove': return c.prove({ id, key_id: fromHex(i.keyId!), msg: fromB64(i.doc!), sig: fromB64(i.sig!), salt: fromHex(i.salt!) }, opt);
+      default: return c[i.fn]({ id }, opt);
+    }
+  }, E), LEDGER_WAITS.slice(1, 3), late);
 };
-type Any = Promise<never>;
 
 export async function take(o: Order) {
-  await act(o, 'take', o.buyer, async (c, opt) =>
-    c.take({ id: BigInt(o.id), buyer: o.buyer, payer_commit: buf(await commit(fromHex(o.salt), RAILS[o.rail].buyer)) }, opt) as unknown as Any);
+  await act(o, 'take', o.buyer, { salt: o.salt, payer: RAILS[o.rail].buyer });
   await askAccount(o, RAILS[o.rail].seller).catch(() => {}); // only advice; the order goes on without it
 }
 /** The order holds only a hash of the seller's account, so a careful buyer asks before paying. */
@@ -83,16 +153,16 @@ export async function askAccount(o: Order, account: string) {
   o.asked = { account, ok: await paysTo(o.escrow, o.id, account, o.salt) };
   save();
 }
-export const claim = (o: Order) => act(o, 'claim', o.buyer, (c, opt) => c.claim({ id: BigInt(o.id), cep_hash: fromHex(o.payment!.hash) }, opt) as unknown as Any);
-export const confirm = (o: Order) => act(o, 'confirm', o.seller, (c, opt) => c.confirm({ id: BigInt(o.id) }, opt) as unknown as Any);
-export const challenge = (o: Order) => act(o, 'challenge', o.seller, (c, opt) => c.challenge({ id: BigInt(o.id) }, opt) as unknown as Any);
+export const claim = (o: Order) => act(o, 'claim', o.buyer, { docHash: o.payment?.hash });
+export const confirm = (o: Order) => act(o, 'confirm', o.seller);
+export const challenge = (o: Order) => act(o, 'challenge', o.seller);
 
 /** Anyone may finalize; the demo seller's account pays the fee. Ledger time trails a few seconds. */
 export async function finalize(o: Order) {
   const who = addr((await ensureSession()).seller);
   for (let i = 0; ; i++) {
     try {
-      return await act(o, 'finalize', who, (c, opt) => c.finalize({ id: BigInt(o.id) }, opt) as unknown as Any);
+      return await act(o, 'finalize', who);
     } catch (e) {
       if (!(e instanceof ContractError && e.contractName === 'TooEarly') || i >= 5) throw e;
       await sleep(3000);
@@ -122,13 +192,12 @@ export async function prove(o: Order, forged: boolean) {
   const p = o.payment!, R = RAILS[o.rail], keys = await bankKeys(), doc = fromB64(p.doc);
   const sig = !forged ? fromB64(p.sig) : buf(o.rail === 0 ? await signCep(keys.rogue, new Uint8Array(doc)) : await signPs256(keys.rogue, new Uint8Array(doc)));
   try {
-    await act(o, 'prove', o.buyer, (c, opt) => c.prove({ id: BigInt(o.id), key_id: fromHex(R.keyId), msg: doc, sig, salt: fromHex(o.salt) }, opt) as unknown as Any);
-    o.verdicts.push({ ok: true, forged });
+    await act(o, 'prove', o.buyer, { keyId: R.keyId, doc: p.doc, sig: b64(sig), salt: o.salt, forged, docHash: p.hash });
   } catch (e) {
     if (!(e instanceof ContractError)) throw e;
     o.verdicts.push({ ok: false, forged, code: e.code, name: e.contractName });
+    save();
   }
-  save();
 }
 
 // ------------------------------------------------------------ what the contract checked
