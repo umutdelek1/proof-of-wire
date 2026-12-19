@@ -50,6 +50,8 @@ jobs:
       - name: Report (deploy/TESTNET.md + job summary)
         if: always()
         run: node deploy/report.mjs || true
+      - name: Sync README deployment blocks from deploy/testnet.json
+        run: node deploy/sync_readme.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -61,6 +63,6 @@ jobs:
           git checkout -- verifier/cepverify256.wasm
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add deploy/testnet.json deploy/TESTNET.md
+          git add deploy/testnet.json deploy/TESTNET.md README.md
           git commit -m "testnet: deployment record $(date -u +%Y-%m-%dT%H:%MZ)" || exit 0
           git pull --rebase origin main && git push origin HEAD:main
