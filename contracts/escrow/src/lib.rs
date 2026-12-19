@@ -459,18 +459,30 @@ impl PowEscrow {
         env.storage().persistent().get(&DataKey::Owed(to, token)).unwrap_or(0)
     }
 
-    /// Pull a pending payout after resolving whatever blocked the original transfer.
-    pub fn withdraw(env: Env, to: Address, token: Address) -> Result<i128, Error> {
+    /// Pull a pending payout (all of it with `None`, or a partial `Some(amount)`)
+    /// after resolving whatever blocked the original transfer.
+    pub fn withdraw(env: Env, to: Address, token: Address, amount: Option<i128>) -> Result<i128, Error> {
         to.require_auth();
         let k = DataKey::Owed(to.clone(), token.clone());
-        let amount: i128 = env.storage().persistent().get(&k).unwrap_or(0);
-        if amount <= 0 {
+        let pending: i128 = env.storage().persistent().get(&k).unwrap_or(0);
+        if pending <= 0 {
             return Err(Error::NothingOwed);
         }
-        env.storage().persistent().remove(&k);
-        token::TokenClient::new(&env, &token).transfer(&env.current_contract_address(), &to, &amount);
-        Withdrawn { to, token, amount }.publish(&env);
-        Ok(amount)
+        let send = match amount {
+            None => pending,
+            Some(a) if a > 0 && a <= pending => a,
+            Some(_) => return Err(Error::InvalidParams),
+        };
+        let rest = pending - send;
+        if rest == 0 {
+            env.storage().persistent().remove(&k);
+        } else {
+            env.storage().persistent().set(&k, &rest);
+            bump(&env, &k);
+        }
+        token::TokenClient::new(&env, &token).transfer(&env.current_contract_address(), &to, &send);
+        Withdrawn { to, token, amount: send }.publish(&env);
+        Ok(send)
     }
 
     /// Whether order `id` was released via a bank-signed document (`prove`).

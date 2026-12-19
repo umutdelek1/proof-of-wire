@@ -94,7 +94,7 @@ fn jws(t: u64, payer: &str, payee: &str, r: &str, minor: i128, status: &str) -> 
 #[test]
 fn z01_random_orders_never_lose_or_create_money() {
     let worlds: u64 = std::env::var("FUZZ").ok().and_then(|x| x.parse().ok()).unwrap_or(60);
-    let (mut calls, mut oks, mut released, mut refunded, mut proofs, mut deferred, mut withdraws) = (0, 0, 0, 0, 0, 0, 0);
+    let (mut calls, mut oks, mut released, mut refunded, mut proofs, mut deferred, mut withdraws, mut partial_withdraws) = (0, 0, 0, 0, 0, 0, 0, 0);
     for seed in 1..=worlds {
         let mut g = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
         let e = Env::new_with_config(EnvTestConfig { capture_snapshot_at_drop: false });
@@ -277,15 +277,32 @@ fn z01_random_orders_never_lose_or_create_money() {
                     } else {
                         (&buyer, b_auth, &mut owed_b, &mut mb)
                     };
-                    let raw = c.try_withdraw(who, &sac);
-                    let want = if *owed == 0 { Want::Err } else if !auth { Want::SacDeauth } else { Want::Ok };
+                    let req: Option<i128> = if *owed > 0 {
+                        match g.below(6) {
+                            0 => None,
+                            1 => Some(1),
+                            2 => Some((*owed / 2).max(1)),
+                            3 => Some(1 + g.below((*owed).min(u64::MAX as i128) as u64) as i128),
+                            4 => Some(*owed),
+                            _ => Some(*g.pick(&[0, -1, *owed + 1])),
+                        }
+                    } else {
+                        match g.below(3) { 0 => None, 1 => Some(0), _ => Some(1) }
+                    };
+                    let raw = c.try_withdraw(who, &sac, &req);
+                    let bad_amt = matches!(req, Some(a) if a <= 0 || a > *owed);
+                    let want = if *owed == 0 || bad_amt { Want::Err } else if !auth { Want::SacDeauth } else { Want::Ok };
                     if want == Want::Ok {
-                        assert_eq!(raw, Ok(Ok(*owed)), "seed {seed} withdraw amount mismatch");
-                        *bal += *owed;
-                        *owed = 0;
+                        let sent = req.unwrap_or(*owed);
+                        assert_eq!(raw, Ok(Ok(sent)), "seed {seed} withdraw amount mismatch");
+                        if sent < *owed { partial_withdraws += 1; }
+                        *bal += sent;
+                        *owed -= sent;
                         withdraws += 1;
-                    } else if want == Want::Err {
+                    } else if *owed == 0 {
                         assert_eq!(raw, Err(Ok(Error::NothingOwed)), "seed {seed} expected NothingOwed");
+                    } else if bad_amt {
+                        assert_eq!(raw, Err(Ok(Error::InvalidParams)), "seed {seed} expected InvalidParams");
                     }
                     (flat_in(raw.map(|x| x.map(|_| ()))), want)
                 }
@@ -310,14 +327,14 @@ fn z01_random_orders_never_lose_or_create_money() {
         for o in &os { let _ = c.try_finalize(&o.id); }
         admin.set_authorized(&seller, &true);
         admin.set_authorized(&buyer, &true);
-        if c.owed(&seller, &sac) > 0 { c.withdraw(&seller, &sac); }
-        if c.owed(&buyer, &sac) > 0 { c.withdraw(&buyer, &sac); }
+        if c.owed(&seller, &sac) > 0 { c.withdraw(&seller, &sac, &None); }
+        if c.owed(&buyer, &sac) > 0 { c.withdraw(&buyer, &sac, &None); }
         assert_eq!((c.owed(&seller, &sac), c.owed(&buyer, &sac)), (0, 0), "seed {seed}: owed left behind");
         assert_eq!(t.balance(&c.address), 0, "seed {seed}: tokens stuck");
         assert_eq!(t.balance(&seller) + t.balance(&buyer), 2 * START);
     }
-    std::println!("{calls} calls, {oks} accepted, {proofs} proofs, {released} released, {refunded} refunded, {deferred} deferred, {withdraws} withdraws");
-    assert!(released > 0 && refunded > 0 && proofs > 0 && deferred > 0 && withdraws > 0);
+    std::println!("{calls} calls, {oks} accepted, {proofs} proofs, {released} released, {refunded} refunded, {deferred} deferred, {withdraws} withdraws ({partial_withdraws} partial)");
+    assert!(released > 0 && refunded > 0 && proofs > 0 && deferred > 0 && withdraws > 0 && partial_withdraws > 0);
 }
 const MIN_BONDS: bool = true;
 

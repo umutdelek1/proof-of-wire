@@ -2,10 +2,17 @@
 //! Edge-case, pull-payment, error-code separation, and known-limit tests for `pow_escrow`.
 extern crate std;
 use super::*;
-use soroban_sdk::testutils::{Address as _, Events as _, IssuerFlags, Ledger, MockAuth, MockAuthInvoke};
+use soroban_sdk::testutils::storage::Persistent as _;
+use soroban_sdk::testutils::{Address as _, Events as _, IssuerFlags, Ledger, MockAuth, MockAuthInvoke, MuxedAddress as _};
 use soroban_sdk::token::{StellarAssetClient, TokenClient};
-use soroban_sdk::xdr::{ContractEventBody, ScVal};
-use soroban_sdk::{contract, contractimpl, Address, Env, InvokeError};
+use soroban_sdk::xdr::{
+    AccountEntry, AccountEntryExt, Asset, ContractEventBody, LedgerEntry, LedgerEntryData, LedgerEntryExt, LedgerKey,
+    LedgerKeyAccount, LedgerKeyTrustLine, ScAddress, ScVal, SequenceNumber, Thresholds, TrustLineAsset, TrustLineEntry,
+    TrustLineEntryExt, TrustLineFlags, VecM,
+};
+use soroban_sdk::{contract, contractimpl, Address, Env, InvokeError, MuxedAddress};
+use std::rc::Rc;
+use std::string::ToString as _;
 
 #[contract]
 struct TransferProbe;
@@ -65,6 +72,7 @@ struct E {
     c: PowEscrowClient<'static>,
     t: TokenClient<'static>,
     sac: StellarAssetClient<'static>,
+    asset: Asset,
     engine: pow_engine::PowEngineClient<'static>,
     seller: Address,
     buyer: Address,
@@ -88,6 +96,7 @@ fn world_with_flags(now: u64, flags: &[IssuerFlags]) -> E {
     for f in flags {
         sac_obj.issuer().set_flag(*f);
     }
+    let asset = sac_obj.asset();
     let sac_addr = sac_obj.address();
     let sac = StellarAssetClient::new(&e, &sac_addr);
     let (seller, buyer) = (Address::generate(&e), Address::generate(&e));
@@ -104,7 +113,7 @@ fn world_with_flags(now: u64, flags: &[IssuerFlags]) -> E {
     };
     let c = PowEscrowClient::new(&e, &e.register_at(&Address::from_str(&e, HERE), PowEscrow, (p,)));
     e.ledger().set_timestamp(now);
-    E { t: TokenClient::new(&e, &sac_addr), sac, c, engine, seller, buyer, mx, j, e }
+    E { t: TokenClient::new(&e, &sac_addr), sac, asset, c, engine, seller, buyer, mx, j, e }
 }
 
 impl E {
@@ -138,6 +147,66 @@ impl E {
     fn bal(&self, a: &Address) -> i128 {
         self.t.balance(a)
     }
+    fn has_owed_key(&self, who: &Address) -> bool {
+        self.e.as_contract(&self.c.address, || {
+            self.e.storage().persistent().has(&DataKey::Owed(who.clone(), self.t.address.clone()))
+        })
+    }
+    fn owed_ttl(&self, who: &Address) -> u32 {
+        self.e.as_contract(&self.c.address, || {
+            self.e.storage().persistent().get_ttl(&DataKey::Owed(who.clone(), self.t.address.clone()))
+        })
+    }
+    /// Creates a real classic Stellar account (`G...`) and a trustline for `self.asset` with `limit`.
+    fn classic_account_with_trustline(&self, limit: i64) -> Address {
+        let addr = MuxedAddress::generate(&self.e).address();
+        let account_id = match ScAddress::from(&addr) {
+            ScAddress::Account(id) => id,
+            other => panic!("expected classic account address, got {other:?}"),
+        };
+        let acc_key = LedgerKey::Account(LedgerKeyAccount { account_id: account_id.clone() });
+        let acc_entry = LedgerEntry {
+            last_modified_ledger_seq: 0,
+            data: LedgerEntryData::Account(AccountEntry {
+                account_id: account_id.clone(),
+                balance: 100_0000000,
+                seq_num: SequenceNumber(0),
+                num_sub_entries: 1,
+                inflation_dest: None,
+                flags: 0,
+                home_domain: Default::default(),
+                thresholds: Thresholds([1; 4]),
+                signers: VecM::default(),
+                ext: AccountEntryExt::V0,
+            }),
+            ext: LedgerEntryExt::V0,
+        };
+        self.e.host().add_ledger_entry(&Rc::new(acc_key), &Rc::new(acc_entry), None).unwrap();
+
+        let tl_asset = match self.asset.clone() {
+            Asset::Native => TrustLineAsset::Native,
+            Asset::CreditAlphanum4(a) => TrustLineAsset::CreditAlphanum4(a),
+            Asset::CreditAlphanum12(a) => TrustLineAsset::CreditAlphanum12(a),
+        };
+        let tl_key = LedgerKey::Trustline(LedgerKeyTrustLine {
+            account_id: account_id.clone(),
+            asset: tl_asset.clone(),
+        });
+        let tl_entry = LedgerEntry {
+            last_modified_ledger_seq: 0,
+            data: LedgerEntryData::Trustline(TrustLineEntry {
+                account_id,
+                asset: tl_asset,
+                balance: 0,
+                limit,
+                flags: TrustLineFlags::AuthorizedFlag as u32,
+                ext: TrustLineEntryExt::V0,
+            }),
+            ext: LedgerEntryExt::V0,
+        };
+        self.e.host().add_ledger_entry(&Rc::new(tl_key), &Rc::new(tl_entry), None).unwrap();
+        addr
+    }
     fn event_names(&self) -> std::vec::Vec<std::string::String> {
         self.e
             .events()
@@ -153,6 +222,26 @@ impl E {
                 }
             })
             .collect()
+    }
+    fn last_withdrawn_amount(&self) -> i128 {
+        let all = self.e.events().all().filter_by_contract(&self.c.address);
+        let ContractEventBody::V0(b) = &all.events().last().expect("no event").body;
+        match &b.topics[0] {
+            ScVal::Symbol(s) if s.0.to_utf8_string_lossy() == "withdrawn" => {}
+            o => panic!("expected withdrawn event, got {o:?}"),
+        }
+        match &b.data {
+            ScVal::Map(Some(m)) => m
+                .iter()
+                .find_map(|entry| match (&entry.key, &entry.val) {
+                    (ScVal::Symbol(k), ScVal::I128(p)) if k.0.to_utf8_string_lossy() == "amount" => {
+                        Some(((p.hi as i128) << 64) | (p.lo as i128))
+                    }
+                    _ => None,
+                })
+                .expect("missing amount in withdrawn event"),
+            o => panic!("unexpected event data: {o:?}"),
+        }
     }
 }
 
@@ -184,7 +273,7 @@ fn e01_deauthorized_buyer_settles_to_owed_and_withdraws_after_reauth() {
 
     // Re-authorize buyer -> withdraw pays the full owed balance and clears the record.
     w.sac.set_authorized(&w.buyer, &true);
-    assert_eq!(w.c.withdraw(&w.buyer, &w.t.address), AMT + BOND + CBOND);
+    assert_eq!(w.c.withdraw(&w.buyer, &w.t.address, &None), AMT + BOND + CBOND);
     assert_eq!(w.event_names(), std::vec!["withdrawn"]);
     assert_eq!(w.c.owed(&w.buyer, &w.t.address), 0);
     assert_eq!(w.bal(&w.buyer), 2 * AMT + CBOND);
@@ -200,7 +289,7 @@ fn e01_deauthorized_buyer_settles_to_owed_and_withdraws_after_reauth() {
     assert!(w.c.proven(&id));
     assert_eq!(w.c.owed(&w.buyer, &w.t.address), AMT + BOND);
     w.sac.set_authorized(&w.buyer, &true);
-    assert_eq!(w.c.withdraw(&w.buyer, &w.t.address), AMT + BOND);
+    assert_eq!(w.c.withdraw(&w.buyer, &w.t.address, &None), AMT + BOND);
     assert_eq!(w.bal(&w.buyer), 2 * AMT);
     assert_eq!(w.bal(&w.c.address), 0);
 
@@ -213,7 +302,7 @@ fn e01_deauthorized_buyer_settles_to_owed_and_withdraws_after_reauth() {
     assert!(!w.c.proven(&id));
     assert_eq!(w.c.owed(&w.buyer, &w.t.address), AMT + BOND);
     w.sac.set_authorized(&w.buyer, &true);
-    assert_eq!(w.c.withdraw(&w.buyer, &w.t.address), AMT + BOND);
+    assert_eq!(w.c.withdraw(&w.buyer, &w.t.address, &None), AMT + BOND);
     assert_eq!(w.bal(&w.buyer), 2 * AMT);
     assert_eq!(w.bal(&w.c.address), 0);
 
@@ -227,7 +316,7 @@ fn e01_deauthorized_buyer_settles_to_owed_and_withdraws_after_reauth() {
     assert!(!w.c.proven(&id));
     assert_eq!(w.c.owed(&w.buyer, &w.t.address), AMT + BOND);
     w.sac.set_authorized(&w.buyer, &true);
-    assert_eq!(w.c.withdraw(&w.buyer, &w.t.address), AMT + BOND);
+    assert_eq!(w.c.withdraw(&w.buyer, &w.t.address, &None), AMT + BOND);
     assert_eq!(w.bal(&w.buyer), 2 * AMT);
     assert_eq!(w.bal(&w.c.address), 0);
 }
@@ -273,7 +362,7 @@ fn e02_clawback_shortfall_distinguished_from_contract_errors() {
 
     // Attempting to withdraw more than the contract holds fails with SAC BalanceError (10),
     // which is distinct from PowEscrow::Error::PaymentBeforeTake (110), and preserves the owed balance.
-    let w_res = w.c.try_withdraw(&w.buyer, &w.t.address);
+    let w_res = w.c.try_withdraw(&w.buyer, &w.t.address, &None);
     assert_eq!(w_res, Err(Err(InvokeError::Contract(10))));
     assert_ne!(w_res, Err(Ok(Error::PaymentBeforeTake)));
     assert_eq!(w.c.owed(&w.buyer, &w.t.address), AMT + BOND);
@@ -377,25 +466,41 @@ fn withdraw_requires_recipient_auth_only() {
     assert_eq!(w.c.owed(&w.buyer, &w.t.address), AMT + BOND);
     w.sac.set_authorized(&w.buyer, &true);
 
-    // Clear mock_all_auths and verify real auth enforcement.
+    let part = 40_0000000i128;
+
+    // Clear mock_all_auths and verify real auth enforcement for both full and partial calls.
     w.e.set_auths(&[]);
-    assert!(w.c.try_withdraw(&w.buyer, &w.t.address).is_err());
+    assert!(w.c.try_withdraw(&w.buyer, &w.t.address, &None).is_err());
+    assert!(w.c.try_withdraw(&w.buyer, &w.t.address, &Some(part)).is_err());
     assert_eq!(w.c.owed(&w.buyer, &w.t.address), AMT + BOND);
 
-    // Another address signing for buyer's withdrawal is rejected.
-    let inv = MockAuthInvoke {
+    // Another address signing for buyer's full or partial withdrawal is rejected.
+    let inv_full = MockAuthInvoke {
         contract: &w.c.address,
         fn_name: "withdraw",
-        args: (w.buyer.clone(), w.t.address.clone()).into_val(&w.e),
+        args: (w.buyer.clone(), w.t.address.clone(), None::<i128>).into_val(&w.e),
         sub_invokes: &[],
     };
-    let seller_sig = MockAuth { address: &w.seller, invoke: &inv };
-    assert!(w.c.mock_auths(&[seller_sig]).try_withdraw(&w.buyer, &w.t.address).is_err());
+    let seller_full = MockAuth { address: &w.seller, invoke: &inv_full };
+    assert!(w.c.mock_auths(&[seller_full]).try_withdraw(&w.buyer, &w.t.address, &None).is_err());
+
+    let inv_part = MockAuthInvoke {
+        contract: &w.c.address,
+        fn_name: "withdraw",
+        args: (w.buyer.clone(), w.t.address.clone(), Some(part)).into_val(&w.e),
+        sub_invokes: &[],
+    };
+    let seller_part = MockAuth { address: &w.seller, invoke: &inv_part };
+    assert!(w.c.mock_auths(&[seller_part]).try_withdraw(&w.buyer, &w.t.address, &Some(part)).is_err());
     assert_eq!(w.c.owed(&w.buyer, &w.t.address), AMT + BOND);
 
-    // Recipient's own auth succeeds.
-    let buyer_sig = MockAuth { address: &w.buyer, invoke: &inv };
-    assert_eq!(w.c.mock_auths(&[buyer_sig]).try_withdraw(&w.buyer, &w.t.address), Ok(Ok(AMT + BOND)));
+    // Recipient's own auth succeeds for partial withdrawal, then full withdrawal of remainder.
+    let buyer_part = MockAuth { address: &w.buyer, invoke: &inv_part };
+    assert_eq!(w.c.mock_auths(&[buyer_part]).try_withdraw(&w.buyer, &w.t.address, &Some(part)), Ok(Ok(part)));
+    assert_eq!(w.c.owed(&w.buyer, &w.t.address), AMT + BOND - part);
+
+    let buyer_full = MockAuth { address: &w.buyer, invoke: &inv_full };
+    assert_eq!(w.c.mock_auths(&[buyer_full]).try_withdraw(&w.buyer, &w.t.address, &None), Ok(Ok(AMT + BOND - part)));
     assert_eq!(w.c.owed(&w.buyer, &w.t.address), 0);
     assert_eq!(w.bal(&w.buyer), 2 * AMT);
 }
@@ -404,15 +509,15 @@ fn withdraw_requires_recipient_auth_only() {
 fn withdraw_twice_returns_nothing_owed() {
     let w = world_with_flags(T_OPEN, &[IssuerFlags::RevocableFlag]);
     assert_eq!(w.c.owed(&w.buyer, &w.t.address), 0);
-    assert_eq!(w.c.try_withdraw(&w.buyer, &w.t.address), Err(Ok(Error::NothingOwed)));
+    assert_eq!(w.c.try_withdraw(&w.buyer, &w.t.address, &None), Err(Ok(Error::NothingOwed)));
 
     let id = w.claimed("plain");
     w.sac.set_authorized(&w.buyer, &false);
     w.c.confirm(&id);
     w.sac.set_authorized(&w.buyer, &true);
 
-    assert_eq!(w.c.try_withdraw(&w.buyer, &w.t.address), Ok(Ok(AMT + BOND)));
-    assert_eq!(w.c.try_withdraw(&w.buyer, &w.t.address), Err(Ok(Error::NothingOwed)));
+    assert_eq!(w.c.try_withdraw(&w.buyer, &w.t.address, &None), Ok(Ok(AMT + BOND)));
+    assert_eq!(w.c.try_withdraw(&w.buyer, &w.t.address, &None), Err(Ok(Error::NothingOwed)));
 }
 
 #[test]
@@ -426,7 +531,7 @@ fn deauthorized_seller_settlements_record_owed_and_withdraw_after_reauth() {
     assert_eq!(w.c.get(&id).status, Status::Refunded);
     assert_eq!(w.c.owed(&w.seller, &w.t.address), AMT);
     w.sac.set_authorized(&w.seller, &true);
-    assert_eq!(w.c.withdraw(&w.seller, &w.t.address), AMT);
+    assert_eq!(w.c.withdraw(&w.seller, &w.t.address, &None), AMT);
     assert_eq!(w.bal(&w.seller), 10 * AMT);
     assert_eq!(w.c.owed(&w.seller, &w.t.address), 0);
 
@@ -441,7 +546,7 @@ fn deauthorized_seller_settlements_record_owed_and_withdraw_after_reauth() {
     assert_eq!(w.c.get(&id).status, Status::Refunded);
     assert_eq!(w.c.owed(&w.seller, &w.t.address), AMT + BOND);
     w.sac.set_authorized(&w.seller, &true);
-    assert_eq!(w.c.withdraw(&w.seller, &w.t.address), AMT + BOND);
+    assert_eq!(w.c.withdraw(&w.seller, &w.t.address, &None), AMT + BOND);
     assert_eq!(w.bal(&w.seller), 10 * AMT + BOND);
 
     // 3) Finalize of unanswered challenge
@@ -453,7 +558,7 @@ fn deauthorized_seller_settlements_record_owed_and_withdraw_after_reauth() {
     assert_eq!(w.c.try_finalize(&id), Ok(Ok(Status::Refunded)));
     assert_eq!(w.c.owed(&w.seller, &w.t.address), AMT + BOND + CBOND);
     w.sac.set_authorized(&w.seller, &true);
-    assert_eq!(w.c.withdraw(&w.seller, &w.t.address), AMT + BOND + CBOND);
+    assert_eq!(w.c.withdraw(&w.seller, &w.t.address, &None), AMT + BOND + CBOND);
     assert_eq!(w.bal(&w.seller), 10 * AMT + BOND);
     assert_eq!(w.bal(&w.c.address), 0);
 }
@@ -481,7 +586,7 @@ fn multiple_unpaid_settlements_accumulate_owed() {
     assert_eq!(w.bal(&w.c.address), total_owed);
 
     w.sac.set_authorized(&w.buyer, &true);
-    assert_eq!(w.c.withdraw(&w.buyer, &w.t.address), total_owed);
+    assert_eq!(w.c.withdraw(&w.buyer, &w.t.address, &None), total_owed);
     assert_eq!(w.c.owed(&w.buyer, &w.t.address), 0);
     assert_eq!(w.bal(&w.c.address), 0);
     assert_eq!(w.bal(&w.buyer), 3 * AMT + CBOND);
@@ -496,17 +601,231 @@ fn failed_withdraw_while_deauthorized_preserves_owed() {
     assert_eq!(w.c.owed(&w.buyer, &w.t.address), AMT + BOND);
 
     // Still deauthorized: withdraw fails with SAC BalanceDeauthorizedError (11), not PaymentTooLate (111).
-    let res = w.c.try_withdraw(&w.buyer, &w.t.address);
+    let res = w.c.try_withdraw(&w.buyer, &w.t.address, &None);
     assert_eq!(res, Err(Err(InvokeError::Contract(11))));
     assert_ne!(res, Err(Ok(Error::PaymentTooLate)));
+    // Partial withdraw while deauthorized also fails with SAC code 11 and preserves owed.
+    assert_eq!(w.c.try_withdraw(&w.buyer, &w.t.address, &Some(1)), Err(Err(InvokeError::Contract(11))));
     // Owed record and contract balance are untouched.
     assert_eq!(w.c.owed(&w.buyer, &w.t.address), AMT + BOND);
     assert_eq!(w.bal(&w.c.address), AMT + BOND);
 
     w.sac.set_authorized(&w.buyer, &true);
-    assert_eq!(w.c.withdraw(&w.buyer, &w.t.address), AMT + BOND);
+    assert_eq!(w.c.withdraw(&w.buyer, &w.t.address, &None), AMT + BOND);
     assert_eq!(w.c.owed(&w.buyer, &w.t.address), 0);
     assert_eq!(w.bal(&w.c.address), 0);
+}
+
+#[test]
+fn partial_withdraw_validation_and_remaining_owed() {
+    let w = world_with_flags(T_OPEN, &[IssuerFlags::RevocableFlag]);
+    // With nothing owed, every amount option returns NothingOwed.
+    assert_eq!(w.c.try_withdraw(&w.buyer, &w.t.address, &None), Err(Ok(Error::NothingOwed)));
+    assert_eq!(w.c.try_withdraw(&w.buyer, &w.t.address, &Some(0)), Err(Ok(Error::NothingOwed)));
+    assert_eq!(w.c.try_withdraw(&w.buyer, &w.t.address, &Some(-1)), Err(Ok(Error::NothingOwed)));
+    assert_eq!(w.c.try_withdraw(&w.buyer, &w.t.address, &Some(1)), Err(Ok(Error::NothingOwed)));
+
+    let id = w.claimed("plain");
+    w.sac.set_authorized(&w.buyer, &false);
+    w.c.confirm(&id);
+    w.sac.set_authorized(&w.buyer, &true);
+
+    let total = AMT + BOND;
+    assert_eq!(w.c.owed(&w.buyer, &w.t.address), total);
+    assert!(w.has_owed_key(&w.buyer));
+
+    // Invalid partial amounts: 0, negative, greater than pending -> InvalidParams; state untouched.
+    assert_eq!(w.c.try_withdraw(&w.buyer, &w.t.address, &Some(0)), Err(Ok(Error::InvalidParams)));
+    assert_eq!(w.c.try_withdraw(&w.buyer, &w.t.address, &Some(-1)), Err(Ok(Error::InvalidParams)));
+    assert_eq!(w.c.try_withdraw(&w.buyer, &w.t.address, &Some(i128::MIN)), Err(Ok(Error::InvalidParams)));
+    assert_eq!(w.c.try_withdraw(&w.buyer, &w.t.address, &Some(total + 1)), Err(Ok(Error::InvalidParams)));
+    assert_eq!(w.c.try_withdraw(&w.buyer, &w.t.address, &Some(i128::MAX)), Err(Ok(Error::InvalidParams)));
+    assert_eq!(w.c.owed(&w.buyer, &w.t.address), total);
+    assert_eq!(w.bal(&w.buyer), AMT - BOND);
+    assert_eq!(w.bal(&w.c.address), total);
+
+    // Advance ledger sequence past bump()'s 35-day threshold (17_280 * 11 > 10-day gap to 45-day cap)
+    // so we can verify partial withdraw extends persistent TTL back to the 45-day cap.
+    w.c.keep_alive();
+    let seq0 = w.e.ledger().sequence();
+    let ttl_before = w.owed_ttl(&w.buyer);
+    w.e.ledger().set_sequence_number(seq0 + 17_280 * 11);
+    assert!(w.owed_ttl(&w.buyer) < ttl_before);
+
+    // Partial withdrawal reduces owed, updates balances, publishes Withdrawn(part), and bumps TTL.
+    let part = 35_0000000i128;
+    assert_eq!(w.c.withdraw(&w.buyer, &w.t.address, &Some(part)), part);
+    assert_eq!(w.event_names(), std::vec!["withdrawn"]);
+    assert_eq!(w.last_withdrawn_amount(), part);
+    assert_eq!(w.c.owed(&w.buyer, &w.t.address), total - part);
+    assert_eq!(w.bal(&w.buyer), AMT - BOND + part);
+    assert_eq!(w.bal(&w.c.address), total - part);
+    assert!(w.has_owed_key(&w.buyer));
+    assert_eq!(w.owed_ttl(&w.buyer), ttl_before);
+
+    // Requesting more than the remaining owed now fails with InvalidParams.
+    assert_eq!(w.c.try_withdraw(&w.buyer, &w.t.address, &Some(total - part + 1)), Err(Ok(Error::InvalidParams)));
+    assert_eq!(w.c.owed(&w.buyer, &w.t.address), total - part);
+
+    // Exact remaining amount via `Some(rest)` removes the persistent key completely.
+    assert_eq!(w.c.withdraw(&w.buyer, &w.t.address, &Some(total - part)), total - part);
+    assert_eq!(w.event_names(), std::vec!["withdrawn"]);
+    assert_eq!(w.last_withdrawn_amount(), total - part);
+    assert_eq!(w.c.owed(&w.buyer, &w.t.address), 0);
+    assert!(!w.has_owed_key(&w.buyer));
+    assert_eq!(w.bal(&w.buyer), 2 * AMT);
+    assert_eq!(w.bal(&w.c.address), 0);
+    assert_eq!(w.c.try_withdraw(&w.buyer, &w.t.address, &None), Err(Ok(Error::NothingOwed)));
+    assert_eq!(w.c.try_withdraw(&w.buyer, &w.t.address, &Some(1)), Err(Ok(Error::NothingOwed)));
+
+    // Partial followed by `None` also drains the remainder and removes the key.
+    let id2 = w.open(false, DEADLINE + 7200);
+    w.at(T_TAKE + 10);
+    w.c.take(&id2, &w.buyer, &w.cm(BUYER));
+    w.at(T_CLAIM + 10);
+    w.c.claim(&id2, &w.h("second"));
+    w.sac.set_authorized(&w.buyer, &false);
+    w.c.confirm(&id2);
+    w.sac.set_authorized(&w.buyer, &true);
+    assert_eq!(w.c.withdraw(&w.buyer, &w.t.address, &Some(1)), 1);
+    assert_eq!(w.c.owed(&w.buyer, &w.t.address), total - 1);
+    assert_eq!(w.c.withdraw(&w.buyer, &w.t.address, &None), total - 1);
+    assert_eq!(w.c.owed(&w.buyer, &w.t.address), 0);
+    assert!(!w.has_owed_key(&w.buyer));
+}
+
+#[test]
+fn classic_account_partial_withdraw_under_trustline_limit() {
+    let w = world_with_flags(T_OPEN, &[IssuerFlags::RevocableFlag]);
+    // Classic Stellar account (G...) whose trustline limit is smaller than the accumulated owed total.
+    let limit = 150_0000000i64; // 150 USDC < 240 USDC owed across two orders
+    let classic_buyer = w.classic_account_with_trustline(limit);
+    assert!(matches!(ScAddress::from(&classic_buyer), ScAddress::Account(_)));
+    assert!(classic_buyer.to_string().to_string().starts_with('G'));
+
+    w.sac.mint(&classic_buyer, &(2 * BOND)); // 40 USDC <= 150 USDC limit
+    assert_eq!(w.bal(&classic_buyer), 2 * BOND);
+
+    let o1 = w.open(false, DEADLINE);
+    let o2 = w.open(false, DEADLINE);
+    w.at(T_TAKE);
+    w.c.take(&o1, &classic_buyer, &w.cm(BUYER));
+    w.c.take(&o2, &classic_buyer, &w.cm(BUYER));
+    assert_eq!(w.bal(&classic_buyer), 0);
+    w.at(T_CLAIM);
+    w.c.claim(&o1, &w.h("plain"));
+    w.c.claim(&o2, &w.h("second"));
+
+    // Deauthorize classic buyer while both orders settle -> owed = 240 USDC > 150 USDC trustline limit.
+    w.sac.set_authorized(&classic_buyer, &false);
+    w.c.confirm(&o1);
+    w.c.confirm(&o2);
+    let total = 2 * (AMT + BOND); // 240 USDC
+    assert_eq!(w.c.owed(&classic_buyer, &w.t.address), total);
+    assert_eq!(w.bal(&w.c.address), total);
+
+    // Re-authorize: trustline is authorized with 0 balance, yet full withdrawal still exceeds limit (150 USDC).
+    w.sac.set_authorized(&classic_buyer, &true);
+    let full = w.c.try_withdraw(&classic_buyer, &w.t.address, &None);
+    assert_eq!(full, Err(Err(InvokeError::Contract(10)))); // SAC BalanceError
+    assert_eq!(w.c.owed(&classic_buyer, &w.t.address), total);
+    assert_eq!(w.bal(&classic_buyer), 0);
+    assert_eq!(w.bal(&w.c.address), total);
+
+    // Partial amount above the trustline limit also fails and preserves owed.
+    assert_eq!(
+        w.c.try_withdraw(&classic_buyer, &w.t.address, &Some(limit as i128 + 1)),
+        Err(Err(InvokeError::Contract(10)))
+    );
+    assert_eq!(w.c.owed(&classic_buyer, &w.t.address), total);
+
+    // Pull in chunks that fit inside the trustline limit until owed reaches 0.
+    let sink = Address::generate(&w.e);
+    assert_eq!(w.c.withdraw(&classic_buyer, &w.t.address, &Some(100_0000000)), 100_0000000);
+    assert_eq!(w.c.owed(&classic_buyer, &w.t.address), 140_0000000);
+    assert_eq!(w.bal(&classic_buyer), 100_0000000);
+
+    // Only 50 USDC headroom remains on the trustline: pulling 60 USDC fails and preserves owed.
+    assert_eq!(
+        w.c.try_withdraw(&classic_buyer, &w.t.address, &Some(60_0000000)),
+        Err(Err(InvokeError::Contract(10)))
+    );
+    assert_eq!(w.c.owed(&classic_buyer, &w.t.address), 140_0000000);
+
+    // Spend/move out the first chunk, then pull the remaining chunks.
+    w.t.transfer(&classic_buyer, &sink, &100_0000000);
+    assert_eq!(w.bal(&classic_buyer), 0);
+
+    assert_eq!(w.c.withdraw(&classic_buyer, &w.t.address, &Some(100_0000000)), 100_0000000);
+    assert_eq!(w.c.owed(&classic_buyer, &w.t.address), 40_0000000);
+    assert_eq!(w.bal(&classic_buyer), 100_0000000);
+
+    // Final 40 USDC fits within the remaining 50 USDC headroom (100 + 40 <= 150).
+    assert_eq!(w.c.withdraw(&classic_buyer, &w.t.address, &Some(40_0000000)), 40_0000000);
+    assert_eq!(w.c.owed(&classic_buyer, &w.t.address), 0);
+    assert!(!w.has_owed_key(&classic_buyer));
+    assert_eq!(w.bal(&classic_buyer) + w.bal(&sink), total);
+    assert_eq!(w.bal(&w.c.address), 0);
+    assert_eq!(w.c.try_withdraw(&classic_buyer, &w.t.address, &None), Err(Ok(Error::NothingOwed)));
+}
+
+#[test]
+fn classic_account_partial_withdraw_above_i64_max() {
+    let w = world_with_flags(T_OPEN, &[IssuerFlags::RevocableFlag]);
+    // Classic Stellar account (G...) with maximum possible trustline limit (i64::MAX).
+    let classic_buyer = w.classic_account_with_trustline(i64::MAX);
+    assert!(matches!(ScAddress::from(&classic_buyer), ScAddress::Account(_)));
+    assert!(classic_buyer.to_string().to_string().starts_with('G'));
+
+    // Each order pays 6e18 (< i64::MAX), but two unpaid orders accumulate 12e18 (> i64::MAX).
+    let big_amt: i128 = 5_000_000_000_000_000_000;
+    let big_bond: i128 = big_amt / 5; // 1e18
+    let per_order: i128 = big_amt + big_bond; // 6e18
+    let total: i128 = 2 * per_order; // 12e18 > i64::MAX (9.22e18)
+    assert!(per_order < i64::MAX as i128 && total > i64::MAX as i128);
+
+    w.sac.mint(&w.seller, &(2 * big_amt));
+    w.sac.mint(&classic_buyer, &(2 * big_bond));
+
+    let o1 = w.c.open(&w.seller, &w.t.address, &big_amt, &MXN, &RAIL_SPEI, &w.cm(SELLER), &DEADLINE, &false);
+    let o2 = w.c.open(&w.seller, &w.t.address, &big_amt, &MXN, &RAIL_SPEI, &w.cm(SELLER), &DEADLINE, &false);
+    w.at(T_TAKE);
+    w.c.take(&o1, &classic_buyer, &w.cm(BUYER));
+    w.c.take(&o2, &classic_buyer, &w.cm(BUYER));
+    assert_eq!(w.bal(&classic_buyer), 0);
+    w.at(T_CLAIM);
+    w.c.claim(&o1, &w.h("plain"));
+    w.c.claim(&o2, &w.h("second"));
+
+    w.sac.set_authorized(&classic_buyer, &false);
+    w.c.confirm(&o1);
+    w.c.confirm(&o2);
+    assert_eq!(w.c.owed(&classic_buyer, &w.t.address), total);
+    assert_eq!(w.bal(&w.c.address), total);
+
+    // Re-authorize: full withdraw overflows classic i64 transfer amount (SAC OverflowError = 12).
+    w.sac.set_authorized(&classic_buyer, &true);
+    let full = w.c.try_withdraw(&classic_buyer, &w.t.address, &None);
+    assert_eq!(full, Err(Err(InvokeError::Contract(12))));
+    assert_eq!(w.c.owed(&classic_buyer, &w.t.address), total);
+    assert_eq!(w.bal(&classic_buyer), 0);
+    assert_eq!(w.bal(&w.c.address), total);
+
+    // Pull in two i64-sized chunks, moving out the first so the second fits in i64::MAX.
+    let sink = Address::generate(&w.e);
+    assert_eq!(w.c.withdraw(&classic_buyer, &w.t.address, &Some(per_order)), per_order);
+    assert_eq!(w.c.owed(&classic_buyer, &w.t.address), per_order);
+    assert_eq!(w.bal(&classic_buyer), per_order);
+
+    w.t.transfer(&classic_buyer, &sink, &per_order);
+    assert_eq!(w.bal(&classic_buyer), 0);
+
+    assert_eq!(w.c.withdraw(&classic_buyer, &w.t.address, &Some(per_order)), per_order);
+    assert_eq!(w.c.owed(&classic_buyer, &w.t.address), 0);
+    assert!(!w.has_owed_key(&classic_buyer));
+    assert_eq!(w.bal(&classic_buyer) + w.bal(&sink), total);
+    assert_eq!(w.bal(&w.c.address), 0);
+    assert_eq!(w.c.try_withdraw(&classic_buyer, &w.t.address, &None), Err(Ok(Error::NothingOwed)));
 }
 
 #[test]
