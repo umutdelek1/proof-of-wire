@@ -194,9 +194,10 @@ receipt again with a new certificate.
 | `post_bond`, `announce_withdrawal`, `withdraw_bond`, `resume` | Anyone for the first, issuer for the rest | Manage the bond |
 | `stats`, `bond_floor`, `halted`, `account`, `redemption`, `config` | Anyone | Read the mint |
 
-All three also have `keep_alive()`, which extends contract instance and code TTL (and in the engine,
-the RSA verifier's instance and code). It does not extend persistent storage entries such as
-registered bank keys in the engine.
+All three also have `keep_alive()`, which extends contract instance and code TTL. In the engine, it
+also extends the RSA verifier's instance and code. Registered bank keys have their own persistent
+TTL. The engine renews a key after successful `consume`, and anyone can renew it with
+`keep_key_alive(key_id)`.
 
 ## Errors
 

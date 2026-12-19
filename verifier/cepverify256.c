@@ -128,8 +128,9 @@ static void mont_mul(u32 *r, const u32 *a, const u32 *b, const u32 *n, u32 n0inv
 
 static const u8 DI512[19] = {0x30,0x51,0x30,0x0d,0x06,0x09,0x60,0x86,0x48,0x01,0x65,0x03,0x04,0x02,0x03,0x05,0x00,0x04,0x40};
 
-// sig^65537 mod n into em (big-endian). 0 if sig >= n.
+// sig^65537 mod n into em (big-endian), for an odd 2048-bit modulus.
 static int rsa_em(u8 em[KBYTES]) {
+    if (!(N_BE[0] & 0x80) || !(N_BE[KBYTES - 1] & 1)) return 0;
     u32 n[LIMBS], r2[LIMBS], s[LIMBS], x[LIMBS], sm[LIMBS], one[LIMBS];
     from_be(n, N_BE); from_be(r2, R2_BE); from_be(s, SIG_BE);
     if (geq(s, n)) return 0;
@@ -228,7 +229,6 @@ static void sha256_short(const u8 *m, u32 len, u8 out[32]) {
 #define SLEN 32
 #define DBLEN (KBYTES - HLEN - 1)      // 223
 static int verify_core_pss256(void) {
-    if (!(N_BE[0] & 0x80)) return 0;               // refuse a modulus that is not 2048 bits
     u8 em[KBYTES];
     if (!rsa_em(em)) return 0;
     if (em[KBYTES-1] != 0xbc) return 0;            // trailer

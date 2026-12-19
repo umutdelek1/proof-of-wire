@@ -13,5 +13,5 @@ The smallest contract that takes a bank-signed document as an approval. It calls
 This example leaves that last step out, so do not release money with it as it is.
 
 ```bash
-cargo test --release -p bank_approval   # 4 tests, against the real engine and the RSA verifier
+cargo test --release -p bank_approval   # 5 tests, against the real engine and the RSA verifier
 ```

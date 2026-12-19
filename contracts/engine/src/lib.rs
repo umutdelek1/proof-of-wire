@@ -20,6 +20,7 @@
 //! the app's job: PoW Escrow and PoW Mint do it with the payment reference, which carries a
 //! tag of the contract it pays for (see contracts/reference).
 #![no_std]
+use crypto_bigint::U2048;
 use soroban_sdk::{
     contract, contracterror, contractevent, contractimpl, contracttype, Address, Bytes, BytesN, Env,
     IntoVal, Symbol, Val, Vec,
@@ -140,11 +141,24 @@ impl PowEngine {
     pub fn propose_key(env: Env, scheme: u32, issuer: Symbol, material: Bytes, r2: Bytes) -> Result<BytesN<32>, Error> {
         Self::admin(&env).require_auth();
         let ok = match scheme {
-            // 2048 bits and odd: Montgomery arithmetic has no meaning for an even modulus.
             RS512 | RS256 | PS256 => {
-                material.len() == 256 && r2.len() == 256 && material.get(0).unwrap() >= 0x80 && material.get(255).unwrap() & 1 == 1
+                material.len() == 256
+                    && r2.len() == 256
+                    && material.get(0).unwrap() >= 0x80
+                    && material.get(255).unwrap() & 1 == 1
+                    && matches_montgomery_parameter(&material, &r2)
             }
-            ES256K | ES256 => material.len() == 65 && material.get(0).unwrap() == 0x04 && r2.len() == 0,
+            ES256K | ES256 => {
+                if material.len() != 65 || material.get(0) != Some(0x04) || !r2.is_empty() {
+                    return Err(Error::InvalidParams);
+                }
+                let mut point = [0u8; 65];
+                material.copy_into_slice(&mut point);
+                match scheme {
+                    ES256K => k256::PublicKey::from_sec1_bytes(&point).is_ok(),
+                    _ => p256::PublicKey::from_sec1_bytes(&point).is_ok(),
+                }
+            }
             _ => false,
         };
         if !ok {
@@ -162,7 +176,7 @@ impl PowEngine {
         if env.storage().persistent().has(&k) {
             return Err(Error::KeyExists);
         }
-        let active_from = env.ledger().timestamp() + delay;
+        let active_from = env.ledger().timestamp().checked_add(delay).ok_or(Error::InvalidParams)?;
         env.storage().persistent().set(&k, &IssuerKey { scheme, issuer: issuer.clone(), material, r2, active_from });
         bump(&env, &k);
         KeyProposed { issuer, key_id: key_id.clone(), scheme, active_from }.publish(&env);
@@ -219,6 +233,16 @@ impl PowEngine {
         env.deployer().extend_ttl(verifier, max - 1, max);
     }
 
+    /// Anyone may extend a registered bank key's persistent entry.
+    pub fn keep_key_alive(env: Env, key_id: BytesN<32>) -> Result<(), Error> {
+        let k = DataKey::Key(key_id);
+        if !env.storage().persistent().has(&k) {
+            return Err(Error::UnknownKey);
+        }
+        bump(&env, &k);
+        Ok(())
+    }
+
     pub fn key(env: Env, key_id: BytesN<32>) -> Option<IssuerKey> {
         env.storage().persistent().get(&DataKey::Key(key_id))
     }
@@ -228,8 +252,8 @@ impl PowEngine {
         Self::check(&env, &key_id, &signed, &sig)
     }
 
-    /// Verify and mark used for `app` (which must authorize). One use per document and app;
-    /// the mark has no effect on any other app.
+    /// Verify and mark these exact signed bytes used for `app` (which must authorize).
+    /// Payment-level uniqueness is the application's responsibility.
     pub fn consume(env: Env, app: Address, key_id: BytesN<32>, signed: Bytes, sig: Bytes) -> Result<Proof, Error> {
         app.require_auth();
         let p = Self::check(&env, &key_id, &signed, &sig)?;
@@ -240,6 +264,7 @@ impl PowEngine {
         // No rent in advance: an archived mark still counts, because the network refuses a call that
         // touches it without restoring it.
         env.storage().persistent().set(&k, &true);
+        bump(&env, &DataKey::Key(key_id));
         Consumed { app, doc_hash: p.doc_hash.clone(), issuer: p.issuer.clone() }.publish(&env);
         Ok(p)
     }
@@ -307,6 +332,17 @@ const P256_N: [u8; 32] = [
     0xBC, 0xE6, 0xFA, 0xAD, 0xA7, 0x17, 0x9E, 0x84, 0xF3, 0xB9, 0xCA, 0xC2, 0xFC, 0x63, 0x25, 0x51,
 ];
 
+fn matches_montgomery_parameter(material: &Bytes, r2: &Bytes) -> bool {
+    let mut modulus = [0u8; 256];
+    material.copy_into_slice(&mut modulus);
+    let mut supplied = [0u8; 256];
+    r2.copy_into_slice(&mut supplied);
+    let n = U2048::from_be_slice(&modulus);
+    // A full-width n is greater than half of R, so R mod n is R - n.
+    let r = U2048::ZERO.wrapping_sub(&n);
+    U2048::const_rem_wide(r.square_wide(), &n).0 == U2048::from_be_slice(&supplied)
+}
+
 /// r||s with s replaced by n - s when s > n/2. ECDSA accepts both (s, n-s); the host
 /// only takes the low form, and real issuers (e.g. OpenSSL-based) emit either.
 fn low_s(env: &Env, sig: &Bytes, n: &[u8; 32]) -> Result<BytesN<64>, Error> {
@@ -317,6 +353,10 @@ fn low_s(env: &Env, sig: &Bytes, n: &[u8; 32]) -> Result<BytesN<64>, Error> {
     sig.copy_into_slice(&mut b);
     let mut s = [0u8; 32];
     s.copy_from_slice(&b[32..]);
+    let r = &b[..32];
+    if r == [0u8; 32] || r >= n.as_slice() {
+        return Err(Error::BadSignature);
+    }
     if s == [0u8; 32] || s >= *n {
         return Err(Error::BadSignature);
     }

@@ -275,10 +275,13 @@ fn k13_proposing_and_revoking_a_key_is_public() {
 #[test]
 fn k14_an_even_modulus_is_refused() {
     let w = setup();
-    let v = vec_of("mx_cep");
-    let mut m = v.material.clone();
-    m[255] ^= 1;
-    assert_eq!(w.c.try_propose_key(&RS512, &Symbol::new(&w.env, "X"), &b(&w.env, &m), &b(&w.env, &v.r2)), Err(Ok(Error::InvalidParams)));
+    // 2^2047 is full-width and has an R^2 remainder of zero, but it is even.
+    let mut modulus = [0u8; 256];
+    modulus[0] = 0x80;
+    assert_eq!(
+        w.c.try_propose_key(&RS512, &Symbol::new(&w.env, "X"), &b(&w.env, &modulus), &b(&w.env, &[0; 256])),
+        Err(Ok(Error::InvalidParams)),
+    );
 }
 
 /// Roles change only with both signatures: neither stolen key is enough.
@@ -344,4 +347,85 @@ fn k17_ecdsa_s_must_be_in_range() {
         }
         w.env.ledger().set_timestamp(T0);
     }
+}
+
+#[test]
+fn k19_ecdsa_r_must_be_in_range() {
+    let w = setup();
+    for (name, n) in [("sa_zatca", SECP256K1_N), ("es256", P256_N)] {
+        let (id, v) = reg(&w, name, "X");
+        go_live(&w);
+        for r in [[0u8; 32], n, [0xff; 32]] {
+            let mut sig = v.sig.clone();
+            sig[..32].copy_from_slice(&r);
+            assert_eq!(w.c.try_verify(&id, &b(&w.env, &v.msg), &b(&w.env, &sig)), Err(Ok(Error::BadSignature)), "{name}");
+        }
+        w.env.ledger().set_timestamp(T0);
+    }
+}
+
+#[test]
+fn k20_public_keys_off_either_curve_are_rejected() {
+    let w = setup();
+    let mut off_curve = [0u8; 65];
+    off_curve[0] = 4;
+    for scheme in [ES256K, ES256] {
+        assert_eq!(
+            w.c.try_propose_key(&scheme, &Symbol::new(&w.env, "X"), &b(&w.env, &off_curve), &b(&w.env, &[])),
+            Err(Ok(Error::InvalidParams)),
+        );
+    }
+}
+
+#[test]
+fn k21_key_activation_rejects_timestamp_overflow() {
+    let w = setup();
+    let v = vec_of("mx_cep");
+    let issuer = Symbol::new(&w.env, "MX");
+    let material = b(&w.env, &v.material);
+    let r2 = b(&w.env, &v.r2);
+    w.env.ledger().set_timestamp(u64::MAX - DELAY + 1);
+    assert_eq!(w.c.try_propose_key(&v.scheme, &issuer, &material, &r2), Err(Ok(Error::InvalidParams)));
+    w.env.ledger().set_timestamp(u64::MAX - DELAY);
+    let id = w.c.propose_key(&v.scheme, &issuer, &material, &r2);
+    assert_eq!(w.c.key(&id).unwrap().active_from, u64::MAX);
+}
+
+fn key_ttl(w: &W, id: &BytesN<32>) -> u32 {
+    use soroban_sdk::testutils::storage::Persistent as _;
+    w.env.as_contract(&w.c.address, || w.env.storage().persistent().get_ttl(&DataKey::Key(id.clone())))
+}
+
+fn advance_to_key_renewal(w: &W) -> u32 {
+    w.c.keep_alive();
+    let max = w.env.as_contract(&w.c.address, || w.env.storage().max_ttl());
+    let elapsed = max - max / 2;
+    w.env.ledger().set_sequence_number(w.env.ledger().sequence() + elapsed);
+    max
+}
+
+#[test]
+fn k22_anyone_can_renew_a_registered_key() {
+    let w = setup();
+    let (id, _) = reg(&w, "mx_cep", "MX");
+    let max = advance_to_key_renewal(&w);
+    assert!(key_ttl(&w, &id) <= max / 2);
+    w.c.mock_auths(&[]).keep_key_alive(&id);
+    assert_eq!(key_ttl(&w, &id), max);
+    assert_eq!(w.c.try_keep_key_alive(&BytesN::from_array(&w.env, &[0; 32])), Err(Ok(Error::UnknownKey)));
+}
+
+#[test]
+fn k23_successful_consume_renews_its_key() {
+    let w = setup();
+    let (id, v) = reg(&w, "mx_cep", "MX");
+    let max = advance_to_key_renewal(&w);
+    go_live(&w);
+    let before = key_ttl(&w, &id);
+    let msg = b(&w.env, &v.msg);
+    let sig = b(&w.env, &v.sig);
+    w.c.verify(&id, &msg, &sig);
+    assert_eq!(key_ttl(&w, &id), before);
+    w.c.consume(&Address::generate(&w.env), &id, &msg, &sig);
+    assert_eq!(key_ttl(&w, &id), max);
 }
