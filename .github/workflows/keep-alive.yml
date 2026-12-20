@@ -1,6 +1,6 @@
 name: keep-alive
 
-# Daily: keep the deployment, recorded receipts and Trustless Work demo readable on testnet.
+# Daily: keep the deployment, recorded receipts, the Trustless Work demo and the V2 canary readable on testnet.
 # A throwaway friendbot account pays. It deploys nothing and needs no secret.
 on:
   schedule:
@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
   push:
     branches-ignore: [main]
-    paths: [".github/workflows/keep-alive.yml", "tools/keep-alive.mjs", "tools/receipt-orders*.mjs", "deploy/remember-receipts.mjs", "deploy/receipt-deployments.json"]
+    paths: [".github/workflows/keep-alive.yml", "tools/keep-alive.mjs", "tools/receipt-orders*.mjs", "deploy/remember-receipts.mjs", "deploy/receipt-deployments.json", "experiments/pacto-v2/testnet-canary.json"]
 
 permissions:
   contents: read
