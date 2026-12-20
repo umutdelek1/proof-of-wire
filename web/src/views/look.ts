@@ -3,8 +3,8 @@
 import { html, nothing } from 'lit-html';
 import { until } from 'lit-html/directives/until.js';
 import { ContractError, server, units } from '../chain.ts';
-import { EXPLORER, KNOWN_USDC, RAILS, deployment } from '../config.ts';
-import { delivered, isTransactionHash } from '../delivery.ts';
+import { EXPLORER, EXPLORER_API, KNOWN_USDC, PASSPHRASE, RAILS, deployment } from '../config.ts';
+import { archivedEvents, delivered, isTransactionHash } from '../delivery.ts';
 import { lookUp, rules, type Looked } from '../orders.ts';
 import { createOrderCache, issuerTrustWarning, parseReceiptPath } from '../safety.ts';
 import { refresh } from '../store.ts';
@@ -41,9 +41,22 @@ function story(o: Looked): [title: string, text: string] {
   return [t('In progress'), t('The contract holds the USDC.')];
 }
 
-type DeliveryCheck = 'verified' | 'unknown' | 'history-unavailable';
+type DeliveryCheck = 'verified' | 'verified-archive' | 'unknown' | 'history-unavailable';
+type Expected = Parameters<typeof delivered>[1];
 let lastDelivery: { key: string; check: Promise<DeliveryCheck> } | undefined;
 const inspectReference = (tx?: string) => tx ? link(`${EXPLORER}/tx/${tx}`, t('Inspect referenced transaction')) : nothing;
+
+/** Stellar RPC keeps about a week of history. Older transactions are read from the explorer's archive. */
+async function fromArchive(tx: string, expected: Expected): Promise<DeliveryCheck> {
+  try {
+    const response = await fetch(`${EXPLORER_API}/tx/${tx}`, { signal: AbortSignal.timeout(15_000) });
+    if (!response.ok) return 'history-unavailable';
+    const operations = archivedEvents(tx, await response.json(), PASSPHRASE);
+    return operations && delivered(operations, expected) ? 'verified-archive' : 'unknown';
+  } catch {
+    return 'history-unavailable';
+  }
+}
 
 function deliveryStatus(id: string, o: Looked, tx?: string) {
   const fallback = t('Token delivery could not be verified for this order.');
@@ -52,17 +65,16 @@ function deliveryStatus(id: string, o: Looked, tx?: string) {
   if (!tx || !recipient) return fallback;
   const key = [id, tx, decision, recipient, o.token, o.usdc].join(':');
   if (lastDelivery?.key !== key) {
-    const escrow = deployment.contracts.escrow;
-    const check = server.getTransaction(tx).then((result): DeliveryCheck => {
-      if (result.status === 'NOT_FOUND') return 'history-unavailable';
-      return result.status === 'SUCCESS' && result.txHash === tx &&
-        delivered(result.events.contractEventsXdr, { escrow, order: BigInt(id), decision, recipient, token: o.token, principal: units(o.usdc) })
+    const expected: Expected = { escrow: deployment.contracts.escrow, order: BigInt(id), decision, recipient, token: o.token, principal: units(o.usdc) };
+    const check = server.getTransaction(tx).then((result): DeliveryCheck | Promise<DeliveryCheck> => {
+      if (result.status === 'NOT_FOUND') return fromArchive(tx, expected);
+      return result.status === 'SUCCESS' && result.txHash === tx && delivered(result.events.contractEventsXdr, expected)
         ? 'verified' : 'unknown';
-    }).catch((): DeliveryCheck => 'history-unavailable');
+    }).catch(() => fromArchive(tx, expected));
     lastDelivery = { key, check };
   }
-  return until(lastDelivery.check.then((status) => status === 'verified'
-    ? html`${t('Token transfer verified on Stellar.')} ${link(`${EXPLORER}/tx/${tx}`, t('Inspect token transfer'))}`
+  return until(lastDelivery.check.then((status) => status === 'verified' || status === 'verified-archive'
+    ? html`${status === 'verified' ? t('Token transfer verified on Stellar.') : t('Token transfer verified from the Stellar Expert archive. Stellar RPC no longer keeps this transaction.')} ${link(`${EXPLORER}/tx/${tx}`, t('Inspect token transfer'))}`
     : html`${fallback} ${status === 'history-unavailable' ? t('Transaction history is unavailable from this Stellar RPC.') : ''} ${inspectReference(tx)}`), t('Checking token delivery…'));
 }
 

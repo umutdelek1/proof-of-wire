@@ -223,6 +223,8 @@ test('Anyone can open an order by its number: how it ended is read from the cont
   await page.goto('./#/order/99999999');
   await expect(page.locator('h1')).toHaveText('Order not found');
 
+  // Recent transactions come from Stellar RPC, older ones from the Stellar Expert archive.
+  const transferVerified = /Token transfer verified (on Stellar\.|from the Stellar Expert archive\.)/;
   await page.goto('./#/recorded/2');
   await page.getByRole('link', { name: 'View public receipt' }).click();
   const receipt = page.url();
@@ -233,10 +235,10 @@ test('Anyone can open an order by its number: how it ended is read from the cont
   await page.goto(receipt.replace(/\/2$/, '/1'));
   await expect(page.locator('.act')).toContainText('Nobody had to prove anything');
   await expect(page.getByText('Verified', { exact: true })).toHaveCount(0);
-  await expect(page.getByText('Token transfer verified on Stellar.')).toBeVisible();
+  await expect(page.getByText(transferVerified)).toBeVisible();
   await page.goto(receipt.replace(/\/2$/, '/3'));
   await expect(page.locator('.act')).toContainText('Refunded to the seller');
-  await expect(page.getByText('Token transfer verified on Stellar.')).toBeVisible();
+  await expect(page.getByText(transferVerified)).toBeVisible();
   const otherEscrow = 'CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4';
   await page.goto(receipt.replace(/C[A-Z2-7]{55}/, otherEscrow));
   await expect(page.getByText('This receipt points to a different Stellar testnet deployment.')).toBeVisible();
@@ -252,6 +254,14 @@ test('Anyone can open an order by its number: how it ended is read from the cont
     } } });
   });
   await page.goto(receipt);
+  await page.reload();
+  await expect(page.locator('.act')).toContainText('Released to the buyer, proven');
+  // Without RPC history the receipt checks the same transfer in the archive copy, matched by its hash.
+  await expect(page.getByText('Token transfer verified from the Stellar Expert archive.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Inspect token transfer' })).toHaveAttribute('href', new RegExp(`/tx/${tx}$`));
+
+  // Without the archive as well, delivery stays unverified and the transaction stays one click away.
+  await page.route(`https://api.stellar.expert/explorer/testnet/tx/${tx}`, (route) => route.fulfill({ status: 404, json: {} }));
   await page.reload();
   await expect(page.locator('.act')).toContainText('Released to the buyer, proven');
   await expect(page.getByText('Transaction history is unavailable from this Stellar RPC.')).toBeVisible();

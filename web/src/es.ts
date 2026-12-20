@@ -102,6 +102,7 @@ export const es: Record<string, string> = {
   'Token delivery': 'Entrega de tokens', 'Checking token delivery…': 'Verificando la entrega de los tokens…',
   'Token delivery could not be verified for this order.': 'No se pudo verificar la entrega de los tokens de esta orden.',
   'Token transfer verified on Stellar.': 'Transferencia de tokens verificada en Stellar.',
+  'Token transfer verified from the Stellar Expert archive. Stellar RPC no longer keeps this transaction.': 'Transferencia de tokens verificada con el archivo de Stellar Expert. El RPC de Stellar ya no conserva esta transacción.',
   'Inspect token transfer': 'Consultar la transferencia de tokens', 'Inspect settlement transaction': 'Consultar la transacción de liquidación',
   'Inspect referenced transaction': 'Consultar la transacción indicada',
   'Transaction history is unavailable from this Stellar RPC.': 'Este RPC de Stellar no tiene disponible el historial de la transacción.',
