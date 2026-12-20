@@ -6,6 +6,7 @@
 //   npm ci --prefix deploy && node tools/keep-alive.mjs [--dry-run] [--min-left=LEDGERS]
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
+import { readOrderEntries, recordedOrderIds, registryOrderIds } from './receipt-orders.mjs';
 
 const require = createRequire(new URL('../deploy/package.json', import.meta.url));
 const { BASE_FEE, Contract, Keypair, Networks, Operation, SorobanDataBuilder, TransactionBuilder, rpc, xdr } = require('@stellar/stellar-sdk');
@@ -25,17 +26,14 @@ const server = new rpc.Server(deployment.rpc);
 const failures = new Set();
 const contracts = new Map(Object.entries(deployment.contracts ?? {}).map(([name, id]) => [id, { name, orders: [] }]));
 const add = (name, id, orders = []) => {
-  if (!Array.isArray(orders) || orders.some((order) => typeof order !== 'string' || !/^[1-9]\d{0,14}$/.test(order))) {
-    throw new Error(`${name}: invalid recorded order IDs`);
-  }
   const current = contracts.get(id);
   if (current) current.orders = [...new Set([...current.orders, ...orders])];
   else contracts.set(id, { name, orders });
 };
 if (registry.version !== 1 || registry.network !== deployment.network) throw new Error('Invalid receipt deployment registry');
-add('escrow', deployment.contracts.escrow, deployment.flows.filter((flow) => flow.order_id !== undefined).map((flow) => String(flow.order_id)));
+add('escrow', deployment.contracts.escrow, recordedOrderIds(deployment.flows));
 for (const receipt of registry.deployments) {
-  add('old escrow', receipt.escrow, 'orders' in receipt ? receipt.orders : Object.keys(receipt.settlements));
+  add('old escrow', receipt.escrow, registryOrderIds('old escrow', receipt));
   add('old usdc', receipt.token);
 }
 add('TW adapter', adapter.adapter);
@@ -45,13 +43,6 @@ for (const flow of adapter.flows) add('TW escrow', flow.escrow);
 // A malformed record must fail loudly rather than drop a contract from the rent check.
 if ([...contracts.keys()].some((id) => typeof id !== 'string' || !/^C[A-Z2-7]{55}$/.test(id))) {
   throw new Error('Invalid testnet contract ID');
-}
-
-function orderKey(contract, order, field) {
-  return xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({
-    contract: contract.address().toScAddress(), durability: xdr.ContractDataDurability.persistent,
-    key: xdr.ScVal.scvVec([xdr.ScVal.scvSymbol(field), xdr.ScVal.scvU64(xdr.Uint64.fromString(order))]),
-  }));
 }
 
 async function rentKeys(id, orders) {
@@ -65,15 +56,7 @@ async function rentKeys(id, orders) {
   if (entries.length !== keys.length) throw new Error(`${id}: expected ${keys.length} live entries, found ${entries.length}`);
   // Without a TTL the subtraction is NaN, which compares false and would pass silently.
   const result = entries.map((entry) => ({ entry, latestLedger }));
-  for (const order of orders) {
-    const stateKey = orderKey(contract, order, 'Esc');
-    const state = await server.getLedgerEntries(stateKey, orderKey(contract, order, 'Proven'));
-    if (!state.entries.some((entry) => entry.key.toXDR('base64') === stateKey.toXDR('base64'))) {
-      failures.add(`${id}: order ${order} is unavailable; restoration may be required`);
-    }
-    // Proof markers are optional. Only live entries returned by RPC can be extended.
-    result.push(...state.entries.map((entry) => ({ entry, latestLedger: state.latestLedger })));
-  }
+  result.push(...await readOrderEntries(server, contract, orders, (problem) => failures.add(problem)));
   if (result.some(({ entry }) => !Number.isInteger(entry.liveUntilLedgerSeq))) throw new Error(`${id}: RPC returned no TTL`);
   return result.map(({ entry, latestLedger }) => ({ key: entry.key, left: entry.liveUntilLedgerSeq - latestLedger }));
 }

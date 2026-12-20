@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
   push:
     branches-ignore: [main]
-    paths: [".github/workflows/keep-alive.yml", "tools/keep-alive.mjs", "deploy/receipt-deployments.json"]
+    paths: [".github/workflows/keep-alive.yml", "tools/keep-alive.mjs", "tools/receipt-orders*.mjs", "deploy/remember-receipts.mjs", "deploy/receipt-deployments.json"]
 
 permissions:
   contents: read
@@ -26,5 +26,7 @@ jobs:
           cache: npm
           cache-dependency-path: deploy/package-lock.json
       - run: npm ci --prefix deploy --ignore-scripts
+      - name: Check order ID rules and missing-order reporting offline
+        run: node --test tools/receipt-orders.test.mjs
       # A branch push only reads the TTLs. The schedule and a manual run extend what is low.
       - run: node tools/keep-alive.mjs ${{ github.event_name == 'push' && '--dry-run' || '' }}
