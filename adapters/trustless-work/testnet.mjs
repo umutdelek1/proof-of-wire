@@ -10,6 +10,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { bankKey, cep, signCep, commit } from '../../deploy/bank.mjs';
+import { sendWithProgress } from './testnet-progress.mjs';
 
 const sdk = createRequire(new URL('../../deploy/', import.meta.url)).resolve('@stellar/stellar-sdk');
 const { Keypair, Networks, contract, rpc } = await import(pathToFileURL(sdk));
@@ -19,8 +20,11 @@ if (argv.length && (argv.length !== 2 || argv[0] !== '--v2-report' || path.extna
   throw new Error('Usage: node adapters/trustless-work/testnet.mjs [--v2-report <new JSON file>]');
 }
 const v2Report = argv.length ? path.resolve(argv[1]) : undefined;
-if (v2Report && fs.existsSync(v2Report)) throw new Error('Choose a new file for the V2 report');
 const progressFile = v2Report && `${v2Report}.progress.jsonl`;
+if (v2Report && fs.existsSync(v2Report)) throw new Error('Choose a new file for the V2 report');
+if (progressFile && fs.existsSync(progressFile)) {
+  throw new Error(`Partial record already exists at ${progressFile}. Choose a new V2 report path.`);
+}
 if (v2Report && !fs.statSync(path.dirname(v2Report), { throwIfNoEntry: false })?.isDirectory()) {
   throw new Error('The report directory must exist before starting the canary');
 }
@@ -35,18 +39,10 @@ const PASS = Networks.TESTNET;
 const EXPLORER = 'https://stellar.expert/explorer/testnet';
 const NET = ['--network', 'testnet'];
 const server = new rpc.Server(RPC);
-if ((await server.getNetwork()).passphrase !== PASS) throw new Error('This recorder requires Stellar testnet');
-if (progressFile) {
-  fs.writeFileSync(progressFile, JSON.stringify({ stage: 'started', adapter_wasm_sha256: adapterHash, upstream_wasm_sha256: code }) + '\n', { flag: 'wx' });
-}
 const checkpoint = (entry) => {
   if (progressFile) fs.appendFileSync(progressFile, JSON.stringify(entry) + '\n');
 };
-const scratch = v2Report && fs.mkdtempSync(path.join(os.tmpdir(), 'pow-v2-testnet-'));
-if (scratch) {
-  fs.writeFileSync(path.join(scratch, 'config.toml'), '[settings]\ndotenv_parent_resolution = false\n');
-  process.once('exit', () => fs.rmSync(scratch, { recursive: true, force: true }));
-}
+let scratch;
 const ours = JSON.parse(fs.readFileSync(at('../../deploy/testnet.json')));
 const now = () => Math.floor(Date.now() / 1000);
 const sleep = (s) => new Promise((r) => setTimeout(r, s * 1000));
@@ -87,9 +83,8 @@ async function call(steps, c, fn, args, { who, refused } = {}) {
     return void steps.push({ fn, who, refused });
   }
   if (code) throw new Error(`${fn}: Error(Contract, #${code}) ${ERRORS[code] ?? ''}`);
-  const sent = await tx.signAndSend();
+  const sent = progressFile ? await sendWithProgress(tx, fn, checkpoint) : await tx.signAndSend();
   const hash = sent.sendTransactionResponse?.hash;
-  if (hash) checkpoint({ stage: 'submitted', fn, tx: hash });
   unwrap(sent.result);
   const cpu = Number(tx.simulationData.transactionData.resources?.instructions ?? 0) || null;
   console.log(`  ${fn}: ok cpu=${cpu} ${hash}`);
@@ -115,6 +110,7 @@ async function recordTestnet() {
   }
   const asset = `USDC:${pub('tw-issuer')}`;
   const USDC = contractId(await cli(['contract', 'asset', 'deploy', '--asset', asset, '--source', 'tw-issuer', ...NET]));
+  checkpoint({ stage: 'token-created', token: USDC });
   for (const n of ['tw-seller', 'tw-buyer', 'tw-fee']) await cli(['tx', 'new', 'change-trust', '--source', n, '--line', asset, ...NET]);
   await cli(['contract', 'invoke', '--id', USDC, '--source', 'tw-issuer', ...NET, '--', 'mint', '--to', pub('tw-seller'), '--amount', '20000000000']);
 
@@ -257,9 +253,16 @@ async function recordTestnet() {
 }
 
 try {
+  if ((await server.getNetwork()).passphrase !== PASS) throw new Error('This recorder requires Stellar testnet');
+  if (progressFile) {
+    fs.writeFileSync(progressFile, JSON.stringify({ stage: 'started', adapter_wasm_sha256: adapterHash, upstream_wasm_sha256: code }) + '\n', { flag: 'wx' });
+    scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'pow-v2-testnet-'));
+    process.once('exit', () => fs.rmSync(scratch, { recursive: true, force: true }));
+    fs.writeFileSync(path.join(scratch, 'config.toml'), '[settings]\ndotenv_parent_resolution = false\n');
+  }
   await recordTestnet();
 } catch (error) {
-  console.error(`Testnet recording stopped: ${error.message}`);
-  if (progressFile) console.error(`Partial record: ${progressFile}`);
+  console.error('Testnet recording stopped.', error);
+  if (progressFile && fs.existsSync(progressFile)) console.error(`Partial record: ${progressFile}`);
   process.exitCode = 1;
 }
