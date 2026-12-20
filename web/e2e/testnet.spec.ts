@@ -1,6 +1,16 @@
 // The demo, end to end, on the real Stellar testnet.
+import fs from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { installFakeVarial } from './fake-varial.ts';
+
+const deployment = JSON.parse(fs.readFileSync(new URL('../../deploy/testnet.json', import.meta.url), 'utf8'));
+const recordedSettlementTx = (id: number): string => {
+  const flow = deployment.flows.find((f: { order_id?: number }) => f.order_id === id);
+  const settlement = flow?.steps.findLast((s: { fn: string; ok: boolean; tx?: string }) =>
+    s.ok && ['prove', 'confirm', 'finalize', 'refund'].includes(s.fn));
+  if (typeof settlement?.tx !== 'string') throw new Error(`No recorded settlement transaction for order ${id}`);
+  return settlement.tx;
+};
 
 const press = (p: Page, name: string) => p.getByRole('button', { name, exact: true }).click();
 const status = (p: Page, s: string) => expect(p.locator('main .pow-pill').first()).toHaveText(s);
@@ -148,7 +158,7 @@ test('Watch a dispute: the page plays it to the end by itself', async ({ page })
     await viewer.goto(receiptUrl);
     await expect(viewer.getByText('Token transfer verified on Stellar.')).toBeVisible();
     await expect(viewer.getByRole('link', { name: 'Inspect token transfer' })).toHaveAttribute('href', /\/tx\/[a-f0-9]{64}$/);
-    const otherTx = 'b6c04fad2559379d940977ff6f05593d9349dfd085bcbd6fc5b6a850c5dc206c';
+    const otherTx = recordedSettlementTx(1);
     await viewer.goto(receiptUrl.replace(/tx=[a-f0-9]{64}$/, `tx=${otherTx}`));
     await expect(viewer.getByText('Token delivery could not be verified for this order.')).toBeVisible();
     await expect(viewer.getByRole('link', { name: 'Inspect token transfer' })).toHaveCount(0);
@@ -244,7 +254,7 @@ test('Anyone can open an order by its number: how it ended is read from the cont
   await expect(page.getByText('This receipt points to a different Stellar testnet deployment.')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Original escrow on Stellar Expert' })).toHaveAttribute('href', new RegExp(`/contract/${otherEscrow}$`));
 
-  const tx = 'b6c04fad2559379d940977ff6f05593d9349dfd085bcbd6fc5b6a850c5dc206c';
+  const tx = recordedSettlementTx(2);
   await page.route('https://soroban-testnet.stellar.org/**', async (route) => {
     const request = route.request().postDataJSON();
     if (request?.method !== 'getTransaction' || request.params?.hash !== tx) return route.continue();
