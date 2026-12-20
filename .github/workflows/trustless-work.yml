@@ -1,13 +1,27 @@
 name: trustless-work
 
 # The Trustless Work adapter on their real contract: builds it from their public code at a fixed
-# commit (nothing of it is copied here), runs the adapter's tests on it, then runs three escrows on
-# testnet and commits the record.
+# commit (nothing of it is copied here) and runs the adapter's tests on it. The manual testnet
+# run submits three escrows and commits their record after a compatible Engine is deployed.
 on:
   workflow_dispatch:
+    inputs:
+      record_testnet:
+        description: Run and record the three testnet escrows
+        type: boolean
+        default: false
   push:
-    branches-ignore: [main] # a change is run and recorded on its branch, before it is merged
-    paths: ["adapters/**", "!adapters/**/*.md", "!adapters/trustless-work/testnet.json", ".github/workflows/trustless-work.yml"]
+    paths:
+      - 'adapters/**'
+      - '!adapters/**/*.md'
+      - '!adapters/trustless-work/testnet.json'
+      - 'contracts/engine/**'
+      - 'contracts/reference/**'
+      - 'verifier/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - '.github/workflows/trustless-work.yml'
+      - 'vectors/tw_cases.json'
 
 permissions:
   contents: write
@@ -42,17 +56,26 @@ jobs:
           git fetch -q --depth 1 https://github.com/Trustless-Work/trustlesswork-smart-contract-stellar "$TW_COMMIT" && git checkout -q FETCH_HEAD
           stellar contract build --package escrow
           echo "TW_WASM=/tmp/tw/target/wasm32v1-none/release/escrow.wasm" >> "$GITHUB_ENV"
-      - name: The adapter's tests on their contract
-        run: ls -l "$TW_WASM" && cargo test --release -p pow_trustless_work
-      - name: Build the adapter
-        run: stellar contract build --package pow_trustless_work && ls -l target/wasm32v1-none/release/pow_trustless_work.wasm
+      - name: Build the PoW Engine and adapter
+        run: |
+          stellar contract build --locked --package pow_engine
+          stellar contract build --locked --package pow_trustless_work
+      - name: Test all three WASM contracts together
+        env:
+          POW_ENGINE_TEST_WASM: ${{ github.workspace }}/target/wasm32v1-none/release/pow_engine.wasm
+          POW_ADAPTER_TEST_WASM: ${{ github.workspace }}/target/wasm32v1-none/release/pow_trustless_work.wasm
+        run: ls -l "$TW_WASM" && cargo test --release --locked -p pow_trustless_work
       - uses: actions/setup-node@v4
+        if: github.event_name == 'workflow_dispatch' && inputs.record_testnet
         with:
           node-version: "22"
-      - run: npm ci --prefix deploy
+      - if: github.event_name == 'workflow_dispatch' && inputs.record_testnet
+        run: npm ci --prefix deploy
       - name: Three escrows on testnet
+        if: github.event_name == 'workflow_dispatch' && inputs.record_testnet
         run: node adapters/trustless-work/testnet.mjs
       - name: Commit the record
+        if: github.event_name == 'workflow_dispatch' && inputs.record_testnet
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

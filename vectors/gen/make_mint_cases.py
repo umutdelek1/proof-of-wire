@@ -8,7 +8,7 @@ from cryptography.hazmat.primitives import hashes
 
 CERT = '00000100000100099999'
 ROGUE_CERT = '00000100000100066666'
-RESERVE_CLABE = '646180000000000100'   # issuer's reserve account
+RESERVE_CLABE = '012180000000000100'   # issuer's reserve at the synthetic receiving bank
 USER_CLABE = '012180000000000002'      # depositor's own KYC'd account
 OTHER_CLABE = '646180000000000777'
 VICTIM_CLABE = '072180000000000555'

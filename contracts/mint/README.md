@@ -42,7 +42,7 @@ administered through the contract. No other path to minting exists.
 | Default | `claim_default(rid)` | Anyone can call after SLA + 1 h. Pays the holder from the bond: 110% of fair value the first time, 100% after that. An account's first default halts minting. |
 | Resume | `resume()` | Admin, at least 7 days after the halt, with the bond at or above its floor, which covers every open redemption in full. Minting still needs real deposits. |
 | Bond | `announce_withdrawal(amount)`, then `withdraw_bond(to, amount)` | Admin. Notice = SLA + 1 h + 7 days, valid for one week, one use. Never below `bond_floor()`: full cover (120%) for open redemptions plus 10% of the cover for the tokens in circulation. |
-| Bank keys | in the PoW Engine (`propose_key` / `revoke_key`) | The stablecoin issuer cannot add a "bank", as long as someone else runs the engine it was deployed with. A new engine key only works after its delay (e.g. 7 days), and the engine guardian can revoke it within that time. |
+| Bank keys | in the PoW Engine (`propose_spei_key` / `revoke_key`) | Each SPEI key is scoped to the bank of the destination CLABE. For deposits this is the reserve bank. For redemptions this is the recipient's bank. Registration follows the Engine's activation delay and certificate validity window. The guardian can revoke a key immediately. |
 
 ## Tests (synthetic keys and accounts; no real personal data)
 

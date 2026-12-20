@@ -71,6 +71,13 @@ const read = async (c, fn, args) => {
 // ------------------------------------------------------------------------------ set up
 for (const n of ['tw-seller', 'tw-buyer', 'tw-platform', 'tw-fee', 'tw-issuer', 'tw-anyone']) await identity(n);
 const pub = (n) => ids[n].pub;
+const key_id = Buffer.from(ours.keys.mx_demo_banxico.key_id, 'hex');
+const engine = await client(ours.contracts.engine, 'tw-anyone');
+if (!engine.spei_scope) throw new Error('The recorded Engine deployment must support scoped SPEI keys.');
+const scope = await read(engine, 'spei_scope', { key_id });
+if (scope?.bank_code !== 12 || BigInt(now()) < scope.valid_from || BigInt(now()) >= scope.valid_until) {
+  throw new Error('The recorded testnet key needs an active SPEI scope for institution 012.');
+}
 const asset = `USDC:${pub('tw-issuer')}`;
 const USDC = contractId(await cli(['contract', 'asset', 'deploy', '--asset', asset, '--source', 'tw-issuer', ...NET]));
 for (const n of ['tw-seller', 'tw-buyer', 'tw-fee']) await cli(['tx', 'new', 'change-trust', '--source', n, '--line', asset, ...NET]);
@@ -88,7 +95,6 @@ const out = {
 const salt = crypto.randomBytes(32);
 const SELLER_MX = '012180000000000111', BUYER_MX = '646180000000000222';
 const bank = bankKey('mx-demo-banxico'), forger = bankKey('rogue-unregistered');
-const key_id = Buffer.from(ours.keys.mx_demo_banxico.key_id, 'hex');
 const AMOUNT = 3000000000n; // 300.00 USDC
 const as = { seller: await client(ADAPTER, 'tw-seller'), buyer: await client(ADAPTER, 'tw-buyer'), anyone: await client(ADAPTER, 'tw-anyone') };
 const balance = async (who) => Number(await cli(['contract', 'invoke', '--id', USDC, '--source', 'tw-anyone', ...NET, '--', 'balance', '--id', who]).then((s) => s.replace(/"/g, ''))) / 1e7;

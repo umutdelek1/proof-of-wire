@@ -21,6 +21,10 @@ mod stub {
     pub struct Stub;
     #[contractimpl]
     impl Stub {
+        pub fn consume_spei(env: Env, app: Address, key_id: BytesN<32>, signed: Bytes, sig: Bytes) -> Result<Proof, E> {
+            Self::consume(env, app, key_id, signed, sig)
+        }
+
         pub fn consume(env: Env, app: Address, key_id: BytesN<32>, signed: Bytes, sig: Bytes) -> Result<Proof, E> {
             app.require_auth();
             if sig.len() != 1 || sig.get(0) != Some(1) { return Err(E::BadSignature); }

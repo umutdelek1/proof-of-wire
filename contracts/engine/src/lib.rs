@@ -37,6 +37,7 @@ pub enum Error {
     NotAllowed = 6,
     InvalidParams = 7,
     KeyExists = 8,
+    OutsideSpeiScope = 9,
 }
 
 pub const RS512: u32 = 0;
@@ -56,6 +57,30 @@ pub struct IssuerKey {
     /// RSA only: R^2 mod n for Montgomery (256 B). Empty for EC.
     pub r2: Bytes,
     pub active_from: u64,
+}
+
+/// SPEI certificate metadata checked by the registry administrator when onboarding the bank.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SpeiKeyScope {
+    /// Three-digit institution code from the beneficiary's CLABE.
+    pub bank_code: u32,
+    pub valid_from: u64,
+    pub valid_until: u64,
+}
+
+#[contracttype]
+#[derive(Clone)]
+struct RegisteredKey {
+    key: IssuerKey,
+    scope: KeyScope,
+}
+
+#[contracttype]
+#[derive(Clone)]
+enum KeyScope {
+    Generic,
+    Spei(SpeiKeyScope),
 }
 
 #[contracttype]
@@ -108,6 +133,13 @@ pub struct KeyRevoked {
 }
 
 #[contractevent]
+pub struct SpeiKeyProposed {
+    #[topic]
+    pub key_id: BytesN<32>,
+    pub scope: SpeiKeyScope,
+}
+
+#[contractevent]
 pub struct RolesChanged {
     pub admin: Address,
     pub guardian: Address,
@@ -135,10 +167,26 @@ impl PowEngine {
         s.set(&DataKey::Delay, &key_delay);
     }
 
-    /// Admin only. The key id is derived (sha256 of the key material), never chosen,
-    /// so apps can pin exact keys. Usable only after the delay.
+    /// Admin only. Register a key for generic signature verification.
     pub fn propose_key(env: Env, scheme: u32, issuer: Symbol, material: Bytes, r2: Bytes) -> Result<BytesN<32>, Error> {
+        Self::register(env, scheme, issuer, material, r2, None)
+    }
+
+    /// Admin only. Register an RS512 key for credit receipts of one SPEI institution.
+    pub fn propose_spei_key(env: Env, issuer: Symbol, material: Bytes, r2: Bytes, scope: SpeiKeyScope) -> Result<BytesN<32>, Error> {
+        Self::register(env, RS512, issuer, material, r2, Some(scope))
+    }
+
+    fn register(env: Env, scheme: u32, issuer: Symbol, material: Bytes, r2: Bytes, spei: Option<SpeiKeyScope>) -> Result<BytesN<32>, Error> {
         Self::admin(&env).require_auth();
+        let delay: u64 = env.storage().instance().get(&DataKey::Delay).unwrap();
+        let mut active_from = env.ledger().timestamp().checked_add(delay).ok_or(Error::InvalidParams)?;
+        if let Some(scope) = &spei {
+            active_from = active_from.max(scope.valid_from);
+            if !(1..=999).contains(&scope.bank_code) || scope.valid_until <= active_from {
+                return Err(Error::InvalidParams);
+            }
+        }
         let ok = match scheme {
             RS512 | RS256 | PS256 => {
                 material.len() == 256
@@ -168,17 +216,20 @@ impl PowEngine {
         let mut pre = Bytes::from_array(&env, &scheme.to_be_bytes());
         pre.append(&material);
         let key_id: BytesN<32> = env.crypto().sha256(&pre).to_bytes();
-        let delay: u64 = env.storage().instance().get(&DataKey::Delay).unwrap();
         let k = DataKey::Key(key_id.clone());
         // A registered key's label and activation time are fixed: re-proposing could
         // otherwise relabel a live bank key or reset its delay. Revoke first.
         if env.storage().persistent().has(&k) {
             return Err(Error::KeyExists);
         }
-        let active_from = env.ledger().timestamp().checked_add(delay).ok_or(Error::InvalidParams)?;
-        env.storage().persistent().set(&k, &IssuerKey { scheme, issuer: issuer.clone(), material, r2, active_from });
+        let key = IssuerKey { scheme, issuer: issuer.clone(), material, r2, active_from };
+        let scope = spei.clone().map_or(KeyScope::Generic, KeyScope::Spei);
+        env.storage().persistent().set(&k, &RegisteredKey { key, scope });
         bump(&env, &k);
         KeyProposed { issuer, key_id: key_id.clone(), scheme, active_from }.publish(&env);
+        if let Some(scope) = spei {
+            SpeiKeyProposed { key_id: key_id.clone(), scope }.publish(&env);
+        }
         Ok(key_id)
     }
 
@@ -243,19 +294,42 @@ impl PowEngine {
     }
 
     pub fn key(env: Env, key_id: BytesN<32>) -> Option<IssuerKey> {
-        env.storage().persistent().get(&DataKey::Key(key_id))
+        let entry: RegisteredKey = env.storage().persistent().get(&DataKey::Key(key_id))?;
+        Some(entry.key)
+    }
+
+    pub fn spei_scope(env: Env, key_id: BytesN<32>) -> Option<SpeiKeyScope> {
+        let entry: RegisteredKey = env.storage().persistent().get(&DataKey::Key(key_id))?;
+        match entry.scope {
+            KeyScope::Generic => None,
+            KeyScope::Spei(scope) => Some(scope),
+        }
     }
 
     /// Read-only check. Does not mark the document used.
     pub fn verify(env: Env, key_id: BytesN<32>, signed: Bytes, sig: Bytes) -> Result<Proof, Error> {
-        Self::check(&env, &key_id, &signed, &sig)
+        Self::check(&env, &key_id, &signed, &sig, false)
+    }
+
+    /// Check an original signed CEP and the institution authorized to sign it.
+    pub fn verify_spei(env: Env, key_id: BytesN<32>, signed: Bytes, sig: Bytes) -> Result<Proof, Error> {
+        Self::check(&env, &key_id, &signed, &sig, true)
     }
 
     /// Verify and mark these exact signed bytes used for `app` (which must authorize).
     /// Payment-level uniqueness is the application's responsibility.
     pub fn consume(env: Env, app: Address, key_id: BytesN<32>, signed: Bytes, sig: Bytes) -> Result<Proof, Error> {
+        Self::consume_document(env, app, key_id, signed, sig, false)
+    }
+
+    /// Consume a CEP only after validating its beneficiary institution.
+    pub fn consume_spei(env: Env, app: Address, key_id: BytesN<32>, signed: Bytes, sig: Bytes) -> Result<Proof, Error> {
+        Self::consume_document(env, app, key_id, signed, sig, true)
+    }
+
+    fn consume_document(env: Env, app: Address, key_id: BytesN<32>, signed: Bytes, sig: Bytes, spei: bool) -> Result<Proof, Error> {
         app.require_auth();
-        let p = Self::check(&env, &key_id, &signed, &sig)?;
+        let p = Self::check(&env, &key_id, &signed, &sig, spei)?;
         let k = DataKey::Used(app.clone(), p.doc_hash.clone());
         if env.storage().persistent().has(&k) {
             return Err(Error::AlreadyUsed);
@@ -285,10 +359,22 @@ impl PowEngine {
         env.invoke_contract(&verifier, &Symbol::new(env, "check_rsa_key"), args)
     }
 
-    fn check(env: &Env, key_id: &BytesN<32>, signed: &Bytes, sig: &Bytes) -> Result<Proof, Error> {
-        let key: IssuerKey = env.storage().persistent().get(&DataKey::Key(key_id.clone())).ok_or(Error::UnknownKey)?;
-        if env.ledger().timestamp() < key.active_from {
+    fn check(env: &Env, key_id: &BytesN<32>, signed: &Bytes, sig: &Bytes, spei: bool) -> Result<Proof, Error> {
+        let entry: RegisteredKey = env.storage().persistent().get(&DataKey::Key(key_id.clone())).ok_or(Error::UnknownKey)?;
+        let key = entry.key;
+        let now = env.ledger().timestamp();
+        if now < key.active_from {
             return Err(Error::KeyNotActive);
+        }
+        if let KeyScope::Spei(scope) = entry.scope {
+            if now >= scope.valid_until {
+                return Err(Error::KeyNotActive);
+            }
+            if spei && spei_beneficiary_bank(signed)? != scope.bank_code {
+                return Err(Error::OutsideSpeiScope);
+            }
+        } else if spei {
+            return Err(Error::OutsideSpeiScope);
         }
         let digest = env.crypto().sha256(signed);
         let ok = match key.scheme {
@@ -326,6 +412,31 @@ impl PowEngine {
         }
         Ok(Proof { doc_hash: digest.to_bytes(), key_id: key_id.clone(), issuer: key.issuer, scheme: key.scheme })
     }
+}
+
+/// The CEP's original signed string has 46 separators. Fields 14 and 15 carry the
+/// beneficiary account type (40 for CLABE) and account. Never take the bank from caller metadata.
+fn spei_beneficiary_bank(signed: &Bytes) -> Result<u32, Error> {
+    const MAX_CEP: usize = 2048;
+    let len = signed.len() as usize;
+    if len == 0 || len > MAX_CEP {
+        return Err(Error::Malformed);
+    }
+    let mut buf = [0u8; MAX_CEP];
+    signed.copy_into_slice(&mut buf[..len]);
+    let data = &buf[..len];
+    if data.last() != Some(&b'|') || data.iter().filter(|&&b| b == b'|').count() != 46 {
+        return Err(Error::Malformed);
+    }
+    let mut fields = data.split(|&b| b == b'|').skip(14);
+    if fields.next() != Some(b"40") {
+        return Err(Error::OutsideSpeiScope);
+    }
+    let clabe = fields.next().ok_or(Error::Malformed)?;
+    if clabe.len() != 18 || !clabe.iter().all(u8::is_ascii_digit) {
+        return Err(Error::Malformed);
+    }
+    Ok(clabe[..3].iter().fold(0, |code, &digit| code * 10 + u32::from(digit - b'0')))
 }
 
 const SECP256K1_N: [u8; 32] = [

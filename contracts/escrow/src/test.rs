@@ -63,9 +63,10 @@ fn setup_full(strict: bool, key_delay: u64) -> W {
     let verifier = env.register(std::fs::read("../../verifier/cepverify256.wasm").unwrap().as_slice(), ());
     let (admin, guardian) = (Address::generate(&env), Address::generate(&env));
     let engine = pow_engine::PowEngineClient::new(&env, &env.register(pow_engine::PowEngine, (admin, guardian.clone(), verifier, key_delay)));
-    let key = engine.propose_key(&pow_engine::RS512, &Symbol::new(&env, "MX_BANXICO"),
+    let key = engine.propose_spei_key(&Symbol::new(&env, "MX_BANXICO"),
                        &Bytes::from_slice(&env, &hex(&jstr(&j, 0, "n"))),
-                       &Bytes::from_slice(&env, &hex(&jstr(&j, 0, "r2"))));
+                       &Bytes::from_slice(&env, &hex(&jstr(&j, 0, "r2"))),
+                       &pow_engine::SpeiKeyScope { bank_code: 12, valid_from: 0, valid_until: u64::MAX });
     let params = Params { engine: engine.address.clone(), issuer: Symbol::new(&env, "MX_BANXICO"), uk_issuer: Symbol::new(&env, "GB_OB"), window: WINDOW, reveal: REVEAL, buyer_bond_bps: 2000, challenge_bond_bps: 200 };
     let c = PowEscrowClient::new(&env, &env.register_at(&Address::from_str(&env, HERE), PowEscrow, (params,)));
     let sac = env.register_stellar_asset_contract_v2(Address::generate(&env));
@@ -375,9 +376,10 @@ fn o19_key_with_wrong_issuer_label_or_scheme_is_refused() {
     // the refused attempt consumed nothing in the engine
     assert!(!w.engine.used(&w.c.address, &w.hash("valid")));
     let rs256 = w.engine.propose_key(&pow_engine::RS256, &Symbol::new(e, "MX_BANXICO"), &n, &r2);
-    assert_eq!(w.c.try_prove(&w.id, &rs256, &m, &s, &salt), Err(Ok(Error::BadSignature)));
+    assert_eq!(w.c.try_prove(&w.id, &rs256, &m, &s, &salt), Err(Ok(Error::UnknownBankKey)));
     w.engine.revoke_key(&w.guardian, &other_label);
-    let good = w.engine.propose_key(&pow_engine::RS512, &Symbol::new(e, "MX_BANXICO"), &n, &r2);
+    let good = w.engine.propose_spei_key(&Symbol::new(e, "MX_BANXICO"), &n, &r2,
+        &pow_engine::SpeiKeyScope { bank_code: 12, valid_from: 0, valid_until: u64::MAX });
     assert_eq!(w.c.try_prove(&w.id, &good, &m, &s, &salt), Ok(Ok(())));
 }
 

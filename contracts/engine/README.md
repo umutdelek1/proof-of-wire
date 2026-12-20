@@ -17,8 +17,8 @@ the fields they care about; the engine answers only one question:
 
 The transaction limit is 400M CPU on testnet (Stellar Lab, 16 December 2026), so even the RSA schemes leave room for the app's own logic.
 
-Issuer labels are free text set by the admin. `MX_BANXICO` marks keys for SPEI receipts: Banco de México
-publishes the receipt, and the receiving bank signs it.
+Issuer labels are set by the admin. Banco de México publishes the SPEI receipt and the receiving institution
+signs it. A SPEI key also needs a scope for the institution that holds the beneficiary's CLABE.
 
 ## API
 - `propose_key(scheme, issuer, material, r2) -> key_id`
@@ -34,6 +34,13 @@ publishes the receipt, and the receiving bank signs it.
   - A live key cannot be re-proposed (`KeyExists`), so its label and activation time are fixed; revoke first.
   - Publishes `key_proposed`. The delay protects nobody unless somebody watches for that event and
     compares the key with the bank's certificate.
+- `propose_spei_key(issuer, material, r2, scope) -> key_id`: admin-only registration of an RS512 key
+  scoped to one CLABE institution code. The registry operator validates the certificate and the institution's
+  code off-chain before proposing the corresponding public key, `valid_from` and `valid_until`.
+  `spei_key_proposed` records the scope. `spei_scope(key_id)` reads the current scope.
+  The key becomes usable at the later of its certificate start and the end of the proposal delay. A scoped key
+  expires at `valid_until`, measured at verification. Schedule rotations with overlapping validity to cover
+  open proof windows. Revocation takes effect immediately and may make an unsubmitted receipt unusable.
 - `revoke_key(by, key_id)`: admin or guardian, and the caller must sign. Publishes `key_revoked`.
 - `set_roles(admin, guardian)`: the present admin **and** guardian must both sign, so one stolen key cannot take over.
 - `config()`: admin, guardian, verifier and key delay, for anyone to check.
@@ -52,7 +59,9 @@ publishes the receipt, and the receiving bank signs it.
     [`contracts/reference`](../reference).
   - A hash names bytes, not a payment: a bank may sign two documents about one payment.
 - `used(app, doc_hash)`, `key(key_id)`.
-- After `propose_key`, check a genuine sample with `verify` once the key is active.
+- `verify_spei` and `consume_spei` enforce the active key's scope against the beneficiary CLABE in the
+  original signed CEP. `consume_spei` uses the same per-app used set as `consume`.
+- After the key becomes active, compare verification of a genuine sample against the rail's official validator.
 
 ## How each scheme is checked
 - **UK.** The signed bytes are the JWS signing input. From v3.1.4 on that is
@@ -66,7 +75,7 @@ publishes the receipt, and the receiving bank signs it.
   secp256k1 point can still fail the invocation at the host.
 
 ## Evidence
-- `cargo test -p pow_engine`: 24 tests (k01 to k23, plus the RSA parameter regression in `src/edge.rs`).
+- `cargo test -p pow_engine`: 26 tests covering the registry, signature schemes and SPEI institution and validity checks.
   - Covers all five schemes, tampering, the key delay, and revocation.
   - Shows that scheme confusion is impossible and that a document can be consumed only once
     per app, and never in another app's name.

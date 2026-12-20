@@ -2,6 +2,52 @@
 
 use super::*;
 
+#[test]
+fn accepted_proof_survives_a_failed_transfer_and_can_pay_after_the_deadline() {
+    for disputed in [false, true] {
+        let w = fresh_with_fee_receiver(|env, _| Address::generate(env), &[IssuerFlags::RevocableFlag]);
+        w.start(&w.escrow());
+        w.now(PROVE_BY);
+        if disputed {
+            w.tw.dispute_escrow(&w.terms.seller);
+        }
+        let sac = StellarAssetClient::new(&w.env, &w.t.address);
+        sac.set_authorized(&w.terms.buyer, &false);
+        w.env.set_auths(&[]);
+        assert_eq!(w.prove("valid"), Ok(()));
+        assert!(w.c.pending_proof(w.at()).is_some());
+        assert_eq!(w.have(), FUNDED);
+        w.now(PROVE_BY + 1);
+        assert_eq!(w.c.try_expire(w.at(), &w.terms), Err(Ok(Error::ProofPending)));
+        assert_eq!(w.c.try_retry_payout(w.at(), &w.terms), Err(Ok(Error::PayoutPending)));
+
+        w.env.mock_all_auths();
+        sac.set_authorized(&w.terms.buyer, &true);
+        w.engine.revoke_key(&w.guardian, &w.key);
+        w.env.set_auths(&[]);
+        assert_eq!(w.c.try_retry_payout(w.at(), &w.terms), Ok(Ok(())));
+        assert_eq!(w.have(), PAID);
+        assert_eq!(w.c.pending_proof(w.at()), None);
+        assert!(w.c.try_retry_payout(w.at(), &w.terms).is_err());
+        assert_eq!(w.have(), PAID);
+    }
+}
+
+#[test]
+fn proof_can_be_recorded_separately_from_payout() {
+    let w = started();
+    let (msg, sig) = w.document("valid");
+    let salt = BytesN::from_array(&w.env, &SALT);
+    w.env.set_auths(&[]);
+    assert_eq!(w.c.try_record_proof(w.at(), &w.terms, &w.key, &msg, &sig, &salt), Ok(Ok(())));
+    assert_eq!(w.have(), FUNDED);
+    assert_eq!(w.ready(), Err(Error::ProofPending));
+    assert_eq!(w.c.pending_proof(w.at()).unwrap().doc_hash, w.env.crypto().sha256(&msg).to_bytes());
+    assert_eq!(w.prove("valid"), Err(Error::ProofPending));
+    assert_eq!(w.c.try_retry_payout(w.at(), &w.terms), Ok(Ok(())));
+    assert_eq!(w.have(), PAID);
+}
+
 /// E5 (known limit): `ready()` does not take the payer's account as input, so it cannot verify
 /// `terms.payer_commit`; a mismatch is caught later by `prove()` with `Error::WrongPayer`.
 #[test]

@@ -21,7 +21,7 @@ mod stub {
     pub struct Stub;
     #[contractimpl]
     impl Stub {
-        pub fn consume(env: Env, app: Address, key_id: BytesN<32>, signed: Bytes, sig: Bytes) -> Result<Proof, E> {
+        pub fn consume_spei(env: Env, app: Address, key_id: BytesN<32>, signed: Bytes, sig: Bytes) -> Result<Proof, E> {
             app.require_auth();
             if sig.len() != 1 || sig.get(0) != Some(1) { return Err(E::BadSignature); }
             let doc_hash = env.crypto().sha256(&signed).to_bytes();

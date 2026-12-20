@@ -16,7 +16,9 @@ const SALT: [u8; 32] = [7u8; 32];
 const U: i128 = 100_000;
 const RATE: i128 = 5_500;
 const USDC: i128 = 10_000_000;
-const RESERVE: &str = "646180000000000100";
+const RESERVE: &str = "012180000000000100";
+const SPEI_SCOPE: pow_engine::SpeiKeyScope = pow_engine::SpeiKeyScope { bank_code: 12, valid_from: 0, valid_until: u64::MAX };
+const E4_SCOPE: pow_engine::SpeiKeyScope = pow_engine::SpeiKeyScope { bank_code: 646, ..SPEI_SCOPE };
 const USER: &str = "012180000000000002";
 
 // Deterministic RSA-2048 test key and RS512-signed deposit CEP dated "31022027" 11:30:00 MX for E4.
@@ -48,6 +50,10 @@ struct M {
 }
 
 fn world_at(open_ts: u64, bond_flags: &[IssuerFlags]) -> M {
+    world_with_reserve(open_ts, bond_flags, RESERVE)
+}
+
+fn world_with_reserve(open_ts: u64, bond_flags: &[IssuerFlags], reserve: &str) -> M {
     let e = Env::default();
     e.mock_all_auths();
     e.ledger().set_timestamp(open_ts - 86_400);
@@ -70,18 +76,18 @@ fn world_at(open_ts: u64, bond_flags: &[IssuerFlags]) -> M {
         bond_token: usdc_addr.clone(),
         engine: engine.address.clone(),
         issuer: Symbol::new(&e, "MX_BANXICO"),
-        reserve_clabe: Bytes::from_slice(&e, RESERVE.as_bytes()),
+        reserve_clabe: Bytes::from_slice(&e, reserve.as_bytes()),
         sla: SLA,
         rate: RATE,
         daily_cap: 400_000,
     };
     let c = PowMintClient::new(&e, &e.register_at(&Address::from_str(&e, HERE), PowMint, (admin.clone(), cfg)));
     StellarAssetClient::new(&e, &coin).set_admin(&c.address);
-    let key = engine.propose_key(
-        &pow_engine::RS512,
+    let key = engine.propose_spei_key(
         &Symbol::new(&e, "MX_BANXICO"),
         &Bytes::from_slice(&e, &hex(&js(&j, 0, "mx_n"))),
         &Bytes::from_slice(&e, &hex(&js(&j, 0, "mx_r2"))),
+        &SPEI_SCOPE,
     );
     usdc_sac.mint(&admin, &(100 * USDC));
     c.post_bond(&admin, &(100 * USDC));
@@ -130,12 +136,13 @@ fn known_limit_feb_31_accepted_as_march_3() {
 
     // End-to-end: a bank-signed deposit CEP dated "31022027" mints when ledger time is 2027-03-03 11:40 MX.
     let mar03_1100 = 1_804_095_000 - 1800;
-    let w = world_at(mar03_1100, &[]);
-    let key = w.engine.propose_key(
-        &pow_engine::RS512,
+    let e4_reserve = "646180000000000100";
+    let w = world_with_reserve(mar03_1100, &[], e4_reserve);
+    let key = w.engine.propose_spei_key(
         &Symbol::new(&w.e, "MX_BANXICO"),
         &Bytes::from_slice(&w.e, &hex(E4_N_HEX)),
         &Bytes::from_slice(&w.e, &hex(E4_R2_HEX)),
+        &E4_SCOPE,
     );
     let msg = Bytes::from_slice(&w.e, E4_MNT_MSG.as_bytes());
     let sig = Bytes::from_slice(&w.e, &hex(E4_MNT_SIG_HEX));
@@ -145,12 +152,12 @@ fn known_limit_feb_31_accepted_as_march_3() {
 
     // On 2027-02-28 11:40 MX, "31022027" is parsed as 2027-03-03 and refused as PaymentInFuture (not Malformed).
     let feb28_1100 = cep_timestamp(b"28022027", b"110000").unwrap();
-    let w2 = world_at(feb28_1100, &[]);
-    let key2 = w2.engine.propose_key(
-        &pow_engine::RS512,
+    let w2 = world_with_reserve(feb28_1100, &[], e4_reserve);
+    let key2 = w2.engine.propose_spei_key(
         &Symbol::new(&w2.e, "MX_BANXICO"),
         &Bytes::from_slice(&w2.e, &hex(E4_N_HEX)),
         &Bytes::from_slice(&w2.e, &hex(E4_R2_HEX)),
+        &E4_SCOPE,
     );
     let msg2 = Bytes::from_slice(&w2.e, E4_MNT_MSG.as_bytes());
     let sig2 = Bytes::from_slice(&w2.e, &hex(E4_MNT_SIG_HEX));
