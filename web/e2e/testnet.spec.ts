@@ -241,4 +241,20 @@ test('Anyone can open an order by its number: how it ended is read from the cont
   await page.goto(receipt.replace(/C[A-Z2-7]{55}/, otherEscrow));
   await expect(page.getByText('This receipt points to a different Stellar testnet deployment.')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Original escrow on Stellar Expert' })).toHaveAttribute('href', new RegExp(`/contract/${otherEscrow}$`));
+
+  const tx = 'b6c04fad2559379d940977ff6f05593d9349dfd085bcbd6fc5b6a850c5dc206c';
+  await page.route('https://soroban-testnet.stellar.org/**', async (route) => {
+    const request = route.request().postDataJSON();
+    if (request?.method !== 'getTransaction' || request.params?.hash !== tx) return route.continue();
+    await route.fulfill({ json: { jsonrpc: '2.0', id: request.id, result: {
+      txHash: tx, status: 'NOT_FOUND', latestLedger: 20, oldestLedger: 10,
+      latestLedgerCloseTime: 20, oldestLedgerCloseTime: 10,
+    } } });
+  });
+  await page.goto(receipt);
+  await page.reload();
+  await expect(page.locator('.act')).toContainText('Released to the buyer, proven');
+  await expect(page.getByText('Transaction history is unavailable from this Stellar RPC.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Inspect referenced transaction' })).toHaveAttribute('href', new RegExp(`/tx/${tx}$`));
+  await expect(page.getByRole('link', { name: 'Inspect token transfer' })).toHaveCount(0);
 });

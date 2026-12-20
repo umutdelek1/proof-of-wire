@@ -103,6 +103,8 @@ export const es: Record<string, string> = {
   'Token delivery could not be verified for this order.': 'No se pudo verificar la entrega de los tokens de esta orden.',
   'Token transfer verified on Stellar.': 'Transferencia de tokens verificada en Stellar.',
   'Inspect token transfer': 'Consultar la transferencia de tokens', 'Inspect settlement transaction': 'Consultar la transacción de liquidación',
+  'Inspect referenced transaction': 'Consultar la transacción indicada',
+  'Transaction history is unavailable from this Stellar RPC.': 'Este RPC de Stellar no tiene disponible el historial de la transacción.',
   'Proof Center': 'Centro de pruebas', 'Testnet run report': 'Informe de ejecución en testnet', 'Browser test runs': 'Pruebas en el navegador',
   'These examples use synthetic bank records and Stellar testnet tokens. Open a public receipt to check the escrow decision and the token transfer separately.': 'Estos ejemplos usan comprobantes bancarios sintéticos y tokens de la red de pruebas de Stellar. Abre un comprobante público para consultar por separado la decisión del contrato y la transferencia de tokens.',
   'Nobody had to prove anything for this release.': 'Esta orden se liberó sin una prueba de pago.', 'The buyer showed no valid receipt in time.': 'El comprador no mostró un comprobante válido a tiempo.',

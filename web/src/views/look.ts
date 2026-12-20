@@ -27,7 +27,7 @@ export function lookReceipt(hash: string) {
   if (scope?.escrow === deployment.contracts.escrow) return look(scope.id);
 }
 
-const head = (title: string, text: string) => stage(html`<div><a class="open" href="#/">${t('All orders')}</a><h1 class="display-l" tabindex="-1">${title}</h1></div><p>${text}</p>`);
+const head = (title: string, text: string, tx?: string) => stage(html`<div><a class="open" href="#/">${t('All orders')}</a><h1 class="display-l" tabindex="-1">${title}</h1></div><p>${text} ${inspectReference(tx)}</p>`);
 const account = (who: string, a?: string) => html`<div><dt>${who}</dt><dd>${a ? link(`${EXPLORER}/account/${a}`, `${a.slice(0, 4)}…${a.slice(-4)}`) : t('Nobody yet')}</dd></div>`;
 
 function story(o: Looked): [title: string, text: string] {
@@ -41,7 +41,10 @@ function story(o: Looked): [title: string, text: string] {
   return [t('In progress'), t('The contract holds the USDC.')];
 }
 
-let lastDelivery: { key: string; check: Promise<boolean> } | undefined;
+type DeliveryCheck = 'verified' | 'unknown' | 'history-unavailable';
+let lastDelivery: { key: string; check: Promise<DeliveryCheck> } | undefined;
+const inspectReference = (tx?: string) => tx ? link(`${EXPLORER}/tx/${tx}`, t('Inspect referenced transaction')) : nothing;
+
 function deliveryStatus(id: string, o: Looked, tx?: string) {
   const fallback = t('Token delivery could not be verified for this order.');
   const decision = o.chain.status === 'Released' ? 'released' : 'refunded';
@@ -50,34 +53,38 @@ function deliveryStatus(id: string, o: Looked, tx?: string) {
   const key = [id, tx, decision, recipient, o.token, o.usdc].join(':');
   if (lastDelivery?.key !== key) {
     const escrow = deployment.contracts.escrow;
-    const check = server.getTransaction(tx).then((result) => result.status === 'SUCCESS' && result.txHash === tx &&
-      delivered(result.events.contractEventsXdr, { escrow, order: BigInt(id), decision, recipient, token: o.token, principal: units(o.usdc) }))
-      .catch(() => false);
+    const check = server.getTransaction(tx).then((result): DeliveryCheck => {
+      if (result.status === 'NOT_FOUND') return 'history-unavailable';
+      return result.status === 'SUCCESS' && result.txHash === tx &&
+        delivered(result.events.contractEventsXdr, { escrow, order: BigInt(id), decision, recipient, token: o.token, principal: units(o.usdc) })
+        ? 'verified' : 'unknown';
+    }).catch((): DeliveryCheck => 'history-unavailable');
     lastDelivery = { key, check };
   }
-  return until(lastDelivery.check.then((verified) => verified
+  return until(lastDelivery.check.then((status) => status === 'verified'
     ? html`${t('Token transfer verified on Stellar.')} ${link(`${EXPLORER}/tx/${tx}`, t('Inspect token transfer'))}`
-    : fallback), t('Checking token delivery…'));
+    : html`${fallback} ${status === 'history-unavailable' ? t('Transaction history is unavailable from this Stellar RPC.') : ''} ${inspectReference(tx)}`), t('Checking token delivery…'));
 }
 
 export function publicReceipt(hash: string) {
   const scope = parseReceiptPath(hash);
   if (!scope) return head(t('Receipt not found'), t('Open the receipt link from the order summary.'));
+  const supplied = new URLSearchParams(hash.split('?')[1]).get('tx') ?? undefined;
+  const linkedTx = isTransactionHash(supplied) ? supplied : undefined;
   if (scope.escrow !== deployment.contracts.escrow) return stage(html`
     <div><a class="open" href="#/">${t('All orders')}</a><h1 class="display-l" tabindex="-1">${t('Order receipt {id}', { id: scope.id })}</h1></div>
     <p>${t('This receipt points to a different Stellar testnet deployment.')}</p>
-    <div class="row">${link(`${EXPLORER}/contract/${scope.escrow}`, t('Original escrow on Stellar Expert'))}</div>`);
+    <div class="row">${link(`${EXPLORER}/contract/${scope.escrow}`, t('Original escrow on Stellar Expert'))} ${inspectReference(linkedTx)}</div>`);
   const recordedTx = recorded.find((r) => r.id === scope.id)?.settlementTx;
-  const supplied = new URLSearchParams(hash.split('?')[1]).get('tx') ?? undefined;
-  return lookedOrder(scope.id, true, recordedTx ?? (isTransactionHash(supplied) ? supplied : undefined));
+  return lookedOrder(scope.id, true, recordedTx ?? linkedTx);
 }
 
 export function lookedOrder(id: string | undefined, publicView = false, tx?: string) {
   const o = seen.get(id), params = { id: id ?? '' };
   const title = publicView ? t('Order receipt {id}', params) : t('Order {id}', params);
   if (!o || o === 'reading') return head(title, t('Reading the contract…'));
-  if (o === 'missing') return head(t('Order not found'), t('The contract has no order with this number.'));
-  if (o === 'unavailable') return head(title, t('Testnet is not answering right now.'));
+  if (o === 'missing') return head(t('Order not found'), t('The contract has no order with this number.'), tx);
+  if (o === 'unavailable') return head(title, t('Testnet is not answering right now.'), tx);
   const R = RAILS[o.rail], c = o.chain, [what, text] = story(o), over = ended(o), warn = issuerTrustWarning(o.token, KNOWN_USDC);
   // The chain cannot see the bank payment, so it is not a step here.
   const names = ['Open', ...(c.taken_at ? ['Taken'] : []), ...(c.claimed_at ? ['Claimed'] : []), ...(c.challenged ? ['Challenged'] : []), ...(o.proven ? ['Proven'] : []), ...(over ? [c.status] : [])];
