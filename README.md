@@ -264,7 +264,7 @@ Each claim, and where to check it:
 | It agrees with OpenSSL on valid, forged and badly padded signatures: 20,000 compared, 0 differences | [`tools/compare_openssl.py`](tools/compare_openssl.py); ci runs 3,000 |
 | The tests notice bugs: 26 planted in the latest changes, 26 caught | [`tools/mutants.py`](tools/mutants.py) |
 | **Browser coverage:** 22 browser tests, 12 of them on live testnet. Includes wallet-funded escrow, mint redemption, historical receipts and the Spanish language switch | [`web/e2e`](web/e2e), [Browser CI](https://github.com/umutdelek1/proof-of-wire/actions/workflows/pages.yml) |
-| **Trustless Work:** 37 default adapter tests, with three escrows recorded for the earlier ABI on Trustless Work's own code | [workflow](.github/workflows/trustless-work.yml), [transactions](adapters/trustless-work/TESTNET.md) |
+| **Trustless Work:** 38 default adapter tests, with three escrows recorded for the earlier ABI on Trustless Work's own code | [workflow](.github/workflows/trustless-work.yml), [transactions](adapters/trustless-work/TESTNET.md) |
 | Escrow balance conservation, including pending payouts, matched an independent model over 420,000 random calls | `z01` in [`contracts/escrow/src/fuzz.rs`](contracts/escrow/src/fuzz.rs), with `FUZZ=6000` |
 | The mint stays backed by proven deposits and inside its daily cap: 80,000 random calls | `z01` in [`contracts/mint/src/fuzz.rs`](contracts/mint/src/fuzz.rs), with `FUZZ=1000` |
 | The UK JSON reader was checked against `serde_json` on 3,000,000 random and damaged documents | `z03` in [`contracts/escrow/src/fuzz.rs`](contracts/escrow/src/fuzz.rs), with `FUZZ=3000` |
