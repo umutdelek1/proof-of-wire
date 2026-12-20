@@ -97,6 +97,18 @@ Hybrid confirm-or-prove is the main V2 experience. The buyer always has the proo
 
 The record and key are synthetic. The time check assumes the fixed UTC-06:00 offset the parser uses today. Real CEP compatibility stays an open acceptance criterion.
 
+## Delivery evidence after RPC retention
+
+The V1 receipt reads the referenced transaction from Stellar RPC, which keeps transaction history only for the retention window its operator configures. After that, the receipt marks delivery unverified and links the transaction on Stellar Expert. The escrow decision itself stays readable from contract state while the order's storage entry is live.
+
+| Horizon | Change | Trust |
+|---|---|---|
+| Now (on `main`) | Unverified state, a history-unavailable note and an Explorer link | The reader trusts the Explorer page. |
+| Without contract changes | Read the same transaction from a full-history source: an RPC with a longer retention window, or ledger metadata exported with Galexie. Run the existing `delivered` check unchanged on its events. | The receipt names the source. The check stays deterministic. |
+| V2 contract | Record a delivery entry per order when the transfer succeeds: decision, recipient, token, amount and ledger. A failed transfer leaves the entry pending. Extend its TTL at write time. | The receipt reads contract state and needs no transaction history. |
+
+The V2 entry replaces the transfer matching for new orders only. V1 receipts keep the history-based check.
+
 ## Reproduce
 
 From this directory, run the independent codec, view-model and policy tests:
