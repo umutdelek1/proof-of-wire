@@ -12,6 +12,8 @@ export const HORIZON_URL = 'https://horizon-testnet.stellar.org';
 export const FRIENDBOT_URL = 'https://friendbot.stellar.org';
 export const PASSPHRASE = 'Test SDF Network ; September 2015';
 export const EXPLORER = 'https://stellar.expert/explorer/testnet';
+/** Full-history archive the receipt reads once Stellar RPC no longer keeps a transaction. */
+export const EXPLORER_API = 'https://api.stellar.expert/explorer/testnet';
 export const REPO = 'https://github.com/umutdelek1/proof-of-wire';
 
 export const WINDOW = Number(deployment.escrow_params.window);
