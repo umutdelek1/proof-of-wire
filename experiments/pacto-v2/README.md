@@ -1,6 +1,6 @@
 # PoW and Pacto compatibility canary
 
-This lab uses the existing PoW adapter, synthetic documents and a local Soroban host. It does not deploy an adapter or change the Pacto application. The V2 digest and reservation policy are executable models. The canary still uses the deployed adapter's V1 terms ABI. Nothing here has run on testnet or been audited. Real CEPs were only checked offline, on a local host.
+This lab uses the PoW adapter and synthetic documents on a local Soroban host and in a separate V2 testnet canary. The reservation policy remains an executable model. The Pacto application has not been changed. Real CEP checks stay offline, and the V2 code has not received an independent security audit.
 
 ## Funded V2 experiment
 
@@ -8,7 +8,7 @@ The experimental adapter also supports a separate funded ABI. In `fund_and_activ
 
 On this upstream version the resolver cannot open a dispute. Activation opens the upstream resolver path under the seller's signature while both the funding and escrow terms are still intact. In the PoW view this is an open order. Pacto's standard trade view must exclude PoW items, as the upstream dispute flag here means resolver payout is enabled. No participant needs to come back to start a refund after the deadline.
 
-`ready_funded` matches both account commitments computed locally, checks the payment window and token authorization, and returns the reference, token and committed net. The Pacto view applies classic trustline headroom using current balance, buying liabilities and the fee recipient. These are observations at a point in time. `prove` and `record_proof` require the buyer's authorization to disclose the bank record. `expire` after the proof deadline and `retry_payout` are permissionless. The maximum activation-to-proof window is 30 days; the proof cutoff itself is inclusive.
+`ready_funded` matches both account commitments computed locally, checks the payment window and token authorization, and returns the reference, token, committed net and current escrow balance. The Pacto view checks classic trustline headroom on that full payout balance, including surplus and the recipient's buying liabilities. These are observations at a point in time. `prove` and `record_proof` require the buyer's authorization to disclose the bank record. `expire` after the proof deadline and `retry_payout` are permissionless. The maximum activation-to-proof window is 30 days; the proof cutoff itself is inclusive.
 
 | Decision | Who can authorize it | Delivery |
 | --- | --- | --- |
@@ -18,7 +18,21 @@ On this upstream version the resolver cannot open a dispute. Activation opens th
 
 This experimental adapter collects no buyer or challenge bond. Every new funded order requires a seller-authorized deposit in its own escrow. The reservation caps and optional bond continue to be modeled separately in the lab. The adapter records the decision before attempting transfer. A clawback, missing headroom or deauthorization can leave delivery pending. A later top-up or authorization change allows retry without changing the recipient or rechecking an already accepted receipt. The award stores the bank key ID and document hash. A revocation blocks later proof admissions and leaves existing awards enforceable. The fixed upstream resolver allocates the full escrow balance, so any surplus goes to the award recipient after the upstream fee. Ready's committed net is the floor at the funded amount.
 
-`settlement` supplies the actual amount received and ledger after success. `keep_funded_alive` extends live adapter records for an order; archived records may need restoration. The testnet adapter record has the earlier ABI. A separate testnet canary deployment, integration with Pacto's own application and an independent audit remain release gates.
+`settlement` supplies the actual amount received and ledger after success. `keep_funded_alive` extends live adapter records for an order; archived records may need restoration. The shared testnet adapter record has the earlier ABI. The funded V2 canary uses separate accounts, adapter, escrow and synthetic token. Integration with Pacto's own application and an independent audit remain release gates.
+
+### V2 testnet evidence
+
+The [recorded canary](testnet-canary.json) funded 300 synthetic USDC, added a surplus of 1, and accepted the buyer's synthetic receipt. A trustline capped at 299.10 blocked delivery. After its limit was increased, an unrelated wallet delivered 300.097 to the buyer. A second retry returned `Closed`. The refusal cases were observed in simulation, with no failed payment transaction submitted.
+
+- [Seller funding and activation](https://stellar.expert/explorer/testnet/tx/221aeaadc84fb2c01a089f43922cfe372be5177c6ce56a3ee898d783097c97d1)
+- [Buyer records proof](https://stellar.expert/explorer/testnet/tx/51be74b85e826a92e0ac6afe9b03a625462efbe50cc47459bb1b19e30aaf0f78)
+- [Unrelated wallet retries delivery](https://stellar.expert/explorer/testnet/tx/e48360d30aaa07d311ca73849bc86094de94b76351f6b9ee87499fd198fb9230)
+
+To repeat, install the `deploy/` Node dependencies, build `pow_trustless_work` with Stellar CLI 30.1.0, and set `TW_WASM` and `TW_COMMIT` as below. Set `POW_ADAPTER_TEST_WASM` if the adapter was built outside the default target directory. The optional `STELLAR_BIN` points at the CLI executable. Use a new path for the report.
+
+```bash
+node adapters/trustless-work/testnet.mjs --v2-report /tmp/pow-v2-canary.json
+```
 
 ## Pinned upstream
 

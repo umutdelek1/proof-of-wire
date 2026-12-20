@@ -55,15 +55,16 @@ export async function accountCommitments(payerClabe: string, payeeClabe: string,
   return { payerCommit, payeeCommit };
 }
 
-export function hasPayoutHeadroom(gross: bigint, terms: Pick<EconomicTerms, 'buyer' | 'seller'>, feeRecipient: string,
+export function hasPayoutHeadroom(ready: { escrow_balance: bigint }, terms: Pick<EconomicTerms, 'buyer' | 'seller'>, feeRecipient: string,
   trustline: (account: string) => ClassicTrustline | undefined): boolean {
-  if (gross <= 0n) return false;
-  const fee = gross * 30n / 10_000n;
+  const balance = ready.escrow_balance;
+  if (balance <= 0n) return false;
+  const fee = balance * 30n / 10_000n;
   const hasRoom = (account: string, amount: bigint) => {
     const line = trustline(account);
     return !!line && line.authorized && line.balance >= 0n && line.buyingLiabilities >= 0n &&
       line.limit - line.balance - line.buyingLiabilities >= amount;
   };
-  return [terms.buyer, terms.seller].every((to) => hasRoom(to, to === feeRecipient ? gross : gross - fee)) &&
+  return [terms.buyer, terms.seller].every((to) => hasRoom(to, to === feeRecipient ? balance : balance - fee)) &&
     (fee === 0n || hasRoom(feeRecipient, fee));
 }

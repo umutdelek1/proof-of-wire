@@ -1,0 +1,70 @@
+{
+  "generated_at": "2026-12-20T21:40:23.215Z",
+  "engine": "CD5LHSIZ2SAEYDJIOAM56EHLTO2HGIYGSSNKPI643YNTF6XPJKDIRJXO",
+  "adapter": "CC35OOIVXNKLOUI7S7LMAAA53XCTDAM4DFS67AD2BNRH7M5XISLYUFPS",
+  "usdc_sac": "CCICQARC6YMJIWZ63YHZVIT2MWAFKLQ75Q2665QW44VMG37MW5NMYJWM",
+  "trustless_work": {
+    "repo": "https://github.com/Trustless-Work/trustlesswork-smart-contract-stellar",
+    "commit": "ec4182547a0258d4f81694fa596ab90c11a06bd0",
+    "wasm_sha256": "934f014cd1f85ac1aabf165e57991c5527da5a8542eef8cbf7d2e9ba30f92f2e"
+  },
+  "flows": [
+    {
+      "name": "V2: prove with surplus, record a pending award, then retry delivery",
+      "steps": [
+        {
+          "fn": "initialize_escrow",
+          "who": "platform, on Trustless Work",
+          "cpu": 934482,
+          "tx": "06228fd6957ba13551681d28cbab85764275ca9646522450c3631bf88cf25ace"
+        },
+        {
+          "fn": "fund_and_activate",
+          "who": "seller, on the adapter",
+          "cpu": 4190681,
+          "tx": "221aeaadc84fb2c01a089f43922cfe372be5177c6ce56a3ee898d783097c97d1"
+        },
+        {
+          "fn": "record_proof",
+          "who": "buyer",
+          "cpu": 29994917,
+          "tx": "51be74b85e826a92e0ac6afe9b03a625462efbe50cc47459bb1b19e30aaf0f78"
+        },
+        {
+          "fn": "retry_payout",
+          "who": "unrelated wallet",
+          "refused": "PayoutPending"
+        },
+        {
+          "fn": "retry_payout",
+          "who": "unrelated wallet",
+          "cpu": 3467611,
+          "tx": "e48360d30aaa07d311ca73849bc86094de94b76351f6b9ee87499fd198fb9230"
+        },
+        {
+          "fn": "retry_payout",
+          "who": "unrelated wallet",
+          "refused": "Closed"
+        }
+      ],
+      "escrow": "CCSRTKF66WLL2WZNUZU4UYHPKZGZTGSUHJTHH65PX6RO5RHGQEKGFGEL",
+      "reference": "BYBRBOJQICSTK0",
+      "escrow_balance": "3010000000",
+      "final": "resolved",
+      "buyer_usdc": 300.097,
+      "seller_usdc": 1700,
+      "award": {
+        "decision": "ProofAccepted",
+        "to": "GBKH4FZB6QIXLG7IMXJOHLKE2B2ULURFEUBVKT2UDYBNWDVOE6QHZ67E",
+        "ledger": 6355853
+      },
+      "settlement": {
+        "received": "3000970000",
+        "token": "CCICQARC6YMJIWZ63YHZVIT2MWAFKLQ75Q2665QW44VMG37MW5NMYJWM",
+        "ledger": 6355855
+      }
+    }
+  ],
+  "mode": "funded-v2",
+  "adapter_wasm_sha256": "ca5293ec61425e0420236dd7d45577d7bb3dfc4c96f0297826b05ab16f60ee87"
+}

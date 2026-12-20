@@ -115,6 +115,18 @@ pub struct Ready {
     pub receives: i128,
 }
 
+/// V2 settlement uses the whole current escrow balance, including any surplus.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FundedReady {
+    pub reference: String,
+    pub token: Address,
+    /// Minimum payout before any fee payment to the recipient itself.
+    pub receives: i128,
+    /// Balance at the readiness simulation, for the client trustline capacity check.
+    pub escrow_balance: i128,
+}
+
 #[contracttype]
 #[derive(Clone, Debug)]
 pub struct Config {
@@ -334,20 +346,21 @@ impl BankApprover {
         if env.crypto().sha256(&pre).to_bytes() != terms.payee_commit {
             return Err(Error::WrongBeneficiary);
         }
-        Self::check_ready(&env, &escrow, &terms, &e, false)
+        Self::check_ready(&env, &escrow, &terms, &e, false).map(|(ready, _)| ready)
     }
 
     /// Compare both account commitments calculated locally by the buyer before paying.
-    pub fn ready_funded(env: Env, escrow: Address, payee_commit: BytesN<32>, payer_commit: BytesN<32>) -> Result<Ready, Error> {
+    pub fn ready_funded(env: Env, escrow: Address, payee_commit: BytesN<32>, payer_commit: BytesN<32>) -> Result<FundedReady, Error> {
         let funding = Self::funding(env.clone(), escrow.clone()).ok_or(Error::ActivationRequired)?;
         let terms = funding.terms.payment;
         let e = Self::load(&env, &escrow, &terms)?;
         if payee_commit != terms.payee_commit { return Err(Error::WrongBeneficiary) }
         if payer_commit != terms.payer_commit { return Err(Error::WrongPayer) }
-        Self::check_ready(&env, &escrow, &terms, &e, true)
+        let (ready, escrow_balance) = Self::check_ready(&env, &escrow, &terms, &e, true)?;
+        Ok(FundedReady { reference: ready.reference, token: ready.token, receives: ready.receives, escrow_balance })
     }
 
-    fn check_ready(env: &Env, escrow: &Address, terms: &Terms, e: &Escrow, resolver_payout: bool) -> Result<Ready, Error> {
+    fn check_ready(env: &Env, escrow: &Address, terms: &Terms, e: &Escrow, resolver_payout: bool) -> Result<(Ready, i128), Error> {
         Self::require_no_pending(env, escrow)?;
         let (f, now) = (&e.flags, env.ledger().timestamp());
         if f.released || f.resolved || f.disputed != resolver_payout || now < terms.from || now > terms.until {
@@ -385,7 +398,7 @@ impl BankApprover {
                 return Err(Error::FeeReceiverCannotReceive);
             }
         }
-        Ok(Ready { reference: String::from(&reference(&env, &escrow)), token, receives: e.amount - fee })
+        Ok((Ready { reference: String::from(&reference(&env, &escrow)), token, receives: e.amount - fee }, balance))
     }
 
     /// The seller saw the pesos arrive. Nothing about the bank is published.
@@ -421,15 +434,17 @@ impl BankApprover {
     /// Pay an accepted proof, including after the proof submission deadline.
     pub fn retry_payout(env: Env, escrow: Address, terms: Terms) -> Result<(), Error> {
         let e = Self::load(&env, &escrow, &terms)?;
+        let closed = e.flags.released || e.flags.resolved;
         if Self::funding(env.clone(), escrow.clone()).is_some() {
             if Self::award(env.clone(), escrow.clone()).is_none() { return Err(Error::NoPendingProof) }
         } else {
             let p = Self::pending_proof(env.clone(), escrow.clone()).ok_or(Error::NoPendingProof)?;
+            if closed { return Err(Error::Closed) }
             if e.trustline.address != p.token || e.amount != p.amount || e.platform_fee != 0 || Self::terms_hash(env.clone(), terms) != p.terms_hash {
                 return Err(Error::OtherTerms);
             }
         }
-        if e.flags.released || e.flags.resolved { return Err(Error::Closed) }
+        if closed { return Err(Error::Closed) }
         if !Self::try_payout(&env, &escrow, &e) {
             return Err(Error::PayoutPending);
         }

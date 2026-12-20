@@ -33,7 +33,7 @@ fn init(w: &W, mode: u32) -> FundingTerms {
     terms
 }
 
-fn ready(w: &W) -> Result<Result<Ready, soroban_sdk::ConversionError>, Result<Error, InvokeError>> {
+fn ready(w: &W) -> Result<Result<FundedReady, soroban_sdk::ConversionError>, Result<Error, InvokeError>> {
     w.c.try_ready_funded(w.at(), &w.terms.payee_commit, &w.terms.payer_commit)
 }
 
@@ -62,7 +62,9 @@ fn activation_requires_the_seller_and_exact_terms_even_with_an_existing_balance(
     assert_eq!(w.t.balance(w.at()), AMT + 1);
     assert_eq!(w.c.try_fund_and_activate(w.at(), &terms), Err(Ok(Error::AlreadyActivated)));
     assert_eq!(w.c.try_ready_funded(w.at(), &w.terms.payee_commit, &w.terms.payee_commit), Err(Ok(Error::WrongPayer)));
-    assert_eq!(ready(&w).unwrap().unwrap().receives, AMT - TW_FEE);
+    let snapshot = ready(&w).unwrap().unwrap();
+    assert_eq!(snapshot.receives, AMT - TW_FEE);
+    assert_eq!(snapshot.escrow_balance, AMT + 1);
 }
 
 #[test]

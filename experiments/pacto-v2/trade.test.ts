@@ -48,13 +48,21 @@ test('confirmation and proof are separate paths with a common deadline', () => {
 
 test('payout capacity accounts for liabilities and combines amounts for fee-recipient aliases', () => {
   const line = { authorized: true, limit: 1_000n, balance: 0n, buyingLiabilities: 0n };
-  assert.equal(hasPayoutHeadroom(1_000n, terms, terms.buyer, () => line), true);
+  const funded = { escrow_balance: 1_000n };
+  assert.equal(hasPayoutHeadroom(funded, terms, terms.buyer, () => line), true);
   const liabilities = (account: string) => account === terms.buyer ? { ...line, buyingLiabilities: 1n } : line;
-  assert.equal(hasPayoutHeadroom(1_000n, terms, terms.buyer, liabilities), false);
-  assert.equal(hasPayoutHeadroom(1_000n, terms, 'FEE', liabilities), true);
-  assert.equal(hasPayoutHeadroom(1_000n, terms, 'FEE', (account) => account === 'FEE' ? undefined : line), false);
-  assert.equal(hasPayoutHeadroom(1_000n, terms, 'FEE', (account) => account === 'SELLER' ? { ...line, authorized: false } : line), false);
-  assert.equal(hasPayoutHeadroom(1n, terms, 'FEE', (account) => account === 'FEE' ? undefined : line), true);
+  assert.equal(hasPayoutHeadroom(funded, terms, terms.buyer, liabilities), false);
+  assert.equal(hasPayoutHeadroom(funded, terms, 'FEE', liabilities), true);
+  assert.equal(hasPayoutHeadroom(funded, terms, 'FEE', (account) => account === 'FEE' ? undefined : line), false);
+  assert.equal(hasPayoutHeadroom(funded, terms, 'FEE', (account) => account === 'SELLER' ? { ...line, authorized: false } : line), false);
+  assert.equal(hasPayoutHeadroom({ escrow_balance: 1n }, terms, 'FEE', (account) => account === 'FEE' ? undefined : line), true);
+});
+
+test('surplus consumes headroom beyond the committed payout', () => {
+  const line = { authorized: true, limit: 997n, balance: 0n, buyingLiabilities: 0n };
+  assert.equal(hasPayoutHeadroom({ escrow_balance: 1_000n }, terms, 'FEE', () => line), true);
+  assert.equal(hasPayoutHeadroom({ escrow_balance: 1_001n }, terms, 'FEE', () => line), false);
+  assert.equal(hasPayoutHeadroom({ escrow_balance: 1_001n }, terms, 'FEE', () => ({ ...line, limit: 998n })), true);
 });
 
 test('ready commitments match the adapter format and distinguish the two bank accounts', async () => {
