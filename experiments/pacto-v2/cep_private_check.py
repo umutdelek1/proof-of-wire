@@ -46,16 +46,18 @@ def record(path, bank_code):
         "concept": parts[17].encode("utf-8").hex(), "minor": str(int(whole) * 100 + int(cents.ljust(2, "0"))),
         # The parser reads the receipt time as Mexico City local time, UTC-06:00.
         "payment_time": str(calendar.timegm(local.timetuple()) + 6 * 3600),
-        "scope": "in" if re.fullmatch(r"[0-9]{18}", payee) and payee[:3] == bank_code else "out",
+        # The engine's own rule: account type 40 (CLABE) in field 14, then an 18-digit CLABE of that bank.
+        "scope": "in" if parts[14] == "40" and re.fullmatch(r"[0-9]{18}", payee) and payee[:3] == bank_code else "out",
     }
 
 
 def main(folder, key, bank_code):
-    if not os.environ.get("TW_WASM") or not re.fullmatch(r"[0-9]{3}", bank_code):
-        raise SystemExit("Set TW_WASM to the pinned local WASM and pass a three-digit bank code.")
-    modulus = subprocess.run(["openssl", "rsa", "-pubin", "-in", key, "-noout", "-modulus"],
-                             check=True, capture_output=True, text=True).stdout.strip().split("=", 1)[1]
-    n = int(modulus, 16)
+    if not os.environ.get("TW_WASM") or not re.fullmatch(r"[0-9]{3}", bank_code) or bank_code == "000":
+        raise SystemExit("Set TW_WASM to the pinned local WASM and pass a bank code from 001 to 999.")
+    modulus = subprocess.run(["openssl", "rsa", "-pubin", "-in", key, "-noout", "-modulus"], capture_output=True, text=True)
+    if modulus.returncode != 0 or not modulus.stdout.startswith("Modulus="):
+        raise SystemExit("The public key could not be read as an RSA key.")
+    n = int(modulus.stdout.strip().split("=", 1)[1], 16)
     records, unsupported = [], 0
     for path in sorted(Path(folder).glob("*.xml")):
         try:
@@ -76,17 +78,19 @@ def main(folder, key, bank_code):
         result = subprocess.run(["cargo", "test", "--locked", "--release", "-p", "pow_trustless_work", "private_real_cep_bytes",
                                  "--", "--ignored", "--exact", "test::private_real_cep_bytes"],
                                 cwd=ROOT, capture_output=True, text=True, env={**os.environ, "POW_CEP_PRIVATE": str(fixture)})
+    # libtest exits 0 when a filter matches nothing, so require exactly the one test to have run and passed.
+    ran = re.search(r"^test result: ok\. 1 passed; 0 failed;", result.stdout, re.MULTILINE) is not None
     in_scope = sum(r["scope"] == "in" for r in records)
     one_decimal = sum(len(bytes.fromhex(r["message"]).decode().split("|")[19].split(".")[1]) == 1 for r in records)
     print(json.dumps({"documents": len(records), "unsupported": unsupported, "in_bank_scope": in_scope,
-                      "one_decimal_amounts": one_decimal, "engine_and_parser": "pass" if result.returncode == 0 else "fail"}))
+                      "one_decimal_amounts": one_decimal, "engine_and_parser": "pass" if result.returncode == 0 and ran else "fail"}))
     # A failing assertion names the check only; print those names and the summary, nothing else.
     checks = {"parser accepts the real layout", "payer field", "payee field", "concept field", "amount", "payment time",
               "RS512 signature", "document hash", "bank scope", "changed byte rejected", "record count"}
     for line in (result.stdout + result.stderr).splitlines():
         if line.startswith("test result") or line.strip() in checks:
             print(line.strip())
-    return result.returncode
+    return 0 if result.returncode == 0 and ran else 1
 
 
 if __name__ == "__main__":

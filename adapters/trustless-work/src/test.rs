@@ -19,7 +19,12 @@ const TW_FEE: i128 = AMT * 30 / 10_000;
 const SALT: [u8; 32] = [9u8; 32];
 
 fn hex(s: &str) -> std::vec::Vec<u8> {
-    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
+    // Panics name the problem, never the input: fixtures may hold private receipt bytes.
+    assert!(s.len() % 2 == 0, "hex input has an odd length");
+    s.as_bytes().chunks_exact(2).map(|pair| {
+        let digit = |c: u8| (c as char).to_digit(16).expect("hex input has a non-hex character") as u8;
+        digit(pair[0]) << 4 | digit(pair[1])
+    }).collect()
 }
 fn jstr(j: &str, from: usize, key: &str) -> Text {
     let k = std::format!("\"{}\": \"", key);
@@ -322,7 +327,8 @@ fn private_real_cep_bytes() {
         assert!(parsed.minor() == Ok(at("minor").parse::<i128>().unwrap()), "amount");
         assert!(parsed.time() == Ok(at("payment_time").parse::<u64>().unwrap()), "payment time");
         let proof = w.engine.try_verify(&key, &msg, &signature).ok().expect("RS512 signature").unwrap();
-        assert!(proof.doc_hash == BytesN::from_array(&w.env, &hex(&at("sha256")).try_into().unwrap()), "document hash");
+        let expected: [u8; 32] = hex(&at("sha256")).try_into().ok().expect("document hash is 32 bytes");
+        assert!(proof.doc_hash == BytesN::from_array(&w.env, &expected), "document hash");
         assert!(w.engine.try_verify_spei(&key, &msg, &signature).is_ok() == (at("scope") == "in"), "bank scope");
         let mut changed = msg.clone();
         changed.set(2, if msg.get(2) == Some(b'1') { b'2' } else { b'1' });

@@ -108,7 +108,7 @@ The record and key are synthetic. The time check assumes the fixed UTC-06:00 off
 | Engine bank scope (`723`) | 12 pass. The 2 without a payee CLABE are refused. |
 | Same run with the V1 two-decimal amount rule | Fails on the amount. |
 
-Real bank receipts drop a trailing zero in the cents (`1234.5`), so this adapter parser accepts one or two decimal digits. The deployed V1 escrow keeps its two-decimal rule. The issuer key comes from the signatures, not from a certificate: its holder, validity, revocation and the official validator outcome remain open, as do whole-peso amounts and other receiving institutions. Nothing here makes the real-funds pilot ready.
+Real bank receipts drop a trailing zero in the cents (`1234.5`), so this adapter parser accepts one or two decimal digits. The deployed V1 escrow and mint keep their two-decimal rule (`parse_minor`, `parse_centavos`) and would refuse those receipts. The issuer key comes from the signatures, not from a certificate: its holder, validity, revocation and the official validator outcome remain open, as do whole-peso amounts and other receiving institutions. Nothing here makes the real-funds pilot ready.
 
 ## Delivery evidence after RPC retention
 
