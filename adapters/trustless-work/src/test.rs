@@ -19,7 +19,12 @@ const TW_FEE: i128 = AMT * 30 / 10_000;
 const SALT: [u8; 32] = [9u8; 32];
 
 fn hex(s: &str) -> std::vec::Vec<u8> {
-    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
+    // Panics name the problem, never the input: fixtures may hold private receipt bytes.
+    assert!(s.len() % 2 == 0, "hex input has an odd length");
+    s.as_bytes().chunks_exact(2).map(|pair| {
+        let digit = |c: u8| (c as char).to_digit(16).expect("hex input has a non-hex character") as u8;
+        digit(pair[0]) << 4 | digit(pair[1])
+    }).collect()
 }
 fn jstr(j: &str, from: usize, key: &str) -> Text {
     let k = std::format!("\"{}\": \"", key);
@@ -166,6 +171,172 @@ fn started() -> W {
     assert_eq!(w.have(), FUNDED);
     w.now(T0 + 2100); // the receipt is five minutes old
     w
+}
+
+// Test-only platform account. It deliberately exposes no authorization or update route.
+#[soroban_sdk::contract]
+struct FrozenPlatform;
+
+#[soroban_sdk::contractimpl]
+impl FrozenPlatform {
+    pub fn version() -> u32 {
+        1
+    }
+}
+
+#[test]
+#[ignore = "requires the pinned Trustless Work WASM"]
+fn pacto_canary_roles_survive_funding_confirmation_and_dispute() {
+    assert!(std::env::var_os("TW_WASM").is_some(), "run this canary with the pinned Trustless Work WASM");
+    enum Settlement { Confirmation, Proof, SellerDispute, BuyerDispute, Timeout }
+    use Settlement::*;
+    for settlement in [Confirmation, Proof, SellerDispute, BuyerDispute, Timeout] {
+        let mut w = fresh();
+        w.platform = w.env.register(FrozenPlatform, ());
+        let conditions = w.escrow();
+        assert_eq!(conditions.roles.service_provider, w.terms.seller);
+        assert_eq!(conditions.roles.receiver, w.terms.buyer);
+        assert_eq!(conditions.roles.platform, w.platform);
+        w.tw.initialize_escrow(&conditions);
+        w.c.accept(w.at());
+        assert_eq!(w.ready(), Err(Error::NotFunded));
+
+        let mut different_terms = conditions.clone();
+        different_terms.amount += 1;
+        assert!(w.tw.try_fund_escrow(&w.terms.seller, &different_terms, &AMT).is_err());
+        w.env.mock_auths(&[]);
+        assert!(w.tw.try_fund_escrow(&w.terms.seller, &conditions, &AMT).is_err());
+        w.env.mock_all_auths();
+        w.tw.fund_escrow(&w.terms.seller, &conditions, &AMT);
+        assert_eq!(w.env.auths()[0].0, w.terms.seller);
+        assert_eq!(w.have(), FUNDED);
+        assert_eq!(w.ready().unwrap().receives, AMT - TW_FEE);
+
+        let mut appended = conditions.clone();
+        appended.milestones.push_back(appended.milestones.first().unwrap());
+        // FrozenPlatform exposes no function that authorizes as the platform, so no call can ever carry its
+        // auth. An empty auth list reproduces that: the platform-only update must fail on its own.
+        w.env.mock_auths(&[]);
+        assert!(w.tw.try_update_escrow(&w.platform, &appended).is_err());
+        assert_eq!(w.tw.get_escrow().milestones.len(), 1);
+        w.env.mock_all_auths();
+        w.now(T0 + 2100);
+        match settlement {
+            Confirmation => {
+                w.c.confirm(w.at(), &w.terms);
+                assert_eq!(w.env.auths()[0].0, w.terms.seller);
+            }
+            Proof => assert_eq!(w.prove("valid"), Ok(())),
+            SellerDispute | BuyerDispute => {
+                let signer = if matches!(settlement, SellerDispute) { &w.terms.seller } else { &w.terms.buyer };
+                assert!(w.tw.try_dispute_escrow(&w.fee_to).is_err());
+                w.tw.dispute_escrow(signer);
+                assert_eq!(&w.env.auths()[0].0, signer);
+                assert_eq!(w.prove("valid"), Ok(()));
+            }
+            Timeout => {
+                // The buyer went offline. The seller disputes; after the cutoff anyone settles the refund.
+                w.tw.dispute_escrow(&w.terms.seller);
+                assert_eq!(w.c.try_expire(w.at(), &w.terms), Err(Ok(Error::TooEarly)));
+                w.now(w.terms.prove_by + 1);
+                w.env.mock_auths(&[]);
+                w.c.expire(w.at(), &w.terms);
+                assert_eq!(w.have(), REFUNDED);
+                continue;
+            }
+        }
+        assert_eq!(w.have(), PAID);
+    }
+}
+
+#[test]
+#[ignore = "requires the pinned Trustless Work WASM"]
+fn pacto_buyer_as_service_provider_is_not_ready() {
+    assert!(std::env::var_os("TW_WASM").is_some(), "run this canary with the pinned Trustless Work WASM");
+    let mut w = fresh();
+    w.platform = w.env.register(FrozenPlatform, ());
+    let mut conditions = w.escrow();
+    conditions.roles.service_provider = w.terms.buyer.clone();
+    w.start(&conditions);
+    assert_eq!(w.ready(), Err(Error::SellerHasNoRole));
+}
+
+#[test]
+#[ignore = "requires the pinned Trustless Work WASM"]
+fn pacto_standard_role_mapping_is_not_ready() {
+    // Pacto's standard escrow: the seller approves and releases, the platform resolves disputes.
+    assert!(std::env::var_os("TW_WASM").is_some(), "run this canary with the pinned Trustless Work WASM");
+    let mut w = fresh();
+    w.platform = w.env.register(FrozenPlatform, ());
+    let mut conditions = w.escrow();
+    conditions.roles.service_provider = w.terms.buyer.clone();
+    conditions.roles.approver = w.terms.seller.clone();
+    conditions.roles.release_signer = w.terms.seller.clone();
+    conditions.roles.dispute_resolver = w.platform.clone();
+    w.start(&conditions);
+    assert_eq!(w.ready(), Err(Error::RolesNotOurs));
+}
+
+#[test]
+#[ignore = "requires the pinned Trustless Work WASM and the offline XML interop runner"]
+fn synthetic_cep_interop() {
+    assert!(std::env::var_os("TW_WASM").is_some());
+    let fixture = std::fs::read_to_string(std::env::var_os("POW_CEP_INTEROP").unwrap()).unwrap();
+    let w = started();
+    let at = |key| jstr(&fixture, 0, key);
+    let part = |key| Bytes::from_slice(&w.env, &hex(&at(key)));
+    let msg = part("message");
+    let parsed = cep::Parsed::new(&msg).unwrap();
+    assert_eq!(parsed.payer(), at("payer").as_bytes());
+    assert_eq!(parsed.beneficiary(), at("payee").as_bytes());
+    assert_eq!(parsed.concept(), at("concept").as_bytes());
+    assert_eq!(parsed.minor(), Ok(at("minor").parse::<i128>().unwrap()));
+    assert_eq!(parsed.time(), Ok(at("payment_time").parse::<u64>().unwrap()));
+
+    let key = w.engine.propose_spei_key(&Symbol::new(&w.env, "MX_BANXICO"), &part("n"), &part("r2"), &SPEI_SCOPE);
+    let signature = part("signature");
+    let proof = w.engine.verify_spei(&key, &msg, &signature);
+    assert_eq!(proof.doc_hash, BytesN::from_array(&w.env, &hex(&at("sha256")).try_into().unwrap()));
+    assert_eq!(w.have(), FUNDED);
+    w.c.record_proof(w.at(), &w.terms, &key, &msg, &signature, &BytesN::from_array(&w.env, &SALT));
+    assert_eq!(w.c.pending_proof(w.at()).unwrap().doc_hash, proof.doc_hash);
+    assert_eq!(w.have(), FUNDED);
+    w.c.retry_payout(w.at(), &w.terms);
+    assert_eq!(w.have(), PAID);
+}
+
+#[test]
+#[ignore = "requires the pinned Trustless Work WASM and a private file written by cep_private_check.py"]
+fn private_real_cep_bytes() {
+    // Real documents carry personal data: the assertions name the check, never the values.
+    assert!(std::env::var_os("TW_WASM").is_some());
+    let j = std::fs::read_to_string(std::env::var_os("POW_CEP_PRIVATE").expect("set POW_CEP_PRIVATE")).unwrap();
+    let w = started();
+    let part = |from, key| Bytes::from_slice(&w.env, &hex(&jstr(&j, from, key)));
+    let scope = pow_engine::SpeiKeyScope { bank_code: jstr(&j, 0, "bank_code").parse().unwrap(), valid_from: 0, valid_until: u64::MAX };
+    let key = w.engine.propose_spei_key(&Symbol::new(&w.env, "MX_CEP"), &part(0, "n"), &part(0, "r2"), &scope);
+    let (mut from, mut seen) = (0, 0);
+    while let Some(i) = j[from..].find("\"message\"") {
+        from += i;
+        let at = |key| jstr(&j, from, key);
+        let (msg, signature) = (part(from, "message"), part(from, "signature"));
+        let parsed = cep::Parsed::new(&msg).ok().expect("parser accepts the real layout");
+        assert!(parsed.payer() == hex(&at("payer")).as_slice(), "payer field");
+        assert!(parsed.beneficiary() == hex(&at("payee")).as_slice(), "payee field");
+        assert!(parsed.concept() == hex(&at("concept")).as_slice(), "concept field");
+        assert!(parsed.minor() == Ok(at("minor").parse::<i128>().unwrap()), "amount");
+        assert!(parsed.time() == Ok(at("payment_time").parse::<u64>().unwrap()), "payment time");
+        let proof = w.engine.try_verify(&key, &msg, &signature).ok().expect("RS512 signature").unwrap();
+        let expected: [u8; 32] = hex(&at("sha256")).try_into().ok().expect("document hash is 32 bytes");
+        assert!(proof.doc_hash == BytesN::from_array(&w.env, &expected), "document hash");
+        assert!(w.engine.try_verify_spei(&key, &msg, &signature).is_ok() == (at("scope") == "in"), "bank scope");
+        let mut changed = msg.clone();
+        changed.set(2, if msg.get(2) == Some(b'1') { b'2' } else { b'1' });
+        assert!(w.engine.try_verify(&key, &changed, &signature).is_err(), "changed byte rejected");
+        seen += 1;
+        from += 1;
+    }
+    assert!(seen > 0 && seen == jstr(&j, 0, "count").parse::<usize>().unwrap(), "record count");
 }
 
 #[test]

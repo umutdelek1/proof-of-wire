@@ -34,6 +34,51 @@ fn accepted_proof_survives_a_failed_transfer_and_can_pay_after_the_deadline() {
 }
 
 #[test]
+fn every_ending_is_kept_in_contract_state() {
+    let received = AMT - TW_FEE;
+    // Seller confirmation.
+    let w = started();
+    w.c.confirm(w.at(), &w.terms);
+    let s = w.c.settlement(w.at()).unwrap();
+    assert_eq!((s.to, s.proven, s.doc_hash, s.token, s.received), (w.terms.buyer.clone(), false, None, w.t.address.clone(), received));
+    assert_eq!(s.ledger, w.env.ledger().sequence());
+    // The bank's receipt, before and during a dispute.
+    for disputed in [false, true] {
+        let w = started();
+        if disputed {
+            w.tw.dispute_escrow(&w.terms.seller);
+        }
+        assert_eq!(w.c.settlement(w.at()), None);
+        assert_eq!(w.prove("valid"), Ok(()));
+        let s = w.c.settlement(w.at()).unwrap();
+        let doc = w.env.crypto().sha256(&w.document("valid").0).to_bytes();
+        assert_eq!((s.to, s.proven, s.doc_hash, s.received), (w.terms.buyer.clone(), true, Some(doc), received));
+    }
+    // Nobody proved: the refund goes back to the seller.
+    let w = started();
+    w.tw.dispute_escrow(&w.terms.seller);
+    w.now(PROVE_BY + 1);
+    w.c.expire(w.at(), &w.terms);
+    let s = w.c.settlement(w.at()).unwrap();
+    assert_eq!((s.to, s.proven, s.doc_hash, s.received), (w.terms.seller.clone(), false, None, received));
+}
+
+#[test]
+fn a_failed_payout_writes_no_settlement_until_it_succeeds() {
+    let w = fresh_with_fee_receiver(|env, _| Address::generate(env), &[IssuerFlags::RevocableFlag]);
+    w.start(&w.escrow());
+    w.now(PROVE_BY);
+    let sac = StellarAssetClient::new(&w.env, &w.t.address);
+    sac.set_authorized(&w.terms.buyer, &false);
+    assert_eq!(w.prove("valid"), Ok(()));
+    assert_eq!(w.c.settlement(w.at()), None);
+    sac.set_authorized(&w.terms.buyer, &true);
+    w.c.retry_payout(w.at(), &w.terms);
+    let s = w.c.settlement(w.at()).unwrap();
+    assert_eq!((s.proven, s.doc_hash.is_some(), s.received), (true, true, AMT - TW_FEE));
+}
+
+#[test]
 fn proof_can_be_recorded_separately_from_payout() {
     let w = started();
     let (msg, sig) = w.document("valid");
@@ -207,6 +252,56 @@ fn ready_skips_fee_receiver_check_when_fee_is_zero() {
     assert_eq!(w2.t.balance(&w2.terms.seller), 2 * AMT);
     assert_eq!(w2.t.try_balance(&w2.fee_to), Err(Ok(soroban_sdk::Error::from_contract_error(13))));
     assert_eq!(w2.t.balance(w2.at()), 0);
+}
+
+#[test]
+fn a_released_escrow_cannot_be_settled_again_by_a_late_dispute() {
+    let w = started();
+    w.c.confirm(w.at(), &w.terms);
+    let first = w.c.settlement(w.at()).unwrap();
+    assert_eq!((first.to.clone(), first.proven, first.received), (w.terms.buyer.clone(), false, AMT - TW_FEE));
+    // Trustless Work accepts a dispute even after release. It must not reopen this ending.
+    w.tw.dispute_escrow(&w.terms.seller);
+    assert_eq!(w.c.try_confirm(w.at(), &w.terms), Err(Ok(Error::Closed)));
+    w.now(PROVE_BY + 1);
+    assert_eq!(w.c.try_expire(w.at(), &w.terms), Err(Ok(Error::Closed)));
+    assert_eq!(w.c.settlement(w.at()), Some(first));
+    assert_eq!(w.have(), PAID);
+
+    let w = started();
+    w.tw.dispute_escrow(&w.terms.seller);
+    assert_eq!(w.prove("valid"), Ok(()));
+    let first = w.c.settlement(w.at()).unwrap();
+    assert_eq!(w.c.try_confirm(w.at(), &w.terms), Err(Ok(Error::Closed)));
+    assert_eq!(w.c.settlement(w.at()), Some(first));
+    assert_eq!(w.have(), PAID);
+}
+
+#[test]
+fn an_ending_never_trusts_a_non_stellar_token() {
+    let w = fresh();
+    let mut x = w.escrow();
+    x.trustline.address = w.engine.address.clone();
+    w.tw.initialize_escrow(&x);
+    w.c.accept(w.at());
+    assert_eq!(w.c.try_confirm(w.at(), &w.terms), Err(Ok(Error::NotStellarAsset)));
+    assert_eq!(w.prove("valid"), Err(Error::NotStellarAsset));
+    w.tw.dispute_escrow(&w.terms.seller);
+    w.now(PROVE_BY + 1);
+    assert_eq!(w.c.try_expire(w.at(), &w.terms), Err(Ok(Error::NotStellarAsset)));
+    assert_eq!(w.c.settlement(w.at()), None);
+}
+
+#[test]
+fn try_payout_without_a_pending_proof_does_nothing() {
+    let w = started();
+    assert_eq!(w.c.pending_proof(w.at()), None);
+    let e = w.tw.get_escrow();
+    let paid = w.env.as_contract(&w.c.address, || BankApprover::try_payout(&w.env, w.at(), &e));
+    assert!(!paid);
+    assert_eq!(w.c.settlement(w.at()), None);
+    assert_eq!(w.have(), FUNDED);
+    assert!(!w.tw.get_escrow().milestones.first().unwrap().approved);
 }
 
 #[test]

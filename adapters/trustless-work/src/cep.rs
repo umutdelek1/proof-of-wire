@@ -1,5 +1,6 @@
 //! Reads a SPEI receipt (CEP): the same rules as `Parsed` in contracts/escrow/src/lib.rs, where the
-//! random tests for them are.
+//! random tests for them are, except the amount. Public real CEPs drop a trailing zero in the cents, so
+//! this parser also accepts one decimal digit; the deployed escrow still requires two.
 use crate::Error;
 use soroban_sdk::{Bytes, BytesN, Env};
 
@@ -59,21 +60,26 @@ impl Parsed {
     pub fn minor(&self) -> Result<i128, Error> {
         parse_minor(self.get(19))
     }
-    /// Calendar date and time of the credit. Field 3 is the operation date, which is already the
-    /// next business day for a payment made in the evening.
+    /// Calendar date and time of the credit. Field 1 is the SPEI operation date, already the next
+    /// business day for an evening payment; this reads field 2 (calendar date) and field 3 (time).
     pub fn time(&self) -> Result<u64, Error> {
         cep_timestamp(self.get(4), self.get(5))
     }
 }
 
+/// Pesos with one or two decimal digits: "1234.5" and "1234.50" are both 123450 centavos.
 fn parse_minor(x: &[u8]) -> Result<i128, Error> {
     let n = x.len();
-    if n < 4 || n > 16 || x[n - 3] != b'.' {
+    let Some(dot) = x.iter().position(|&c| c == b'.') else {
+        return Err(Error::Malformed);
+    };
+    let decimals = n - dot - 1;
+    if n > 16 || dot == 0 || !(1..=2).contains(&decimals) {
         return Err(Error::Malformed);
     }
     let mut v: i128 = 0;
     for (i, c) in x.iter().enumerate() {
-        if i == n - 3 {
+        if i == dot {
             continue;
         }
         if !c.is_ascii_digit() {
@@ -81,7 +87,7 @@ fn parse_minor(x: &[u8]) -> Result<i128, Error> {
         }
         v = v * 10 + (c - b'0') as i128;
     }
-    Ok(v)
+    Ok(if decimals == 1 { v * 10 } else { v })
 }
 
 fn digits(x: &[u8]) -> Result<u64, Error> {
@@ -111,4 +117,21 @@ fn cep_timestamp(fecha: &[u8], hora: &[u8]) -> Result<u64, Error> {
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     let days = (era * 146097 + doe - 719468) as u64;
     Ok(days * 86400 + hh * 3600 + mm * 60 + ss + MX_OFFSET)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_minor;
+
+    #[test]
+    fn amount_accepts_the_bank_rendering_with_one_or_two_decimals() {
+        for (s, v) in [("1234.5", 123_450), ("1234.50", 123_450), ("1234.56", 123_456), ("0.5", 50), ("0.01", 1),
+                       ("0001500.00", 150_000), ("1500.0", 150_000), ("9999999999999.9", 999_999_999_999_990)] {
+            assert_eq!(parse_minor(s.as_bytes()), Ok(v), "{s}");
+        }
+        for s in ["1500", ".5", ".50", "1500.", "1.005", "1.500.0", "1,500.00", "1500,0", "-1.0", "+1.0", " 1.00",
+                  "1.00 ", "1e3.0", "99999999999999.99", "", "."] {
+            assert!(parse_minor(s.as_bytes()).is_err(), "{s}");
+        }
+    }
 }

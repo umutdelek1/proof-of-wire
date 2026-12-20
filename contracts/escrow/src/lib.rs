@@ -212,7 +212,7 @@ const MAX_OPEN: u64 = 30 * 86_400;
 const MAX_AMOUNT: i128 = 1_000_000_000_000_000_000_000_000_000_000;
 const MAX_MSG: usize = 2048;
 const N_FIELDS: usize = 46;
-/// Calendar date of the credit. Field 3 is the SPEI *operation* date, which is already the
+/// Calendar date of the credit (field 2). Field 1 is the SPEI *operation* date, already the
 /// next business day for a payment made in the evening.
 const F_FECHA: usize = 4;
 const F_HORA: usize = 5;
