@@ -6,6 +6,7 @@
 //   npm ci --prefix deploy && node tools/keep-alive.mjs [--dry-run] [--min-left=LEDGERS]
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
+import { readOrderEntries, recordedOrderIds, registryOrderIds } from './receipt-orders.mjs';
 
 const require = createRequire(new URL('../deploy/package.json', import.meta.url));
 const { BASE_FEE, Contract, Keypair, Networks, Operation, SorobanDataBuilder, TransactionBuilder, rpc, xdr } = require('@stellar/stellar-sdk');
@@ -22,6 +23,7 @@ const override = process.argv.find((arg) => arg.startsWith('--min-left='));
 const threshold = override ? Number(override.split('=')[1]) : THRESHOLD_LEDGERS;
 if (!Number.isInteger(threshold) || threshold <= 0 || threshold > TARGET_LEDGERS) throw new Error(`Invalid threshold ${threshold}`);
 const server = new rpc.Server(deployment.rpc);
+const failures = new Set();
 const contracts = new Map(Object.entries(deployment.contracts ?? {}).map(([name, id]) => [id, { name, orders: [] }]));
 const add = (name, id, orders = []) => {
   const current = contracts.get(id);
@@ -29,9 +31,9 @@ const add = (name, id, orders = []) => {
   else contracts.set(id, { name, orders });
 };
 if (registry.version !== 1 || registry.network !== deployment.network) throw new Error('Invalid receipt deployment registry');
-add('escrow', deployment.contracts.escrow, deployment.flows.filter((flow) => flow.order_id).map((flow) => String(flow.order_id)));
+add('escrow', deployment.contracts.escrow, recordedOrderIds(deployment.flows));
 for (const receipt of registry.deployments) {
-  add('old escrow', receipt.escrow, Object.keys(receipt.settlements));
+  add('old escrow', receipt.escrow, registryOrderIds('old escrow', receipt));
   add('old usdc', receipt.token);
 }
 add('TW adapter', adapter.adapter);
@@ -39,15 +41,8 @@ add('TW engine', adapter.engine);
 add('TW usdc', adapter.usdc_sac);
 for (const flow of adapter.flows) add('TW escrow', flow.escrow);
 // A malformed record must fail loudly rather than drop a contract from the rent check.
-if ([...contracts].some(([id, { orders }]) => typeof id !== 'string' || !/^C[A-Z2-7]{55}$/.test(id) || orders.some((order) => !/^[1-9]\d{0,14}$/.test(order)))) {
-  throw new Error('Invalid testnet contract or order ID');
-}
-
-function orderKey(contract, order, field) {
-  return xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({
-    contract: contract.address().toScAddress(), durability: xdr.ContractDataDurability.persistent,
-    key: xdr.ScVal.scvVec([xdr.ScVal.scvSymbol(field), xdr.ScVal.scvU64(xdr.Uint64.fromString(order))]),
-  }));
+if ([...contracts.keys()].some((id) => typeof id !== 'string' || !/^C[A-Z2-7]{55}$/.test(id))) {
+  throw new Error('Invalid testnet contract ID');
 }
 
 async function rentKeys(id, orders) {
@@ -61,15 +56,7 @@ async function rentKeys(id, orders) {
   if (entries.length !== keys.length) throw new Error(`${id}: expected ${keys.length} live entries, found ${entries.length}`);
   // Without a TTL the subtraction is NaN, which compares false and would pass silently.
   const result = entries.map((entry) => ({ entry, latestLedger }));
-  for (const order of orders) {
-    const stateKey = orderKey(contract, order, 'Esc');
-    const state = await server.getLedgerEntries(stateKey, orderKey(contract, order, 'Proven'));
-    if (!state.entries.some((entry) => entry.key.toXDR('base64') === stateKey.toXDR('base64'))) {
-      console.warn(`${id}: order ${order} is unavailable; restoration may be required`);
-    }
-    // Proof markers are optional. Only live entries returned by RPC can be extended.
-    result.push(...state.entries.map((entry) => ({ entry, latestLedger: state.latestLedger })));
-  }
+  result.push(...await readOrderEntries(server, contract, orders, (problem) => failures.add(problem)));
   if (result.some(({ entry }) => !Number.isInteger(entry.liveUntilLedgerSeq))) throw new Error(`${id}: RPC returned no TTL`);
   return result.map(({ entry, latestLedger }) => ({ key: entry.key, left: entry.liveUntilLedgerSeq - latestLedger }));
 }
@@ -79,7 +66,6 @@ if (passphrase !== Networks.TESTNET) throw new Error(`Not testnet: ${passphrase}
 
 // One unreadable or failing contract must not stop the others from being extended. Every failure is
 // reported and makes the run exit non-zero at the end.
-const failures = [];
 const plan = [];
 for (const [id, { name, orders }] of contracts) {
   try {
@@ -88,7 +74,7 @@ for (const [id, { name, orders }] of contracts) {
     console.log(`${name.padEnd(9)} ${id.slice(0, 8)} ledgers left: ${entries.map((e) => e.left).join(', ')}${low.length ? '  -> extend' : ''}`);
     if (low.length) plan.push({ name, id, orders });
   } catch (error) {
-    failures.push(`${name}: ${error.message}`);
+    failures.add(`${name}: ${error.message}`);
     console.error(`${name.padEnd(9)} ${id.slice(0, 8)} cannot read: ${error.message}`);
   }
 }
@@ -120,13 +106,13 @@ if (plan.length === 0 || dryRun) {
       if (after.some((entry) => entry.left < threshold)) throw new Error(`TTL still below threshold after ${sent.hash}`);
       console.log(`${name.padEnd(9)} extended to ${TARGET_LEDGERS} ledgers, fee ${tx.fee} stroops, tx ${sent.hash}`);
     } catch (error) {
-      failures.push(`${name}: ${error.message}`);
+      failures.add(`${name}: ${error.message}`);
       console.error(`${name.padEnd(9)} extension failed: ${error.message}`);
     }
   }
 }
 
-if (failures.length) {
-  console.error(`${failures.length} contract(s) need attention:\n${failures.join('\n')}`);
+if (failures.size) {
+  console.error(`${failures.size} rent check failure(s):\n${[...failures].join('\n')}`);
   process.exitCode = 1;
 }

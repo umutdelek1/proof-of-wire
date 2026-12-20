@@ -80,7 +80,7 @@ The escrow needs a signed payment record, and banks already produce one:
   The receiving bank signs it, as the receipt itself states ("firma provista por la institución receptora del pago"), and
   Banco de México publishes it.
 - **UK:** the Open Banking standard lists the bank's answer about a payment as
-  [a signed response](https://openbankinguk.github.io/test-toc-links/v4.0/resources-and-data-models/pisp/domestic-payments.html).
+  [a signed response](https://openbankinguk.github.io/read-write-api-site3/v4.0/resources-and-data-models/pisp/domestic-payments.html).
 
 ## How it works
 
