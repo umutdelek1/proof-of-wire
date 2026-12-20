@@ -62,10 +62,10 @@ Those with a test are pinned by one named `l..`.
   A [second copy of the engine](examples/shared-registry) ran with a delay and an admin that needs two of three signatures.
 - **A buyer must check the seller's account before paying** (l15). The order holds only a hash of it.
   `pays_to` answers the question; a buyer who skips it can pay an account no receipt will match.
-- **Every registered bank is believed about every account.** In Mexico the receiving bank signs the
-  receipt. The contracts check that a registered key signed it, not that the key belongs to the bank
-  that holds the account. One dishonest or hacked registered bank could sign false receipts for
-  accounts elsewhere. Register few banks, and revoke fast.
+- **SPEI still trusts registry onboarding.** The scoped SPEI path requires the registered bank code to
+  match the signed beneficiary CLABE. The registry administrator validates certificate provenance,
+  validity and the bank-code assignment off-chain. Keep only verified keys and revoke promptly.
+  Older deployments recorded under `deploy/` and `adapters/trustless-work/` predate this check.
 - **The mint's bond deters its issuer; it does not protect holders from a dishonest one.** It is paid
   out first come, first served, and the floor limits only `withdraw_bond`. An issuer who redeems
   through a friend and does not pay can take most of it within the SLA, without notice (l11). At the
@@ -88,8 +88,8 @@ Those with a test are pinned by one named `l..`.
   pay and prove is a default, paid from the bond.
 - **Someone must be watching.** A seller who misses the challenge window loses to a false claim; a
   buyer who misses the reveal window loses the tokens, the bond and the payment.
-- **Other apps on the engine must bind payments themselves.** The engine only says who signed the
-  bytes. An app that ignores the reference rule can accept a payment that also paid for an order here.
+- **Other apps on the Engine must bind payments themselves.** Signature verification and SPEI key
+  scoping do not bind a receipt to an order. Apps must check their own reference and payment terms.
 - **Bank keys have independent rent.** In `PoW Engine`, `keep_alive()` extends the engine and
   verifier instance and WASM code. Key records are extended at registration, on successful
   `consume` calls and by `keep_key_alive(key_id)`. An expired entry must be restored to use it.

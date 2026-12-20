@@ -55,6 +55,7 @@ const HERE: &str = "CDPON5UQX6O6Y365VDW3JQVIQB3XDWJEUDKF4BDY74FFJ37VR57I2F4G";
 const SALT: [u8; 32] = [9u8; 32];
 const SELLER: &str = "012180000000000111";
 const BUYER: &str = "646180000000000222";
+const SPEI_SCOPE: pow_engine::SpeiKeyScope = pow_engine::SpeiKeyScope { bank_code: 12, valid_from: 0, valid_until: u64::MAX };
 const MXN: i128 = 150_000;
 
 // Deterministic RSA-2048 test key and RS512-signed CEP dated "31022027" 11:30:00 MX for E4.
@@ -91,7 +92,7 @@ fn world_with_flags(now: u64, flags: &[IssuerFlags]) -> E {
         &e.register(pow_engine::PowEngine, (Address::generate(&e), Address::generate(&e), verifier, 0u64)),
     );
     let b = |k: &str| Bytes::from_slice(&e, &hex(j[k].as_str().unwrap()));
-    let mx = engine.propose_key(&pow_engine::RS512, &Symbol::new(&e, "MX_BANXICO"), &b("mx_n"), &b("mx_r2"));
+    let mx = engine.propose_spei_key(&Symbol::new(&e, "MX_BANXICO"), &b("mx_n"), &b("mx_r2"), &SPEI_SCOPE);
     let sac_obj = e.register_stellar_asset_contract_v2(Address::generate(&e));
     for f in flags {
         sac_obj.issuer().set_flag(*f);
@@ -418,11 +419,11 @@ fn known_limit_feb_31_accepted_as_march_3() {
 
     let mar03_1100 = 1_804_095_000 - 1800; // 2027-03-03 11:00 MX
     let w = world_with_flags(mar03_1100, &[]);
-    let key = w.engine.propose_key(
-        &pow_engine::RS512,
+    let key = w.engine.propose_spei_key(
         &Symbol::new(&w.e, "MX_BANXICO"),
         &Bytes::from_slice(&w.e, &hex(E4_N_HEX)),
         &Bytes::from_slice(&w.e, &hex(E4_R2_HEX)),
+        &SPEI_SCOPE,
     );
     let msg = Bytes::from_slice(&w.e, E4_ESC_MSG.as_bytes());
     let sig = Bytes::from_slice(&w.e, &hex(E4_ESC_SIG_HEX));
@@ -440,11 +441,11 @@ fn known_limit_feb_31_accepted_as_march_3() {
 
     let feb28_1100 = cep_timestamp(b"28022027", b"110000").unwrap();
     let w2 = world_with_flags(feb28_1100, &[]);
-    let key2 = w2.engine.propose_key(
-        &pow_engine::RS512,
+    let key2 = w2.engine.propose_spei_key(
         &Symbol::new(&w2.e, "MX_BANXICO"),
         &Bytes::from_slice(&w2.e, &hex(E4_N_HEX)),
         &Bytes::from_slice(&w2.e, &hex(E4_R2_HEX)),
+        &SPEI_SCOPE,
     );
     let msg2 = Bytes::from_slice(&w2.e, E4_ESC_MSG.as_bytes());
     let sig2 = Bytes::from_slice(&w2.e, &hex(E4_ESC_SIG_HEX));

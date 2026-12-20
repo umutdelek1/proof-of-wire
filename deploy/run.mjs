@@ -149,7 +149,9 @@ async function main() {
     out.keys[name] = { scheme, issuer: label, key_id: Buffer.from(id).toString('hex') };
     return id;
   };
-  const MXKEY = await register('mx_demo_banxico', 0, 'MX_BANXICO', mxBank.n, mxBank.r2);
+  const scope = { bank_code: 12, valid_from: 0n, valid_until: BigInt(now() + 365 * 86_400) };
+  const MXKEY = await call(reg, engineD, 'propose_spei_key', { issuer: 'MX_BANXICO', material: mxBank.n, r2: mxBank.r2, scope });
+  out.keys.mx_demo_banxico = { scheme: 0, issuer: 'MX_BANXICO', key_id: Buffer.from(MXKEY).toString('hex') };
   const UKKEY = await register('gb_demo_bank', 2, 'GB_OB', ukBank.n, ukBank.r2);
   const vec = Object.fromEntries(fs.readFileSync(ROOT + 'vectors/engine_vectors.txt', 'utf8').trim().split('\n')
     .map((l) => l.split(' ')).map(([name, scheme, m, r2, sig, msg]) => [name, { scheme: Number(scheme), m, r2, sig, msg }]));
@@ -167,7 +169,8 @@ async function main() {
     ...showcase.map(([name, label]) => [`${label} (${['RS512', 'RS256', 'PS256', 'ES256K', 'ES256'][vec[name].scheme]})`,
       Buffer.from(out.keys[name].key_id, 'hex'), hx(vec[name].msg), hx(vec[name].sig)])];
   for (const [label, key_id, signed, sig] of cases) {
-    const tx = await engineD.verify({ key_id, signed, sig });
+    const verify = key_id === MXKEY ? 'verify_spei' : 'verify';
+    const tx = await engineD[verify]({ key_id, signed, sig });
     const ok = !isErr(tx.result);
     const cpu = cpuOf(tx);
     out.engine_showcase.push({ document: label, verified: ok, cpu_instructions: cpu, issuer: ok ? show(unwrap(tx.result)).issuer : null });
@@ -227,7 +230,7 @@ async function main() {
   const wmxnAsset = `WMXN:${ids['pow-wmxn-issuer'].pub}`;
   const WMXN = contractId(cli(['contract', 'asset', 'deploy', '--asset', wmxnAsset, '--source', 'pow-wmxn-issuer', '--network', NET]));
   cli(['tx', 'new', 'change-trust', '--source', 'pow-user', '--line', wmxnAsset, '--network', NET]);
-  const RESERVE = '646180000000000100', USER_MX = '012180000000000002';
+  const RESERVE = '012180000000000100', USER_MX = '012180000000000002';
   const cfg = { sac: WMXN, bond_token: USDC, engine: ENGINE, issuer: 'MX_BANXICO', reserve_clabe: Buffer.from(RESERVE).toString('hex'),
     sla: 600, rate: '6000', daily_cap: '10000000' };
   const MINT = contractId(cli(['contract', 'deploy', '--wasm', WASM.mint, '--source', 'pow-deployer', '--network', NET, '--',

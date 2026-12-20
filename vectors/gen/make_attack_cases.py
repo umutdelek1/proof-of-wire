@@ -7,7 +7,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa, padding
 from cryptography.hazmat.primitives import hashes
 
 SELLER, BUYER, VICTIM = '012180000000000111', '646180000000000222', '072180000000000333'
-RESERVE, USER = '646180000000000100', '012180000000000002'
+RESERVE, USER = '012180000000000100', '012180000000000002'
 
 def cep(concepto, monto='1500.00', ben=SELLER, ord_=BUYER, op='14122026', cal=None, hora='113000'):
     f = [''] * 45

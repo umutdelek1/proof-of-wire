@@ -1,7 +1,7 @@
 import { html, nothing } from 'lit-html';
 import { ERROR_TEXT, EXPLORER, RAILS, deployment } from '../config.ts';
 import { feedback, job, run } from '../job.ts';
-import { ATTACKS, DEPOSITOR, LAUNCH_STEPS, RESERVE, attack, books, coverFor, deposit, launch, mintDeposit, payout, redeem, type Books } from '../lab.ts';
+import { ATTACKS, DEPOSITOR, LAUNCH_STEPS, attack, books, coverFor, deposit, launch, mintDeposit, payout, redeem, reserveAccount, type Books } from '../lab.ts';
 import { refresh, state, type Lab } from '../store.ts';
 import { amount, button, checks, clock, fromUnits, hash, icon, link, mask, money, pill, progress, receipt, stage } from '../ui.ts';
 import { wallet } from '../wallet.ts';
@@ -46,14 +46,14 @@ const fix = (v: string) => Number(v).toFixed(2);
 
 /** The first screen of a live mint: its books, the next deposit, and the bank's receipt beside them. */
 function running(l: Lab) {
-  const off = !!job.busy, d = l.deposit;
+  const off = !!job.busy, d = l.deposit, reserve = reserveAccount(l);
   return html`<div class="bench panel" data-theme="dark"><div class="col">
       <section class="act"><div class="row between"><h2 class="act__title">${t('Your mint')}</h2><span class="row">${hash(l.mint!, t('contract'))}${link(`${EXPLORER}/contract/${l.mint}`, 'Stellar Expert')}</span></div>
         ${view.lab ? ledger(view.lab) : html`<p class="muted">${t('Reading the contract…')}</p>`}</section>
       <section class="act">
           <h2 class="act__title">${t('Deposit pesos, mint wMXN')}</h2>
           ${!d || d.minted ? html`
-            <p>${th('To {account}, reference {ref}. No real money moves.', { account: html`<span class="chip">${mask(RESERVE)}</span>`, ref: html`<span class="chip">${l.reference}</span>` })}</p>
+            <p>${th('To {account}, reference {ref}. No real money moves.', { account: html`<span class="chip">${mask(reserve)}</span>`, ref: html`<span class="chip">${l.reference}</span>` })}</p>
             ${money2('dep', t('Deposit'), 'MXN', view.dep, (v) => { view.dep = v; })}
             <div class="row">${button('primary', t('Deposit by SPEI'), () => start('deposit', t('The demo bank is signing'), () => deposit(fix(view.dep))), { disabled: off || !valid(view.dep, 100000) })}
               ${valid(view.dep, 100000) ? '' : html`<span class="body-s muted">${t('Up to 100,000.00 MXN, the contract’s daily cap')}</span>`}</div>`
@@ -63,7 +63,7 @@ function running(l: Lab) {
       </section>
     </div>
         ${d ? receipt({ issuer: RAILS[0].issuer, doc: RAILS[0].doc, code: 'MX', scheme: 'RS512', stamp: d.minted ? { tone: 'verified', text: t('Minted') } : undefined,
-          fields: [[t('To'), `${mask(RESERVE)} ${t('(reserve)')}`], [t('From'), mask(DEPOSITOR)], [t('Amount'), `${money(d.amount)} MXN`], [t('Ref'), l.reference!], [t('Time'), clock(d.time)]] })
+          fields: [[t('To'), `${mask(reserve)} ${t('(reserve)')}`], [t('From'), mask(DEPOSITOR)], [t('Amount'), `${money(d.amount)} MXN`], [t('Ref'), l.reference!], [t('Time'), clock(d.time)]] })
           : html`<p class="blank">${t('The deposit receipt appears here.')}</p>`}
   </div>`;
 }

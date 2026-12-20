@@ -31,7 +31,7 @@ pub struct Proof {
 pub trait Engine {
     fn verify(env: Env, key_id: BytesN<32>, signed: Bytes, sig: Bytes) -> Proof;
 
-    fn consume(
+    fn consume_spei(
         env: Env, app: Address,
         key_id: BytesN<32>, signed: Bytes, sig: Bytes,
     ) -> Proof;
@@ -59,8 +59,8 @@ impl BankApproval {
             panic_with_error!(&env, Error::WrongScheme);
         }
         // A payment application also checks the account, amount and reference here.
-        // consume marks these exact signed bytes as used by this contract.
-        engine.consume(&me, &key_id, &signed, &sig)
+        // consume_spei checks the beneficiary's institution and marks the bytes used here.
+        engine.consume_spei(&me, &key_id, &signed, &sig)
     }
 }
 // --- shown on the site: end

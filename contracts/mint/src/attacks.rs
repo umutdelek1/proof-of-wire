@@ -20,7 +20,7 @@ const SALT: [u8; 32] = [7u8; 32];
 const U: i128 = 100_000;
 const RATE: i128 = 5_500;
 const USDC: i128 = 10_000_000;
-const RESERVE: &str = "646180000000000100";
+const RESERVE: &str = "012180000000000100";
 const USER: &str = "012180000000000002";
 
 fn hex(s: &str) -> std::vec::Vec<u8> {
@@ -58,8 +58,9 @@ fn world() -> M {
                        reserve_clabe: Bytes::from_slice(&e, RESERVE.as_bytes()), sla: SLA, rate: RATE, daily_cap: 400_000 };
     let c = PowMintClient::new(&e, &e.register_at(&Address::from_str(&e, HERE), PowMint, (admin.clone(), cfg)));
     StellarAssetClient::new(&e, &coin).set_admin(&c.address);
-    let key = engine.propose_key(&pow_engine::RS512, &Symbol::new(&e, "MX_BANXICO"),
-                                 &Bytes::from_slice(&e, &hex(&js(&j, 0, "mx_n"))), &Bytes::from_slice(&e, &hex(&js(&j, 0, "mx_r2"))));
+    let key = engine.propose_spei_key(&Symbol::new(&e, "MX_BANXICO"),
+                                 &Bytes::from_slice(&e, &hex(&js(&j, 0, "mx_n"))), &Bytes::from_slice(&e, &hex(&js(&j, 0, "mx_r2"))),
+                                 &pow_engine::SpeiKeyScope { bank_code: 12, valid_from: 0, valid_until: u64::MAX });
     StellarAssetClient::new(&e, &usdc).mint(&admin, &(100 * USDC));
     c.post_bond(&admin, &(100 * USDC));
     e.ledger().set_timestamp(T_OPEN);

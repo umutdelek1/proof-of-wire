@@ -46,7 +46,7 @@ More detail: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) (diagrams, data, eve
 | What is new? | In the proof-based dispute path, the escrow checks the bank's signature and the terms of the order | [What is different here](#what-is-different-here) |
 | Does it work with other Stellar projects? | Yes. It already decides escrows on Trustless Work's own contract, on testnet | [The adapter](#it-already-works-with-trustless-work), [its transactions](adapters/trustless-work/TESTNET.md) |
 | Who would pay for it? | Platforms, per dispute solved. Nobody pays today | [The plan](#who-would-pay-for-it) |
-| Is the code tested? | 185 contract tests, 621 of 621 Wycheproof vectors, 21 browser tests | [Evidence](#evidence) |
+| Is the code tested? | 189 contract tests, 621 of 621 Wycheproof vectors, 21 browser tests | [Evidence](#evidence) |
 | What is not real yet? | The banks are simulated. Nothing is audited or on mainnet | [Status](#what-works-today-and-what-comes-next), [limits](#honest-limits) |
 
 ## The problem
@@ -256,12 +256,12 @@ Each claim, and where to check it:
 
 | Claim | Check |
 |---|---|
-| **185 tests pass:** engine 24, escrow 75, mint 50, payment reference 2, verifier harness 6, example for builders 5, Trustless Work adapter 23 | `cargo test --release`, or the [ci runs](https://github.com/umutdelek1/proof-of-wire/actions/workflows/ci.yml) |
+| **189 tests pass:** engine 26, escrow 75, mint 50, payment reference 2, verifier harness 6, example for builders 5, Trustless Work adapter 25 | `cargo test --release`, or the [ci runs](https://github.com/umutdelek1/proof-of-wire/actions/workflows/ci.yml) |
 | **RSA verification:** passed 621 of 621 Google Wycheproof vectors and 13 targeted cases inside the Soroban host | [`verifier/harness`](verifier/harness/src/lib.rs) |
 | It agrees with OpenSSL on valid, forged and badly padded signatures: 20,000 compared, 0 differences | [`tools/compare_openssl.py`](tools/compare_openssl.py); ci runs 3,000 |
 | The tests notice bugs: 26 planted in the latest changes, 26 caught | [`tools/mutants.py`](tools/mutants.py) |
 | **Browser coverage:** 21 browser tests, 11 of them on live testnet. Includes wallet-funded escrow, mint redemption and the Spanish language switch | [`web/e2e`](web/e2e), [21 of 21 passed in the release run](https://github.com/umutdelek1/proof-of-wire/actions/runs/50504413214) |
-| **It works on a contract we did not write:** the adapter's 23 tests, and three escrows on testnet, on Trustless Work's own code | [workflow](.github/workflows/trustless-work.yml), [transactions](adapters/trustless-work/TESTNET.md) |
+| **It works on a contract we did not write:** the adapter's 25 tests, and three escrows recorded on testnet, on Trustless Work's own code | [workflow](.github/workflows/trustless-work.yml), [transactions](adapters/trustless-work/TESTNET.md) |
 | Escrow balance conservation, including pending payouts, matched an independent model over 420,000 random calls | `z01` in [`contracts/escrow/src/fuzz.rs`](contracts/escrow/src/fuzz.rs), with `FUZZ=6000` |
 | The mint stays backed by proven deposits and inside its daily cap: 80,000 random calls | `z01` in [`contracts/mint/src/fuzz.rs`](contracts/mint/src/fuzz.rs), with `FUZZ=1000` |
 | The UK JSON reader was checked against `serde_json` on 3,000,000 random and damaged documents | `z03` in [`contracts/escrow/src/fuzz.rs`](contracts/escrow/src/fuzz.rs), with `FUZZ=3000` |
@@ -275,13 +275,14 @@ assumptions that remain. A professional audit is pending.
 
 ## Use it in your own contract
 
-Any Soroban contract can accept a bank's signature with one call:
+Any Soroban contract can verify and consume a signed SPEI receipt with one call:
 
 ```rust
-let proof = engine.consume(&me, &key_id, &signed, &sig); // fails unless a registered key signed these exact bytes
+let proof = engine.consume_spei(&me, &key_id, &signed, &sig);
 ```
 
-The engine records successful consumption once for the exact signed bytes and the calling contract. An application
+The Engine checks the beneficiary's institution against the registered SPEI signing scope. It records successful
+consumption once for the exact signed bytes and the calling contract. An application
 that needs to prevent reuse across different documents for one payment must track the payment itself. Your contract
 also checks the account, the amount and its own reference. [`examples/bank-approval`](examples/bank-approval)
 checks the issuer and signature scheme before consuming a document and includes five tests. The
@@ -327,7 +328,7 @@ addresses are in [`deploy/testnet.json`](deploy/testnet.json), and the page fund
 ```bash
 # Contracts: Rust (stable)
 git clone https://github.com/umutdelek1/proof-of-wire && cd proof-of-wire
-cargo test --release             # 185 tests
+cargo test --release             # 189 tests
 cargo test --release a03         # one claim from the table above
 
 # Web app against the live testnet contracts: Node 22

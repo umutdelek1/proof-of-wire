@@ -630,11 +630,12 @@ impl PowEscrow {
     #[allow(clippy::too_many_arguments)]
     fn engine(env: &Env, engine: &Address, key_id: &BytesN<32>, msg: &Bytes, sig: &Bytes, issuer: &Symbol, scheme: u32) -> Result<(), Error> {
         let args: Vec<Val> = (env.current_contract_address(), key_id.clone(), msg.clone(), sig.clone()).into_val(env);
-        let proof = match env.try_invoke_contract::<Proof, soroban_sdk::Error>(engine, &Symbol::new(env, "consume"), args) {
+        let method = if scheme == SCHEME_RS512 { "consume_spei" } else { "consume" };
+        let proof = match env.try_invoke_contract::<Proof, soroban_sdk::Error>(engine, &Symbol::new(env, method), args) {
             Ok(Ok(proof)) => proof,
             Err(Ok(err)) if err.is_type(ScErrorType::Contract) => {
                 return Err(match err.get_code() {
-                    1 => Error::UnknownBankKey,
+                    1 | 9 => Error::UnknownBankKey,
                     2 => Error::BankKeyNotActive,
                     4 => Error::Malformed,
                     5 => Error::WrongState, // this receipt was already used here

@@ -1,6 +1,7 @@
 extern crate std;
 use super::*;
 use crate::stand_in::StandIn;
+const SPEI_SCOPE: pow_engine::SpeiKeyScope = pow_engine::SpeiKeyScope { bank_code: 12, valid_from: 0, valid_until: u64::MAX };
 use crate::trustless_work::{Flags, Milestone, Roles, Trustline};
 use soroban_sdk::testutils::{Address as _, IssuerFlags, Ledger};
 use soroban_sdk::token::{StellarAssetClient, TokenClient};
@@ -61,10 +62,15 @@ fn fresh_with_fee_receiver(fee_receiver: impl FnOnce(&Env, &Terms) -> Address, i
     let new = || Address::generate(&env);
     let verifier = env.register(std::fs::read("../../verifier/cepverify256.wasm").unwrap().as_slice(), ());
     let guardian = new();
-    let engine = pow_engine::PowEngineClient::new(&env, &env.register(pow_engine::PowEngine, (new(), guardian.clone(), verifier, 0u64)));
+    let engine_args = (new(), guardian.clone(), verifier, 0u64);
+    let engine_id = match std::env::var_os("POW_ENGINE_TEST_WASM") {
+        Some(path) => env.register(std::fs::read(path).unwrap().as_slice(), engine_args),
+        None => env.register(pow_engine::PowEngine, engine_args),
+    };
+    let engine = pow_engine::PowEngineClient::new(&env, &engine_id);
     let mx = Symbol::new(&env, "MX_BANXICO");
     let part = |k: &str| Bytes::from_slice(&env, &hex(&jstr(&j, 0, k)));
-    let key = engine.propose_key(&pow_engine::RS512, &mx, &part("n"), &part("r2"));
+    let key = engine.propose_spei_key(&mx, &part("n"), &part("r2"), &SPEI_SCOPE);
 
     let at = Address::from_str(&env, &jstr(&j, 0, "escrow"));
     trustless_work(&env, &at);
@@ -75,7 +81,12 @@ fn fresh_with_fee_receiver(fee_receiver: impl FnOnce(&Env, &Terms) -> Address, i
         from: T0, until: UNTIL, prove_by: PROVE_BY,
     };
     let fee_to = fee_receiver(&env, &terms);
-    let c = BankApproverClient::new(&env, &env.register(BankApprover, (Config { engine: engine.address.clone(), issuer: mx, code, fee_to: fee_to.clone() },)));
+    let adapter_args = (Config { engine: engine.address.clone(), issuer: mx, code, fee_to: fee_to.clone() },);
+    let adapter_id = match std::env::var_os("POW_ADAPTER_TEST_WASM") {
+        Some(path) => env.register(std::fs::read(path).unwrap().as_slice(), adapter_args),
+        None => env.register(BankApprover, adapter_args),
+    };
+    let c = BankApproverClient::new(&env, &adapter_id);
     let asset = env.register_stellar_asset_contract_v2(new());
     for &flag in issuer_flags {
         asset.issuer().set_flag(flag);
@@ -122,14 +133,18 @@ impl W {
         self.try_prove(case).map_err(|e| Error::try_from(e).expect("an error of ours"))
     }
     fn try_prove(&self, case: &str) -> Result<(), soroban_sdk::Error> {
-        let at = self.j.find(&std::format!("\"{}\": {{", case)).unwrap();
-        let part = |k: &str| Bytes::from_slice(&self.env, &hex(&jstr(&self.j, at, k)));
-        match self.c.try_prove(self.at(), &self.terms, &self.key, &part("msg"), &part("sig"), &BytesN::from_array(&self.env, &SALT)) {
+        let (msg, sig) = self.document(case);
+        match self.c.try_prove(self.at(), &self.terms, &self.key, &msg, &sig, &BytesN::from_array(&self.env, &SALT)) {
             Ok(_) => Ok(()),
             Err(Ok(e)) => Err(e.into()),
             Err(Err(InvokeError::Contract(code))) => Err(soroban_sdk::Error::from_contract_error(code)), // not ours
             Err(Err(e)) => panic!("{case}: {e:?}"),
         }
+    }
+    fn document(&self, case: &str) -> (Bytes, Bytes) {
+        let at = self.j.find(&std::format!("\"{}\": {{", case)).unwrap();
+        let part = |k: &str| Bytes::from_slice(&self.env, &hex(&jstr(&self.j, at, k)));
+        (part("msg"), part("sig"))
     }
     fn have(&self) -> [i128; 5] {
         [&self.terms.seller, &self.terms.buyer, &self.fee_to, &self.platform, self.at()].map(|a| self.t.balance(a))
@@ -243,10 +258,12 @@ fn t07_a_platform_that_adds_a_milestone_cannot_block_the_buyer() {
     extra.description = String::from_str(&w.env, "one more thing");
     e.milestones.push_back(extra);
     w.tw.update_escrow(&w.platform, &e);
-    assert_eq!(w.try_prove("valid"), Err(soroban_sdk::Error::from_contract_error(5))); // theirs: not every milestone is approved
+    assert_eq!(w.prove("valid"), Ok(())); // payment is pending while another milestone is unapproved
+    assert!(w.c.pending_proof(w.at()).is_some());
     assert_eq!(w.have(), FUNDED);
     w.tw.dispute_escrow(&w.terms.buyer); // the buyer's own role is enough
-    assert_eq!(w.prove("valid"), Ok(()));
+    assert_eq!(w.c.try_retry_payout(w.at(), &w.terms), Ok(Ok(())));
+    assert_eq!(w.c.pending_proof(w.at()), None);
     assert_eq!(w.have(), PAID);
 }
 
@@ -319,7 +336,7 @@ fn t11_a_revoked_or_differently_labelled_key_does_not_count() {
     w.engine.revoke_key(&w.guardian, &w.key);
     assert_eq!(w.prove("valid"), Err(Error::UnknownBankKey));
     let part = |k: &str| Bytes::from_slice(&w.env, &hex(&jstr(&w.j, 0, k)));
-    w.key = w.engine.propose_key(&pow_engine::RS512, &Symbol::new(&w.env, "OTHER"), &part("n"), &part("r2"));
+    w.key = w.engine.propose_spei_key(&Symbol::new(&w.env, "OTHER"), &part("n"), &part("r2"), &SPEI_SCOPE);
     assert_eq!(w.prove("valid"), Err(Error::UnknownBankKey));
     w.key = w.engine.propose_key(&pow_engine::RS256, &Symbol::new(&w.env, "MX_BANXICO"), &part("n"), &part("r2"));
     assert_eq!(w.prove("rs256"), Err(Error::UnknownBankKey)); // SPEI receipts are RS512

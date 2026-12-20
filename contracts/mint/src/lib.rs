@@ -611,11 +611,11 @@ impl PowMint {
     /// (the expensive part, called after every cheap field check).
     fn verify(env: &Env, cfg: &Config, key_id: &BytesN<32>, msg: &Bytes, sig: &Bytes) -> Result<(), Error> {
         let args: Vec<Val> = (env.current_contract_address(), key_id.clone(), msg.clone(), sig.clone()).into_val(env);
-        let proof = match env.try_invoke_contract::<Proof, soroban_sdk::Error>(&cfg.engine, &Symbol::new(env, "consume"), args) {
+        let proof = match env.try_invoke_contract::<Proof, soroban_sdk::Error>(&cfg.engine, &Symbol::new(env, "consume_spei"), args) {
             Ok(Ok(proof)) => proof,
             Err(Ok(err)) if err.is_type(ScErrorType::Contract) => {
                 return Err(match err.get_code() {
-                    1 => Error::UnknownBankKey,
+                    1 | 9 => Error::UnknownBankKey,
                     2 => Error::BankKeyNotActive,
                     4 => Error::Malformed,
                     5 => Error::CepAlreadyUsed, // by this mint

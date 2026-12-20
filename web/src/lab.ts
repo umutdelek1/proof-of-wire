@@ -11,9 +11,12 @@ import { wallet } from './wallet.ts';
 import { m, t } from './i18n.ts';
 
 const M = NAMES.mint;
-export const RESERVE = '646180000000000100', DEPOSITOR = '012180000000000002';
+export const DEPOSITOR = '012180000000000002';
 const BOND = 1000n * 10_000_000n; // 1,000.00 USDC
 const CFG = deployment.mint_config;
+const RESERVE = new TextDecoder().decode(fromHex(CFG.reserve_clabe));
+const LEGACY_RESERVE = '646180000000000100';
+export const reserveAccount = (lab: Lab) => lab.reserve ?? LEGACY_RESERVE;
 export const RATE = BigInt(CFG.rate);
 export const coverFor = (centavos: bigint) => (centavos * RATE * 120n) / 100n;
 
@@ -53,7 +56,7 @@ registerIntent('lab.step', (input, { tx }) => updateLab(input, tx, (l) => {
   if (input.fn === 'create mint accounts' && await exists(input.admin)) return {};
 });
 registerIntent('lab.deploy', (input, { tx, value }) => updateLab(input, tx, (l) => {
-  l.mint = idOf(value); l.stage = Math.max(l.stage, 4);
+  l.mint = idOf(value); l.reserve = input.reserve; l.stage = Math.max(l.stage, 4);
 }), async (input, candidate) => {
   if (!candidate) return;
   const { executable } = await server.getContractInstance(candidate);
@@ -181,7 +184,7 @@ export async function deposit(amount: string) {
   const l = state.lab!;
   await syncClock().catch(() => {});
   const time = now();
-  const doc = cep({ time, beneficiary: RESERVE, payer: DEPOSITOR, concepto: `DEPOSITO ${l.reference}`, monto: amount });
+  const doc = cep({ time, beneficiary: reserveAccount(l), payer: DEPOSITOR, concepto: `DEPOSITO ${l.reference}`, monto: amount });
   l.deposit = { amount, time, doc: b64(doc), sig: b64(await signCep((await bankKeys()).mx, doc)), minted: false };
   l.attempts = [];
   await save();
@@ -208,7 +211,7 @@ export const ATTACKS = {
 /** Try to mint with the issuer's own admin key and no new deposit. Simulated: a refusal costs nothing. */
 export async function attack(kind: keyof typeof ATTACKS) {
   const l = state.lab!, A = addr(l.admin), keys = await bankKeys();
-  const make = (amount: string) => cep({ time: now(), beneficiary: RESERVE, payer: DEPOSITOR, concepto: `DEPOSITO ${l.reference}`, monto: amount });
+  const make = (amount: string) => cep({ time: now(), beneficiary: reserveAccount(l), payer: DEPOSITOR, concepto: `DEPOSITO ${l.reference}`, monto: amount });
   let doc: Uint8Array = make('100000.00'), sig: Uint8Array = new Uint8Array(256);
   if (kind === 'self') sig = await signCep(keys.rogue, make('100000.00'));
   else if (kind === 'edit') sig = fromB64((l.deposit ?? l.lastMinted)?.sig ?? b64(await signCep(keys.mx, make('1.00'))));
@@ -240,7 +243,7 @@ export async function payout() {
   const fn = 'prove_payout';
   await send<void, Payout>(fn, labOptions(`lab:${l.mint}:prove_payout:${r.rid}`, A), async () => {
     await syncClock().catch(() => {});
-    const doc = cep({ time: now(), beneficiary: DEPOSITOR, payer: RESERVE, concepto: `RETIRO ${r.reference}`, monto: r.amount });
+    const doc = cep({ time: now(), beneficiary: DEPOSITOR, payer: reserveAccount(l), concepto: `RETIRO ${r.reference}`, monto: r.amount });
     const sig = await signCep((await bankKeys()).mx, doc);
     return { kind: 'lab.payout', fn, admin: A, contract: l.mint!, rid: r.rid, keyId: RAILS[0].keyId, salt: l.salt, doc: b64(doc), sig: b64(sig) };
   }, (i, o) => mint(i.contract, i.admin).prove_payout({ rid: BigInt(i.rid), key_id: fromHex(i.keyId), msg: fromB64(i.doc), sig: fromB64(i.sig), salt: fromHex(i.salt) }, o), M);

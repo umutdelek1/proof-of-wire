@@ -30,6 +30,12 @@ sequenceDiagram
 | The seller says nothing, or opens a dispute | `prove`, with the bank's receipt. Anyone may send it | Buyer |
 | Nobody paid | The seller opens a dispute in Trustless Work's contract. After `prove_by`, anyone calls `expire` | Seller |
 
+`prove` records the accepted proof before attempting payout. A successful call can leave a pending
+payment when Trustless Work cannot transfer the funds. Read `pending_proof(escrow)` or watch for the
+`settled` event before showing a payout as complete. Anyone can call `retry_payout(escrow, terms)` after
+the cause is resolved, even after `prove_by`. `record_proof` accepts the receipt without attempting
+payout. A pending proof prevents both seller confirmation and timeout refund.
+
 **Seen working:** [three escrows on testnet](TESTNET.md), on a build of Trustless Work's own contract.
 
 ## Use it
@@ -69,7 +75,8 @@ sequenceDiagram
 - **`ready` checks trustline existence and authorization, not capacity.** Soroban contracts cannot read a classic
   account's trustline limit or buying liabilities, so `ready` only checks SAC `authorized()` for the buyer, the
   seller, and (when the fee is non-zero) `fee_to`. If any of those classic trustlines lacks free capacity for the
-  transfer amount, `ready` still answers and the later payout or refund will fail.
+  transfer amount, `ready` still answers and the later payout or refund will fail. An accepted proof
+  stays pending while the payout is unavailable.
 - The limits of the [key registry](../../SECURITY.md) apply here too.
 
 ## Tests
@@ -79,5 +86,6 @@ cargo test --release -p pow_trustless_work                                  # on
 TW_WASM=/path/to/their/escrow.wasm cargo test --release -p pow_trustless_work  # on their contract
 ```
 
-23 tests (`t01` to `t14`, plus 9 edge tests in `src/edge.rs`). Their repository has no licence file, so none of their code is copied here: ci
-[builds it](../../.github/workflows/trustless-work.yml) from a fixed commit and runs the same tests on it.
+25 tests (`t01` to `t14`, plus 11 edge tests in `src/edge.rs`). CI [builds](../../.github/workflows/trustless-work.yml)
+Trustless Work from a fixed commit and runs the tests with the three compiled contracts. The optional
+testnet recording expects a deployed Engine with an active `spei_scope` for the demo key.

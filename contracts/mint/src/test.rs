@@ -80,7 +80,8 @@ fn setup(key_delay: u64, sla: u64, bond: i128) -> W {
     let sac = StellarAssetClient::new(&env, &coin_sac.address());
     sac.set_admin(&id); // the issuer hands minting to the contract (then locks its account on-chain)
 
-    let key = engine.propose_key(&pow_engine::RS512, &Symbol::new(&env, "MX_BANXICO"), &bytes(&env, &j, "n"), &bytes(&env, &j, "r2"));
+    let key = engine.propose_spei_key(&Symbol::new(&env, "MX_BANXICO"), &bytes(&env, &j, "n"), &bytes(&env, &j, "r2"),
+        &pow_engine::SpeiKeyScope { bank_code: 12, valid_from: 0, valid_until: u64::MAX });
     if bond > 0 {
         StellarAssetClient::new(&env, &usdc_sac.address()).mint(&admin, &bond);
         c.post_bond(&admin, &bond);
@@ -248,8 +249,9 @@ fn m10_stolen_engine_admin_key_registering_a_fake_bank_key_is_caught_by_delay_an
     let w = setup(WEEK, 86_400, 100 * USDC);
     // setup proposed the real key at T_OPEN-10d with a 7-day delay: active now.
     w.env.ledger().set_timestamp(T_OPEN + 60);
-    let rogue = w.engine.propose_key(&pow_engine::RS512, &Symbol::new(&w.env, "MX_BANXICO"),
-                                     &bytes(&w.env, &w.j, "rogue_n"), &bytes(&w.env, &w.j, "rogue_r2"));
+    let rogue = w.engine.propose_spei_key(&Symbol::new(&w.env, "MX_BANXICO"),
+                                     &bytes(&w.env, &w.j, "rogue_n"), &bytes(&w.env, &w.j, "rogue_r2"),
+                                     &pow_engine::SpeiKeyScope { bank_code: 12, valid_from: 0, valid_until: u64::MAX });
     assert_eq!(rogue, w.key_for("dep_rogue_cert"));
     w.env.ledger().set_timestamp(T_MINT);
     assert_eq!(w.mint("dep_rogue_cert"), Err(Error::BankKeyNotActive));

@@ -55,7 +55,8 @@ fn world(now: u64) -> A {
     let guardian = Address::generate(&e);
     let engine = pow_engine::PowEngineClient::new(&e, &e.register(pow_engine::PowEngine, (Address::generate(&e), guardian.clone(), verifier, 0u64)));
     let b = |k: &str| Bytes::from_slice(&e, &hex(j[k].as_str().unwrap()));
-    let mx = engine.propose_key(&pow_engine::RS512, &Symbol::new(&e, "MX_BANXICO"), &b("mx_n"), &b("mx_r2"));
+    let mx = engine.propose_spei_key(&Symbol::new(&e, "MX_BANXICO"), &b("mx_n"), &b("mx_r2"),
+        &pow_engine::SpeiKeyScope { bank_code: 12, valid_from: 0, valid_until: u64::MAX });
     let uk = engine.propose_key(&pow_engine::PS256, &Symbol::new(&e, "GB_OB"), &b("uk_n"), &b("uk_r2"));
     let sac = e.register_stellar_asset_contract_v2(Address::generate(&e)).address();
     let (seller, buyer) = (Address::generate(&e), Address::generate(&e));

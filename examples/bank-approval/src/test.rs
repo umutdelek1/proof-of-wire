@@ -31,7 +31,12 @@ fn setup(vector_name: &str, scheme: u32, issuer: &str) -> W {
     let engine = env.register(RealEngine, (Address::generate(&env), Address::generate(&env), verifier, 0u64));
     let [n, r2, sig, doc] = vector(&env, vector_name);
     let engine_client = PowEngineClient::new(&env, &engine);
-    let key = engine_client.propose_key(&scheme, &Symbol::new(&env, issuer), &n, &r2);
+    let issuer = Symbol::new(&env, issuer);
+    let key = if scheme == RS512 {
+        engine_client.propose_spei_key(&issuer, &n, &r2, &pow_engine::SpeiKeyScope { bank_code: 646, valid_from: 0, valid_until: u64::MAX })
+    } else {
+        engine_client.propose_key(&scheme, &issuer, &n, &r2)
+    };
     let app = BankApprovalClient::new(&env, &env.register(BankApproval, (engine,)));
     env.set_auths(&[]); // from here on nobody has signed anything: only the bank's signature counts
     W { env, app, engine: engine_client, key, doc, sig }

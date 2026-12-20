@@ -25,7 +25,7 @@ export type Attempt = { label: string; ok: boolean; code?: number; name?: string
 export type Redemption = { rid: string; reference: string; amount: string; paid: boolean };
 export type Lab = {
   stage: number; admin: string; issuer: string; depositor: string; depositorSecret?: string; salt: string; sac?: string; mint?: string;
-  account?: string; reference?: string; deposit?: Deposit; lastMinted?: Deposit; attempts: Attempt[]; redemption?: Redemption; txs: TxRecord[];
+  reserve?: string; account?: string; reference?: string; deposit?: Deposit; lastMinted?: Deposit; attempts: Attempt[]; redemption?: Redemption; txs: TxRecord[];
 };
 export type State = { session?: Session; orders: Order[]; lab?: Lab; funding?: Record<string, TxRecord>; theme: 'light' | 'dark'; lang?: 'en' | 'es' };
 type SavedState = State & { pending?: Record<string, SignedIntent> }; // pre-journal format

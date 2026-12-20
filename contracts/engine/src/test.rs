@@ -42,6 +42,44 @@ fn reg(w: &W, name: &str, label: &str) -> (BytesN<32>, V) {
 fn go_live(w: &W) { w.env.ledger().set_timestamp(T0 + DELAY); }
 
 #[test]
+fn spei_keys_are_limited_to_the_registered_institution_and_validity_window() {
+    let w = setup();
+    let v = vec_of("mx_cep");
+    let scope = SpeiKeyScope { bank_code: 646, valid_from: T0 + DELAY + 60, valid_until: T0 + DELAY + 120 };
+    let key = w.c.propose_spei_key(&Symbol::new(&w.env, "MX_BANXICO"), &b(&w.env, &v.material), &b(&w.env, &v.r2), &scope);
+    let (doc, sig) = (b(&w.env, &v.msg), b(&w.env, &v.sig));
+    assert_eq!(w.c.spei_scope(&key), Some(scope.clone()));
+    go_live(&w);
+    assert_eq!(w.c.try_verify_spei(&key, &doc, &sig), Err(Ok(Error::KeyNotActive)));
+    w.env.ledger().set_timestamp(scope.valid_from);
+    assert!(w.c.try_verify_spei(&key, &doc, &sig).is_ok_and(|result| result.is_ok()));
+    w.env.ledger().set_timestamp(scope.valid_until);
+    assert_eq!(w.c.try_verify_spei(&key, &doc, &sig), Err(Ok(Error::KeyNotActive)));
+    w.c.revoke_key(&w.guardian, &key);
+    assert_eq!(w.c.spei_scope(&key), None);
+}
+
+#[test]
+fn spei_requires_explicit_authority_for_the_beneficiarys_bank() {
+    let w = setup();
+    let (generic, v) = reg(&w, "mx_cep", "MX_BANXICO");
+    go_live(&w);
+    let (doc, sig) = (b(&w.env, &v.msg), b(&w.env, &v.sig));
+    assert_eq!(w.c.verify(&generic, &doc, &sig).key_id, generic);
+    assert_eq!(w.c.try_verify_spei(&generic, &doc, &sig), Err(Ok(Error::OutsideSpeiScope)));
+
+    let other = setup();
+    let issuer = Symbol::new(&other.env, "MX_BANXICO");
+    let scope = SpeiKeyScope { bank_code: 12, valid_from: T0, valid_until: T0 + DELAY + 120 };
+    let key = other.c.propose_spei_key(&issuer, &b(&other.env, &v.material), &b(&other.env, &v.r2), &scope);
+    go_live(&other);
+    let (doc, sig) = (b(&other.env, &v.msg), b(&other.env, &v.sig));
+    let app = Address::generate(&other.env);
+    assert_eq!(other.c.try_consume_spei(&app, &key, &doc, &sig), Err(Ok(Error::OutsideSpeiScope)));
+    assert!(!other.c.used(&app, &other.env.crypto().sha256(&doc).to_bytes()));
+}
+
+#[test]
 fn k01_all_five_schemes_verify_and_cost() {
     let w = setup();
     let names = [("mx_cep", "MX_BANXICO"), ("in_irp", "IN_NIC_IRP"), ("uk_ob", "GB_BANK"), ("sa_zatca", "SA_ZATCA"), ("es256", "FAPI_ES256")];
