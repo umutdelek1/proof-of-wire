@@ -15,7 +15,7 @@ const LINES = [
   m('The seller says the money never came, and disputes.'),
   m('The buyer tries a forged receipt first. The contract asks whose signature it is.'),
   m('Now the receipt the bank really signed.'),
-  m('The contract paid the buyer. No arbiter took part, and every step is a transaction you can open below.'),
+  m('The contract accepted the proof. Open the public receipt to check token delivery.'),
 ];
 export const pilot: { on: boolean; at: number; id?: string } = { on: false, at: 0 };
 export const line = () => t(LINES[pilot.at]);

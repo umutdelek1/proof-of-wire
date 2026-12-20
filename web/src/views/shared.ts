@@ -36,11 +36,13 @@ export const recorded = flows.filter((f) => f.order_id).map((f) => {
   const rail: Rail = /UK/.test(f.name) ? 1 : 0;
   const bad = f.steps.find((s) => !s.ok);
   const disputed = f.steps.some((s) => s.fn === 'challenge');
+  const settlement = f.steps.findLast((s) => s.ok && ['prove', 'confirm', 'finalize', 'refund'].includes(s.fn));
   return {
     id: String(f.order_id), reference: f.reference ?? '', rail, usdc: '300.00', fiat: rail ? '250.00' : '1500.00', status: f.final_status ?? '', disputed,
     verdict: !disputed ? undefined : bad ? { ok: false, code: bad.contract_error ?? undefined, name: bad.error_name ?? undefined } : { ok: true },
     title: !disputed ? m('Not disputed') : bad ? m('Disputed, forged receipt') : m('Disputed, proven'),
     txs: rows(f),
+    settlementTx: settlement?.tx,
   };
 });
 export const recordedMint = rows(flows.find((f) => f.name.startsWith('Mint'))!);

@@ -5,10 +5,14 @@ import { installFakeVarial } from './fake-varial.ts';
 for (const width of [360, 1280]) {
   test(`no sideways scroll at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
-    for (const r of ['', 'new', 'recorded/1', 'recorded/2', 'recorded/3', 'recorded/4', 'mint', 'engine']) {
+    for (const r of ['', 'new', 'proof-center', 'recorded/1', 'recorded/2', 'recorded/3', 'recorded/4', 'mint', 'engine']) {
       await page.goto(`./#/${r}`);
       await page.reload();
       await expect(page.locator('h1')).toBeVisible();
+      if (r === 'proof-center') {
+        await expect(page.getByRole('heading', { name: 'Proof Center' })).toBeVisible();
+        await expect(page.getByRole('link', { name: 'Inspect settlement transaction' })).toHaveCount(4);
+      }
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), r).toBeLessThanOrEqual(0);
     }
   });

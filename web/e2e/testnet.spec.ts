@@ -133,15 +133,28 @@ test('Watch a dispute: the page plays it to the end by itself', async ({ page })
   await press(page, 'Watch a dispute');
   await expect(page.locator('#checks')).toContainText('BadSignature', { timeout: 180_000 });
   await status(page, 'Released');
-  await expect(page.locator('.band')).toContainText('The contract paid the buyer');
+  await expect(page.locator('.band')).toContainText('The contract accepted the proof');
   await expect(page.locator('#checks li[data-ok="true"]')).toHaveCount(8);
   await shot(page, 'watched');
   const orderUrl = page.url();
   await expect(page.getByRole('link', { name: 'View proof transaction' })).toHaveAttribute('href', /\/tx\/[a-f0-9]{64}$/);
   await page.getByRole('link', { name: 'View public receipt' }).click();
-  await expect(page).toHaveURL(/#\/receipt\/testnet\/C[A-Z2-7]{55}\/\d+$/);
+  await expect(page).toHaveURL(/#\/receipt\/testnet\/C[A-Z2-7]{55}\/\d+\?tx=[a-f0-9]{64}$/);
   await expect(page.getByRole('heading', { name: /Order receipt \d+/ })).toBeVisible();
   await expect(page.locator('.act')).toContainText('Released to the buyer, proven');
+  const receiptUrl = page.url();
+  const viewer = await page.context().browser()!.newPage();
+  try {
+    await viewer.goto(receiptUrl);
+    await expect(viewer.getByText('Token transfer verified on Stellar.')).toBeVisible();
+    await expect(viewer.getByRole('link', { name: 'Inspect token transfer' })).toHaveAttribute('href', /\/tx\/[a-f0-9]{64}$/);
+    const otherTx = 'b6c04fad2559379d940977ff6f05593d9349dfd085bcbd6fc5b6a850c5dc206c';
+    await viewer.goto(receiptUrl.replace(/tx=[a-f0-9]{64}$/, `tx=${otherTx}`));
+    await expect(viewer.getByText('Token delivery could not be verified for this order.')).toBeVisible();
+    await expect(viewer.getByRole('link', { name: 'Inspect token transfer' })).toHaveCount(0);
+  } finally {
+    await viewer.close();
+  }
 
   // A local recovery can establish the result from chain state without confirming the original hash.
   const id = new URL(orderUrl).hash.split('/').at(-1);
@@ -201,7 +214,7 @@ test('Registry: the five keys are in the contract, the forger\u2019s is not; a d
 });
 
 test('Anyone can open an order by its number: how it ended is read from the contracts', async ({ page }) => {
-  for (const [id, end, text] of [['1', 'Released', 'Nobody had to prove anything'], ['2', 'Released', 'checked the bank\u2019s signature'], ['3', 'Refunded', 'no valid receipt in time'], ['4', 'Released', 'checked the bank\u2019s signature']] as const) {
+  for (const [id, end, text] of [['1', 'Released', 'Nobody had to prove anything'], ['2', 'Released', 'accepted the signed receipt'], ['3', 'Refunded', 'no valid receipt in time'], ['4', 'Released', 'accepted the signed receipt']] as const) {
     await page.goto(`./#/order/${id}`);
     await status(page, end);
     await expect(page.locator('.act')).toContainText(text);
@@ -220,8 +233,10 @@ test('Anyone can open an order by its number: how it ended is read from the cont
   await page.goto(receipt.replace(/\/2$/, '/1'));
   await expect(page.locator('.act')).toContainText('Nobody had to prove anything');
   await expect(page.getByText('Verified', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Token transfer verified on Stellar.')).toBeVisible();
   await page.goto(receipt.replace(/\/2$/, '/3'));
   await expect(page.locator('.act')).toContainText('Refunded to the seller');
+  await expect(page.getByText('Token transfer verified on Stellar.')).toBeVisible();
   const otherEscrow = 'CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4';
   await page.goto(receipt.replace(/C[A-Z2-7]{55}/, otherEscrow));
   await expect(page.getByText('This receipt points to a different Stellar testnet deployment.')).toBeVisible();

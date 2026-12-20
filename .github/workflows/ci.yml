@@ -35,6 +35,8 @@ jobs:
         run: cargo test --release -- --nocapture
       - name: Compare the RSA verifier with OpenSSL
         run: python3 tools/compare_openssl.py 3000
+      - name: Test offline CEP field binding and signature checks
+        run: python3 -B -m unittest discover -s tools -p test_cep_local.py -v
       - name: The documents match the repository, and every planted bug still fits the code
         run: |
           python3 tools/check_docs.py

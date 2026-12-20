@@ -169,6 +169,8 @@ main .col > .card { box-shadow: none; border-radius: 0; background: var(--surfac
 .entry__foot { color: var(--ink-muted); }
 .ledger .pow-pill { justify-self: end; }
 .ledger .pow-amount__v { font-size: 18px; line-height: 26px; }
+.proof-center__orders { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.proof-center__orders li { display: grid; gap: var(--space-2); padding: var(--space-3) 0; border-bottom: 1px solid var(--line); }
 
 .schemes { gap: 0; border-top: 1px solid var(--line); }
 .scheme__what { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: var(--space-4) var(--space-6); align-items: center; }
