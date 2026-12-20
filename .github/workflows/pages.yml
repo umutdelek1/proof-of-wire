@@ -5,7 +5,7 @@ name: web
 on:
   push:
     branches: [main]
-    paths: ["web/**", "examples/bank-approval/src/lib.rs", "design/**", "vectors/engine_vectors.txt", "deploy/testnet.json", "deploy/bank.mjs", "deploy/demo-bank/**", ".github/workflows/pages.yml"]
+    paths: ["web/**", "examples/bank-approval/src/lib.rs", "design/**", "vectors/engine_vectors.txt", "deploy/testnet.json", "deploy/receipt-deployments.json", "deploy/bank.mjs", "deploy/demo-bank/**", ".github/workflows/pages.yml"]
   workflow_run:
     workflows: [testnet]
     types: [completed]
@@ -16,8 +16,7 @@ permissions:
   contents: read
 
 jobs:
-  # A push that changes the contracts too must wait: testnet.yml deploys them first, and its
-  # completion starts this workflow again. Until then the published site stays as it is.
+  # Contract changes wait for a manually requested testnet deployment before publishing.
   # Resolve the target commit SHA once here: on workflow_run, testnet.yml pushed a new commit to
   # main after workflow_run.head_sha, so 'main' is resolved once and pinned for build and e2e.
   ready:

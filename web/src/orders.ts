@@ -39,8 +39,8 @@ async function proofStatus(contract: string, id: string): Promise<boolean | unde
   }
 }
 
-export async function lookUp(id: string): Promise<Looked> {
-  const contract = deployment.contracts.escrow, e = await raw(contract, id), chain = facts(e);
+export async function lookUp(id: string, contract = deployment.contracts.escrow): Promise<Looked> {
+  const e = await raw(contract, id), chain = facts(e);
   const [{ value: reference }, proven] = await Promise.all([
     simulate<string>((o) => escrow(contract).reference({ id: BigInt(id) }, o), E),
     chain.status === 'Released' && chain.claim_hash ? proofStatus(contract, id) : false,

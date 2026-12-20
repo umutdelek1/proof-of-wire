@@ -1,6 +1,6 @@
 # Testnet deployment
 
-`.github/workflows/testnet.yml` runs `run.mjs` on every change to the contracts, the verifier or this folder, and on demand from the Actions tab. Each run does the following:
+`.github/workflows/testnet.yml` runs `run.mjs` on demand from the Actions tab for `main`. Before replacing `testnet.json`, it records the outgoing escrow address, token and settlement transaction references in the versioned `receipt-deployments.json` registry. Each run does the following:
 
 1. Creates fresh testnet accounts and funds them with friendbot. A demo **USDC** asset is issued here; it is not Circle's.
 2. Deploys the RSA verifier WASM, **PoW Engine** and **PoW Escrow**. It then registers the demo bank keys and three showcase keys (India e-invoice, Saudi ZATCA-style, P-256).
