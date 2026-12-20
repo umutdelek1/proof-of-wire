@@ -28,7 +28,7 @@ The [recorded canary](testnet-canary.json) funded 300 synthetic USDC, added a su
 - [Buyer records proof](https://stellar.expert/explorer/testnet/tx/51be74b85e826a92e0ac6afe9b03a625462efbe50cc47459bb1b19e30aaf0f78)
 - [Unrelated wallet retries delivery](https://stellar.expert/explorer/testnet/tx/e48360d30aaa07d311ca73849bc86094de94b76351f6b9ee87499fd198fb9230)
 
-To repeat, install the `deploy/` Node dependencies, build `pow_trustless_work` with Stellar CLI 30.1.0, and set `TW_WASM` and `TW_COMMIT` as below. Set `POW_ADAPTER_TEST_WASM` if the adapter was built outside the default target directory. The optional `STELLAR_BIN` points at the CLI executable. Use a new path for the report.
+To repeat, install the `deploy/` Node dependencies, build `pow_trustless_work` with Stellar CLI 30.1.0, and set `TW_WASM` and `TW_COMMIT` as below. Set `POW_ADAPTER_TEST_WASM` if the adapter was built outside the default target directory. The optional `STELLAR_BIN` points at the CLI executable. Use a new path for the report. If the run stops early, the `.progress.jsonl` companion retains public contract addresses and submitted adapter transaction hashes for diagnosis.
 
 ```bash
 node adapters/trustless-work/testnet.mjs --v2-report /tmp/pow-v2-canary.json

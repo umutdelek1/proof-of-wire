@@ -95,6 +95,6 @@ cargo test --release -p pow_trustless_work                                  # on
 TW_WASM=/path/to/their/escrow.wasm cargo test --release -p pow_trustless_work  # on their contract
 ```
 
-36 default tests, including five funded V2 scenarios. The funded ABI is scoped to the [Pacto experiment](../../experiments/pacto-v2/README.md#funded-v2-experiment). CI [builds](../../.github/workflows/trustless-work.yml)
+37 default tests, including five funded V2 scenarios. The funded ABI is scoped to the [Pacto experiment](../../experiments/pacto-v2/README.md#funded-v2-experiment). CI [builds](../../.github/workflows/trustless-work.yml)
 Trustless Work from a fixed commit and runs the tests with the three compiled contracts. The optional
 testnet recording expects a deployed Engine with an active `spei_scope` for the demo key.
