@@ -20,7 +20,7 @@ flowchart TB
   end
   subgraph core ["Engine: who signed it?"]
     E[PoW Engine<br/>key registry, used documents]
-    V[RSA verifier<br/>8 KB of WASM, from C]
+    V[RSA verifier<br/>9.5 KB of WASM, from C]
     H[Host functions<br/>sha256, secp256k1, secp256r1]
   end
   X -- consume --> E
@@ -242,3 +242,19 @@ The engine has its own list, at the top of [`contracts/engine/src/lib.rs`](../co
 The site is static and talks to testnet directly. It plays the bank with the public test keys in
 [`deploy/demo-bank`](../deploy/demo-bank). [`web/README.md`](../web/README.md) says what is real in it and what is not.
 Calls that change nothing are simulated. A proof is simulated first, so a refused one is never sent.
+
+### Public receipts
+
+A receipt link, `#/receipt/testnet/<escrow>/<order>`, names the testnet deployment and the order, and can also carry a
+settlement transaction hash. A fresh browser reads the escrow decision and proof marker from the original contract on
+known deployments, listed in [`deploy/receipt-deployments.json`](../deploy/receipt-deployments.json), and checks token
+delivery separately. When the original state is unavailable, the receipt keeps its Explorer references and leaves
+delivery unverified.
+
+The public receipt verifies a transfer when one matching transfer precedes one closing event for the order in the same
+successful Stellar operation. Multiple closing events, ambiguous transfers, and pooled V1 debt or withdrawal events leave
+delivery unverified. Stellar RPC keeps about a week of transaction history. For an older transaction the receipt reads
+the archived copy from the Stellar Expert API and runs the same check on its events. It accepts the copy only if the
+envelope hashes to the referenced transaction on testnet and the transaction succeeded, and it labels the result as
+coming from the archive. The archive is trusted for the events it returns, as the RPC is. If neither source has the
+transaction, delivery stays unverified and the receipt links the transaction on Stellar Expert.

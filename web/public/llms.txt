@@ -1,0 +1,36 @@
+# Proof of Wire
+
+> Soroban contracts on Stellar testnet that settle disputed USDC-for-fiat trades with the bank's own signature. A P2P seller locks USDC; if the seller disputes the buyer's bank transfer, the buyer submits the bank-signed payment record (Mexico SPEI CEP, RSA PKCS#1 v1.5 SHA-512; UK Open Banking signed response, PS256) and the contract checks the signature, the accounts, the amount, the order reference and the time before it releases the USDC.
+
+Status: Stellar testnet only. The banks are synthetic (demo keys, invented records), the USDC is a test asset, nothing is audited and nothing is on mainnet. Built for the Rise In "Build Your Bridge" hackathon, track Payments & Remittances, December 2026. MIT licence.
+
+Parts:
+- PoW Engine: a registry of bank keys and a signature check in five schemes (RS512, PS256, RS256, ES256K, ES256). It answers one question: did a registered key sign these exact bytes? It also marks a document as used, once per calling contract.
+- RSA verifier: RSA-2048 written in C without libraries and compiled to 9.5 KB of WASM, because Stellar has no native RSA.
+- PoW Escrow: orders, bonds, confirm-or-dispute, proof by bank record, and pending payouts that recipients withdraw.
+- PoW Mint: a peso token that mints only against a signed deposit receipt, with redemption deadlines backed by the issuer's USDC bond.
+- Trustless Work adapter: the same bank check in the approver, release-signer and dispute-resolver roles of a Trustless Work escrow.
+
+Trust assumptions: whoever registers bank keys is trusted; a registered bank is believed about every account; the token issuer can freeze or claw back; the mint's issuer holds the pesos. A proof publishes the bank document on-chain.
+
+## Try it
+
+- [Live demo](https://proof-of-wire.vercel.app/): press "Watch a dispute" to follow one order to settlement on testnet, without a wallet.
+- [Proof Center](https://proof-of-wire.vercel.app/#/proof-center): public receipts and Stellar Explorer links for the recorded orders.
+- [Bank key registry](https://proof-of-wire.vercel.app/#/engine/keys): who can add and revoke bank keys, read from the contract.
+- [Spanish version](https://proof-of-wire.vercel.app/?lang=es)
+
+## Source and evidence
+
+- [README](https://github.com/umutdelek1/proof-of-wire/blob/main/README.md): problem, design, testnet addresses, evidence table and honest limits.
+- [Architecture](https://github.com/umutdelek1/proof-of-wire/blob/main/docs/ARCHITECTURE.md): every function, error and stored value.
+- [Security](https://github.com/umutdelek1/proof-of-wire/blob/main/SECURITY.md): review findings and accepted limits.
+- [Deployed addresses](https://github.com/umutdelek1/proof-of-wire/blob/main/deploy/testnet.json): the current testnet contracts.
+- [Recorded transactions](https://github.com/umutdelek1/proof-of-wire/blob/main/deploy/TESTNET.md): every transaction of the recorded run.
+- [Notes for AI agents](https://github.com/umutdelek1/proof-of-wire/blob/main/AGENTS.md): commands, sources of truth and repository rules.
+
+## Optional
+
+- [Trustless Work adapter](https://github.com/umutdelek1/proof-of-wire/blob/main/adapters/trustless-work/README.md)
+- [Build on the engine](https://github.com/umutdelek1/proof-of-wire/tree/main/examples/bank-approval): a minimal contract that accepts a bank signature.
+- [Local CEP checks](https://github.com/umutdelek1/proof-of-wire/blob/main/docs/CEP-LOCAL.md): validate a real receipt locally without exporting personal data.

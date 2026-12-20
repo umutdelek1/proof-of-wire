@@ -240,6 +240,13 @@ for m in re.finditer(r"(\d+) browser tests(?:, (\d+) of them on live testnet)?",
     if int(m.group(1)) != e2e_total or (m.group(2) is not None and int(m.group(2)) != e2e_testnet):
         bad.append(f"README.md: browser tests says {m.group(0)}, actual is {e2e_total} ({e2e_testnet} live testnet)")
 
+# The verifier's size, in kilobytes of 1,000 bytes, rounded to one decimal.
+wasm_kb = f"{(ROOT / 'verifier/cepverify256.wasm').stat().st_size / 1000:.1f}"
+for doc in ("README.md", "docs/ARCHITECTURE.md", "web/public/llms.txt"):
+    for n in re.findall(r"(\d+(?:\.\d)?) KB of WASM", read(ROOT / doc)):
+        if n != wasm_kb:
+            bad.append(f"{doc}: says {n} KB of WASM, verifier/cepverify256.wasm is {wasm_kb} KB")
+
 # The figures on the site's home page.
 home = read(ROOT / "web/src/views/home.ts")
 for shown, label, expected in (

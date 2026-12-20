@@ -33,7 +33,9 @@ UK's Faster Payments. The public demo uses synthetic bank keys and test assets.
 [How it was built](#how-it-was-built)
 
 More detail: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) (diagrams, data, every function and error) and
-[`SECURITY.md`](SECURITY.md) (what reviews found, and what we accept).
+[`SECURITY.md`](SECURITY.md) (what reviews found, and what we accept). For AI agents and new contributors:
+[`AGENTS.md`](AGENTS.md) (commands, sources of truth, repository rules) and a plain summary for language models at
+[`/llms.txt`](https://proof-of-wire.vercel.app/llms.txt).
 
 ## Where to look first
 
@@ -201,14 +203,17 @@ to the escrow contract on Stellar Expert. The home page also lets you compare fo
    reuse a receipt or take the bond. All four are refused.
 4. **Engine:** verify one document for each of five signature schemes, then the same document with one bit flipped.
 5. **Share a receipt:** open **View public receipt** from a settled order or [recorded order 2](https://proof-of-wire.vercel.app/#/recorded/2).
-   The link identifies its testnet deployment and order. It can also carry a settlement transaction hash. A fresh browser reads the escrow decision and proof marker from the original contract on known deployments and checks token delivery separately. When the original state is unavailable, the receipt keeps its Explorer references and leaves delivery unverified.
-   The public receipt verifies a transfer when one matching transfer precedes one closing event for the order in the same successful Stellar operation. Multiple closing events, ambiguous transfers, and pooled V1 debt or withdrawal events leave delivery unverified. Stellar RPC keeps about a week of transaction history. For an older transaction the receipt reads the archived copy from the Stellar Expert API and runs the same check on its events. It accepts the copy only if the envelope hashes to the referenced transaction on testnet and the transaction succeeded, and it labels the result as coming from the archive. The archive is trusted for the events it returns, as the RPC is. If neither source has the transaction, delivery stays unverified and the receipt links the transaction on Stellar Expert.
-
-The [Proof Center](https://proof-of-wire.vercel.app/#/proof-center) links public receipts and Stellar Explorer transactions for the recorded examples. The accepted receipt, refusal, and eventual transfer can be checked separately. The live walkthrough can be replayed with **Watch a dispute**, using synthetic bank records and testnet tokens. To run the same walkthrough in Playwright, use `npm run build` followed by `npm run e2e -- --grep "Watch a dispute"` from `web/`.
+   The link names the testnet deployment and the order. A fresh browser reads the escrow's decision from that contract
+   and checks the token transfer separately; a transaction older than the RPC's history is read from the Stellar
+   Expert archive and labelled so. [How a receipt is checked](docs/ARCHITECTURE.md#public-receipts).
 6. **Who adds the bank's key:** on the [Engine page](https://proof-of-wire.vercel.app/#/engine/keys), the key registry read
    live from the contract: who can add a key, who can revoke one, and that the forger's key is not in it.
+7. **Check the record:** the [Proof Center](https://proof-of-wire.vercel.app/#/proof-center) links the public receipts and
+   Stellar Explorer transactions of the recorded examples, so the accepted receipt, the refusal and the transfer can each
+   be checked on their own.
 
-The whole site is also [in Spanish](https://proof-of-wire.vercel.app/?lang=es).
+The whole site is also [in Spanish](https://proof-of-wire.vercel.app/?lang=es). To replay the guided dispute in
+Playwright, run `npm run build` and then `npm run e2e -- --grep "Watch a dispute"` from `web/`.
 
 The guided dispute uses testnet transactions and synthetic bank receipts. A refusal shown in simulation leaves no
 transaction. The home page's example comparison can also run a signature check in the browser when testnet is unavailable.
@@ -374,7 +379,7 @@ For offline CEP intake and signature interoperability checks, see the [local CEP
 | [`examples/bank-approval`](examples/bank-approval) | The smallest contract of your own that accepts a bank's signature, with tests |
 | [`examples/shared-registry`](examples/shared-registry) | Three people behind the bank keys instead of one, run on testnet |
 | [`adapters/trustless-work`](adapters/trustless-work) | The bank's signature in the roles of a Trustless Work escrow, with tests and testnet transactions |
-| [`verifier`](verifier) | RSA-2048 in C without dependencies, 8 KB of WASM |
+| [`verifier`](verifier) | RSA-2048 in C without dependencies, 9.5 KB of WASM |
 | [`web`](web) | The demo: Vite, TypeScript and lit-html, with no backend |
 | [`deploy`](deploy) | Testnet deployment, recorded transactions and demo bank keys |
 | [`vectors`](vectors) | Synthetic receipts, Google Wycheproof vectors, and one public sandbox e-invoice from India |
