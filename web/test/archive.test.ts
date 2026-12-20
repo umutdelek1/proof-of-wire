@@ -10,9 +10,10 @@ import { archivedEvents, delivered } from '../src/delivery.ts';
 // Release of recorded order 2 on testnet, as api.stellar.expert served it on 2026-12-20.
 const archived = JSON.parse(fs.readFileSync(new URL('./fixtures/archived-release.json', import.meta.url), 'utf8'));
 const tx = 'b6c04fad2559379d940977ff6f05593d9349dfd085bcbd6fc5b6a850c5dc206c';
+const { contracts } = JSON.parse(fs.readFileSync(new URL('../../deploy/testnet.json', import.meta.url), 'utf8'));
 const expected = {
-  escrow: 'CDNUCETWUFGPLTNVE7T74L322MOI2OMZRKULSHYFKJ5XY2X5W7SRIR3V',
-  token: 'CB4VADRHZIQJJP4BTC45JJE7VYEXICC3YMNL4OYVZD5E4DJ7I2M5ZBN6',
+  escrow: contracts.escrow as string,
+  token: contracts.usdc_sac as string,
   recipient: 'GACQJL5LNN5ZZEOM5AVRUDIITTLLDT3NV3BCHR5SM4WPCD5PE5UFOVIG',
   order: 2n, decision: 'released' as const, principal: 3_660_000_000n,
 };
