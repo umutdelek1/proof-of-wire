@@ -19,6 +19,11 @@ test('TypeScript matches the reference bytes and digest also checked by Rust', (
   assert.equal(termsDigest(terms).toString('hex'), digest);
 });
 
+test('funded adapter digest uses the fixed platform and scoped proof policy', () => {
+  const expected = readFileSync(new URL('./terms-funded-digest.txt', import.meta.url), 'utf8').trim();
+  assert.equal(termsDigest({ ...terms, platform: terms.adapter, proofPolicy: 1 }).toString('hex'), expected);
+});
+
 test('changing any field changes the digest', () => {
   const digest = termsDigest(terms).toString('hex');
   for (const [field, value] of Object.entries(terms)) {
