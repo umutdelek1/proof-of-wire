@@ -54,6 +54,37 @@ class LocalCepTest(unittest.TestCase):
             signed = subprocess.run(["openssl", "dgst", "-sha512", "-sign", str(key), *options, str(signed_path)],
                                     check=True, capture_output=True).stdout
             cls.signatures[algorithm] = base64.b64encode(signed).decode()
+        cls.public_key = cls.folder / "public.pem"
+        subprocess.run(["openssl", "pkey", "-in", str(key), "-pubout", "-out", str(cls.public_key)], check=True, capture_output=True)
+        spki = subprocess.run(["openssl", "pkey", "-in", str(key), "-pubout", "-outform", "DER"], check=True, capture_output=True).stdout
+        # A synthetic record in the layout of public real CEPs: 43 fields, the certificate serial last, the
+        # seal appended to the original string, the date and time rendered differently in the XML.
+        fields = ["NA"] * 43
+        fields[1] = fields[2] = "02012026"
+        fields[3], fields[8], fields[13] = "123000", "000000000000000001", "000000000000000002"
+        fields[15], fields[17], fields[42] = "SYNTHETIC-ONLY concept", "1234.5", "0123"
+        cls.real_signed = "||" + "|".join(fields) + "||"
+        real_path = cls.folder / "real-layout.txt"
+        real_path.write_bytes(cls.real_signed.encode())
+        cls.real_seal = base64.b64encode(subprocess.run(["openssl", "dgst", "-sha512", "-sign", str(key), str(real_path)],
+                                                        check=True, capture_output=True).stdout).decode()
+        cls.real_profile = {
+            "version": 3, "kind": "synthetic", "root": "SPEI_Tercero", "signed_attribute": "cadenaCDA",
+            "seal_attribute": "sello", "serial_attribute": "numeroCertificado", "serial_format": "ascii-decimal",
+            "algorithm": "rsa-pkcs1-sha512", "beneficiary_bank_code": "000", "field_count": 43,
+            "signed_text": "attribute-before-seal", "serial_index": 42,
+            "key": {"source": "public-key", "sha256": hashlib.sha256(spki).hexdigest(), "serial": "0123"},
+            "unbound": [{"path": [], "attribute": "claveRastreo"}, {"path": ["Ordenante"], "attribute": "TipoCuenta"},
+                        {"path": ["Beneficiario"], "attribute": "TipoCuenta"}],
+            "display": {
+                "payer_account": {"path": ["Ordenante"], "attribute": "Cuenta", "index": 8, "format": "exact"},
+                "payee_account": {"path": ["Beneficiario"], "attribute": "Cuenta", "index": 13, "format": "exact"},
+                "amount": {"path": ["Beneficiario"], "attribute": "MontoPago", "index": 17, "format": "exact"},
+                "concept": {"path": ["Beneficiario"], "attribute": "Concepto", "index": 15, "format": "exact"},
+                "payment_date": {"path": [], "attribute": "FechaOperacion", "index": 1, "format": "iso-date"},
+                "payment_time": {"path": [], "attribute": "Hora", "index": 3, "format": "colon-time"},
+            },
+        }
 
     def invoke(self, xml, profile=None, at=None, serial="0123", seal=None, certificate=None, alter=None):
         xml_path = self.folder / "test.xml"
@@ -84,6 +115,76 @@ class LocalCepTest(unittest.TestCase):
         self.assertNotIn(str(self.folder), output.getvalue())
         self.assertNotIn(serial, output.getvalue())
         return code, json.loads(output.getvalue())
+
+    def invoke_real(self, profile=None, alter=None, signed=None, key=None, at=None):
+        root = ET.Element("SPEI_Tercero", {"FechaOperacion": "2026-01-02", "Hora": "12:30:00", "claveRastreo": "SYNTHETIC-ONLY-1",
+                                           "numeroCertificado": "0123", "cadenaCDA": (signed or self.real_signed) + self.real_seal,
+                                           "sello": self.real_seal})
+        ET.SubElement(root, "Ordenante", {"Cuenta": "000000000000000001", "TipoCuenta": "40"})
+        ET.SubElement(root, "Beneficiario", {"Cuenta": "000000000000000002", "Concepto": "SYNTHETIC-ONLY concept",
+                                             "MontoPago": "1234.5", "TipoCuenta": "40"})
+        if alter:
+            alter(root)
+        xml_path, profile_path = self.folder / "real.xml", self.folder / "real-profile.json"
+        ET.ElementTree(root).write(xml_path, encoding="utf-8", xml_declaration=True)
+        profile_path.write_text(json.dumps(profile or self.real_profile), encoding="utf-8")
+        argv = ["verify", str(xml_path), *(key or ["--public-key", str(self.public_key)]), "--profile", str(profile_path)]
+        output = io.StringIO()
+        with redirect_stdout(output):
+            code = main(argv + (["--at", at] if at else []))
+        for private in ("SYNTHETIC-ONLY", "000000000000000002", "0123", str(self.folder)):
+            self.assertNotIn(private, output.getvalue())
+        return code, json.loads(output.getvalue())
+
+    def test_real_layout_with_pinned_public_key(self):
+        accepted = {"status": "SIGNATURE_MATCH_PROFILE", "profile": "synthetic", "financial_fields_match": True,
+                    "official_cep_validated": False, "key_source": "public-key", "unbound_attributes_ignored": 3}
+        self.assertEqual(self.invoke_real(), (0, accepted))
+        # The tracking key is outside the signed string, so the tool neither compares nor reports it.
+        self.assertEqual(self.invoke_real(alter=lambda root: root.set("claveRastreo", "OTHER")), (0, accepted))
+        pinned = {**self.real_profile, "key": {"source": "certificate", "sha256": self.base_profile["certificate_sha256"]}}
+        self.assertEqual(self.invoke_real(pinned, key=["--certificate", str(self.cert)]),
+                         (0, {**accepted, "key_source": "certificate"}))
+
+    def test_real_layout_rejections(self):
+        def attribute(path, name, value):
+            return lambda root: (root.find(path) if path else root).set(name, value)
+        for alter, reason in [
+            (attribute("", "Hora", "12:31:00"), "FINANCIAL_FIELDS_MISMATCH"),
+            (attribute("", "Hora", "123000"), "FINANCIAL_FIELDS_MISMATCH"),
+            (attribute("", "FechaOperacion", "2026-02-01"), "FINANCIAL_FIELDS_MISMATCH"),
+            (attribute("Beneficiario", "MontoPago", "1234.50"), "FINANCIAL_FIELDS_MISMATCH"),
+            (attribute("", "numeroCertificado", "0124"), "CERTIFICATE_SERIAL_MISMATCH"),
+            (attribute("", "cadenaCDA", self.real_signed), "SIGNED_PAYLOAD_FORMAT"),
+            (attribute("Ordenante", "Extra", "1"), "XML_DISPLAY_SHAPE"),
+        ]:
+            with self.subTest(reason=reason, alter=alter):
+                self.assert_rejected(self.invoke_real(alter=alter), reason)
+        # The declared serial matches the pin but not the serial inside the signed string.
+        self.assert_rejected(self.invoke_real({**self.real_profile, "key": {**self.real_profile["key"], "serial": "0124"}},
+                                              alter=attribute("", "numeroCertificado", "0124")), "CERTIFICATE_SERIAL_MISMATCH")
+        self.assert_rejected(self.invoke_real(signed=self.real_signed.replace("1234.5", "1234.6")), "SIGNATURE_MISMATCH")
+        self.assert_rejected(self.invoke_real({**self.real_profile, "key": {**self.real_profile["key"], "sha256": "0" * 64}}),
+                             "PUBLIC_KEY_PIN_MISMATCH")
+        self.assert_rejected(self.invoke_real(key=["--certificate", str(self.cert)]), "KEY_SOURCE_MISMATCH")
+        self.assert_rejected(self.invoke_real(at="2026-01-02T00:00:00Z"), "CERTIFICATE_TIME_UNUSED")
+        self.assert_rejected(self.invoke_real({**self.real_profile, "unbound": self.real_profile["unbound"][1:]}), "XML_DISPLAY_SHAPE")
+        self.assert_rejected(self.invoke_real({**self.real_profile, "beneficiary_bank_code": "001"}), "CERTIFICATE_SCOPE_MISMATCH")
+
+    def test_real_layout_profile_is_strict(self):
+        display = self.real_profile["display"]
+        for profile in [
+            {**self.real_profile, "display": {**display, "payment_time": {**display["payment_time"], "format": "digits"}}},
+            {**self.real_profile, "unbound": [*self.real_profile["unbound"], {"path": [], "attribute": "Hora"}]},
+            {**self.real_profile, "serial_index": 17},
+            {**self.real_profile, "signed_text": "after-seal"},
+            {**self.real_profile, "key": {**self.real_profile["key"], "serial": ""}},
+            {**self.real_profile, "key": {"source": "certificate", "sha256": "0" * 64, "serial": "0123"}},
+            {**self.real_profile, "display": {**display, "Payer": display["payer_account"]}},
+            {**self.real_profile, "certificate_sha256": "0" * 64},
+        ]:
+            with self.subTest(profile=profile):
+                self.assert_rejected(self.invoke_real(profile), "INVALID_PROFILE")
 
     def test_offline_xml_intake(self):
         for xml, reason in [
