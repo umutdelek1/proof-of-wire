@@ -138,13 +138,16 @@ def load_profile(filename):
             key.get("source") not in ("certificate", "public-key") or
             set(key) != ({"source", "sha256"} if key["source"] == "certificate" else {"source", "sha256", "serial"}) or
             not isinstance(key["sha256"], str) or not re.fullmatch(r"[0-9a-f]{64}", key["sha256"]) or
-            (key["source"] == "public-key" and (not isinstance(key["serial"], str) or not re.fullmatch(r"[0-9A-Za-z]{1,64}", key["serial"])))):
+            (key["source"] == "public-key" and (not isinstance(key["serial"], str) or not re.fullmatch(
+                r"[0-9A-Fa-f]{1,64}" if profile["serial_format"] == "hex" else r"[0-9]{1,64}", key["serial"])))):
         raise Rejected("INVALID_PROFILE")
     display, field_count, serial_index = profile["display"], profile["field_count"], profile["serial_index"]
     if (type(field_count) is not int or not 6 <= field_count <= 64 or not isinstance(display, dict) or
             not REQUIRED_DISPLAY <= display.keys() or len(display) > 32 or
             any(not re.fullmatch(r"[a-z][a-z0-9_]{0,31}", name) for name in display) or
-            (serial_index is not None and (type(serial_index) is not int or not 0 <= serial_index < field_count))):
+            (serial_index is not None and (type(serial_index) is not int or not 0 <= serial_index < field_count)) or
+            # A bare key has no certificate serial: only a signed serial field makes its pinned serial mean anything.
+            (key["source"] == "public-key" and serial_index is None)):
         raise Rejected("INVALID_PROFILE")
     positions, locations = {serial_index}, {((), attribute) for attribute in attributes}
 
@@ -192,18 +195,22 @@ def bound_financial_fields(root, profile, signed, declared):
     fields = signed[2:-2].split("|")
     if len(fields) != profile["field_count"]:
         raise Rejected("SIGNED_PAYLOAD_FORMAT")
-    allowed = {(): {profile["signed_attribute"], profile["seal_attribute"], profile["serial_attribute"]}}
-    for binding in [*profile["display"].values(), *profile["unbound"]]:
-        path = tuple(binding["path"])
-        for length in range(1, len(path) + 1):
-            allowed.setdefault(path[:length], set())
-        allowed[path].add(binding["attribute"])
+    # Bound attributes must be present; unbound ones may be present or absent.
+    required = {(): {profile["signed_attribute"], profile["seal_attribute"], profile["serial_attribute"]}}
+    optional = {}
+    for group, entries in ((required, profile["display"].values()), (optional, profile["unbound"])):
+        for binding in entries:
+            path = tuple(binding["path"])
+            for length in range(1, len(path) + 1):
+                required.setdefault(path[:length], set())
+                optional.setdefault(path[:length], set())
+            group.setdefault(path, set()).add(binding["attribute"])
     nodes = {}
 
     def visit(element, path):
-        if path in nodes or path not in allowed:
+        if path in nodes or path not in required:
             raise Rejected("XML_DISPLAY_SHAPE")
-        if set(element.attrib) != allowed[path] or (element.text or "").strip() or (element.tail or "").strip():
+        if not required[path] <= set(element.attrib) <= required[path] | optional.get(path, set()) or                 (element.text or "").strip() or (element.tail or "").strip():
             raise Rejected("XML_DISPLAY_SHAPE")
         nodes[path] = element
         for child in element:
@@ -241,8 +248,8 @@ def certificate(filename, profile, at):
     details = openssl(["x509", "-inform", "PEM", "-noout", "-serial", "-dates", "-pubkey"], pem)
     if details.returncode != 0:
         raise Rejected("INVALID_CERTIFICATE")
-    metadata = dict(line.split("=", 1) for line in details.stdout.decode("ascii").splitlines() if "=" in line)
     try:
+        metadata = dict(line.split("=", 1) for line in details.stdout.decode("ascii").splitlines() if "=" in line)
         start = datetime.strptime(metadata["notBefore"], "%b %d %H:%M:%S %Y GMT").replace(tzinfo=timezone.utc)
         end = datetime.strptime(metadata["notAfter"], "%b %d %H:%M:%S %Y GMT").replace(tzinfo=timezone.utc)
         serial = metadata["serial"]
@@ -300,6 +307,8 @@ def verify(root, key_path, key_source, profile, at):
         if not re.fullmatch(r"[0-9a-fA-F]+", declared):
             raise Rejected("CERTIFICATE_SERIAL_MISMATCH")
         declared = declared.lower().lstrip("0") or "0"
+    elif not re.fullmatch(r"[0-9]+", declared):
+        raise Rejected("CERTIFICATE_SERIAL_MISMATCH")
     try:
         signature = base64.b64decode(seal, validate=True)
     except (ValueError, binascii.Error):

@@ -142,6 +142,11 @@ class LocalCepTest(unittest.TestCase):
         self.assertEqual(self.invoke_real(), (0, accepted))
         # The tracking key is outside the signed string, so the tool neither compares nor reports it.
         self.assertEqual(self.invoke_real(alter=lambda root: root.set("claveRastreo", "OTHER")), (0, accepted))
+        # Unbound attributes are optional: a document without them is still checked in full.
+        def drop(root):
+            del root.attrib["claveRastreo"]
+            del root.find("Beneficiario").attrib["TipoCuenta"]
+        self.assertEqual(self.invoke_real(alter=drop), (0, accepted))
         pinned = {**self.real_profile, "key": {"source": "certificate", "sha256": self.base_profile["certificate_sha256"]}}
         self.assertEqual(self.invoke_real(pinned, key=["--certificate", str(self.cert)]),
                          (0, {**accepted, "key_source": "certificate"}))
@@ -182,6 +187,9 @@ class LocalCepTest(unittest.TestCase):
             {**self.real_profile, "key": {"source": "certificate", "sha256": "0" * 64, "serial": "0123"}},
             {**self.real_profile, "display": {**display, "Payer": display["payer_account"]}},
             {**self.real_profile, "certificate_sha256": "0" * 64},
+            # A bare key's pinned serial must be tied to a signed field and match the serial format.
+            {**self.real_profile, "serial_index": None},
+            {**self.real_profile, "key": {**self.real_profile["key"], "serial": "abc"}},
         ]:
             with self.subTest(profile=profile):
                 self.assert_rejected(self.invoke_real(profile), "INVALID_PROFILE")
@@ -213,6 +221,7 @@ class LocalCepTest(unittest.TestCase):
             (self.invoke(self.signed + " ", self.base_profile), "SIGNATURE_MISMATCH"),
             (self.invoke(self.signed, {**self.base_profile, "certificate_sha256": "0" * 64}), "CERTIFICATE_PIN_MISMATCH"),
             (self.invoke(self.signed, self.base_profile, serial="9999"), "CERTIFICATE_SERIAL_MISMATCH"),
+            (self.invoke(self.signed, self.base_profile, serial="０１２３"), "CERTIFICATE_SERIAL_MISMATCH"),
             (self.invoke(self.signed, self.base_profile, at="2000-01-01T00:00:00Z"), "CERTIFICATE_OUTSIDE_INTERVAL"),
             (self.invoke(self.signed, self.base_profile, seal="!"), "INVALID_SEAL_ENCODING"),
             (self.invoke(self.signed, {**self.base_profile, "root": "Cep"}), "ROOT_MISMATCH"),

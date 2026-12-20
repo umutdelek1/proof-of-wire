@@ -46,7 +46,7 @@ The profile is local JSON. Version 2 has exactly these keys:
 
 | Key | Meaning |
 |---|---|
-| `version`, `kind` | Integer `2` or `3` and either `synthetic` or `candidate`. |
+| `version`, `kind` | Integer `2` and either `synthetic` or `candidate`. |
 | `root` | Exact qualified root name in `{namespace}local-name` notation, or an unqualified name for a document without a namespace. |
 | `signed_attribute`, `seal_attribute`, `serial_attribute` | Three distinct attributes on that root. The signed attribute is used as XML-decoded text encoded in UTF-8, with no application trimming, Unicode normalization, or reserialization. |
 | `serial_format` | `hex` for a hexadecimal serial or `ascii-decimal` when the X.509 serial contains ASCII decimal digits that must match literally. |
@@ -55,17 +55,17 @@ The profile is local JSON. Version 2 has exactly these keys:
 | `beneficiary_bank_code` | Three decimal digits for the certificate's independently configured bank scope. The tool compares this with the prefix of the signed beneficiary CLABE. |
 | `field_count`, `display` | Exact field count for the supported `||…\|…||` signed format. Each display binding specifies a zero-based signed field `index`, an XML `path` of exact qualified child names from the root, and an `attribute`. Bindings for `payer_account`, `payee_account`, `amount`, `concept`, `payment_date`, and `payment_time` are required. `reference_number`, `tracking_key`, and `currency` can be bound when the profile includes them. |
 
-Version 3 replaces `certificate_sha256` with `key` and adds `signed_text`, `serial_index` and `unbound`:
+Version 3 has `version` `3`, replaces `certificate_sha256` with `key` and adds `signed_text`, `serial_index` and `unbound`:
 
 | Key | Meaning |
 |---|---|
-| `key` | `{"source": "certificate", "sha256": …}` pins a certificate as in version 2. `{"source": "public-key", "sha256": …, "serial": …}` pins the SHA-256 of a bare public key's DER SubjectPublicKeyInfo and the serial the XML must declare. Pass the key with `--public-key`. A bare key has no validity interval, so `--at` is refused. |
+| `key` | `{"source": "certificate", "sha256": …}` pins a certificate as in version 2. `{"source": "public-key", "sha256": …, "serial": …}` pins the SHA-256 of a bare public key's DER SubjectPublicKeyInfo and the serial the XML must declare, in the profile's serial format. It requires `serial_index`, so the serial is also checked inside the signed bytes. Pass the key with `--public-key`. A bare key has no validity interval, so `--at` is refused. |
 | `signed_text` | `attribute` signs the whole signed attribute. `attribute-before-seal` requires the signed attribute to end with the seal value and verifies everything before it, as real CEPs do. |
 | `serial_index` | `null`, or the signed field that must equal the declared serial exactly. |
-| `unbound` | Up to 32 `{"path", "attribute"}` entries that may appear in the XML but are never compared, shown or trusted. The result reports their number. |
+| `unbound` | Up to 32 `{"path", "attribute"}` entries that may be present or absent in the XML and are never compared, shown or trusted. Bound attributes must be present. A version 3 result also reports `key_source` and the number of unbound entries. |
 | `display` | Any lowercase names, with the six required ones. Each binding adds `format`: `exact`, `iso-date` (XML `yyyy-mm-dd` for a signed `ddmmyyyy`) or `colon-time` (XML `HH:MM:SS` for a signed `HHMMSS`). |
 
-The verifier accepts a local PEM or DER certificate, checks the pin and serial, checks the certificate interval, and verifies the seal with OpenSSL. The default certificate check time is the current UTC time. For historical evidence, use `--at` only with an independently justified UTC time. The harness passes signed bytes to OpenSSL in memory. Its temporary files contain the public key and detached seal and are removed on exit. Its JSON output contains only result codes and the profile class.
+The verifier accepts a local PEM or DER certificate, checks the pin and serial, checks the certificate interval, and verifies the seal with OpenSSL. The default certificate check time is the current UTC time. For historical evidence, use `--at` only with an independently justified UTC time. The harness passes signed bytes to OpenSSL in memory. Its temporary files contain the public key and detached seal and are removed on exit. Its JSON output contains only result codes, the profile class and, for version 3, the key source and the unbound entry count.
 
 The profile accepts only its declared elements and attributes. Duplicate children, namespace substitutions, extra attributes not listed as bound or unbound, and display values different from their signed fields are rejected. The comparisons are exact after XML decoding. For an example profile and synthetic records, see the [offline tests](../tools/test_cep_local.py).
 
