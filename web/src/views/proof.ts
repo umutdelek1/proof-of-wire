@@ -20,9 +20,9 @@ const TIME = 1_797_516_500; // when the bank signed it; any fixed time will do
 type Show = { tab: string; from: string; signed: string; shown: string };
 const CASES = {
   real: { tab: m('Real receipt'), from: R.buyer, signed: AGREED, shown: AGREED },
+  edited: { tab: m('Edited receipt'), from: R.buyer, signed: '150.00', shown: AGREED },
   half: { tab: m('Paid half'), from: R.buyer, signed: '750.00', shown: '750.00' },
   third: { tab: m('Someone else paid'), from: R.third, signed: AGREED, shown: AGREED },
-  edited: { tab: m('Edited receipt'), from: R.buyer, signed: '150.00', shown: AGREED },
 } satisfies Record<string, Show>;
 type Case = keyof typeof CASES;
 

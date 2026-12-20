@@ -26,23 +26,25 @@ export function home() {
       <div class="backdrop" aria-hidden="true"></div>
       <div class="hero__say">
         <h1 class="display-xl" tabindex="-1">${t('The bank already signed it.').replace(/ (\S+)$/, '\u00a0$1')} <span>${t('Stellar checks it.')}</span></h1>
-        <p>${t('Trade USDC for a bank transfer. In a dispute, the contract reads the bank’s own signature.')}</p>
-        <div class="row"><a class="pow-btn pow-btn--primary as-button" href="#/new">${t('Open an order')}</a>${button('secondary', t('Watch a dispute'), () => void watch())}</div>
-        <div class="hero__pick"><span>${t('What does the buyer show the contract?')}</span>${tabs()}</div>
+        <p>${t('Resolve disputed USDC trades with bank-signed payment records.')}</p>
+        <div class="hero__actions"><div class="row">${button('primary', t('Watch a dispute'), () => void watch())}<a class="pow-btn pow-btn--secondary as-button" href="#/new">${t('Open an order')}</a></div>
+          <small class="body-s muted">${t('Live on Stellar testnet. No wallet needed for the guided demo.')}</small></div>
+        <div class="hero__pick"><span>${t('Which sample receipt should release the USDC?')}</span>${tabs()}</div>
       </div>
       ${proof()}
     </div>
     ${state.orders.length ? html`<section><h2 class="heading">${t('Your orders')}</h2><ul class="ledger">${state.orders.map((o) =>
       entry({ ...o, href: `#/order/${o.id}`, status: o.chain.status, foot: t(terminal(o) ? 'Order {id}' : 'Order {id}, in progress', { id: o.id }) }))}</ul></section>` : ''}
-    <section class="split5"><div><h2 class="display-l">${t('One engine, five kinds of signature')}</h2>
-        <div class="row"><a class="pow-btn pow-btn--secondary as-button" href="#/engine">${t('Verify them')}</a>
-        <a class="pow-btn pow-btn--secondary as-button" href="#/engine/build">${t('Use it in your contract')}</a></div></div>
-      <ul class="prints">${Object.values(KINDS).map((k) => html`<li>${seal(k.id)}<b>${t(k.place)}</b><span>${t(k.doc)}, ${k.scheme}</span></li>`)}</ul></section>
-    <section class="bleed sun"><h2 class="display-l">${t('Pesos in the bank, pesos on Stellar. The admin key cannot print more.')}</h2>
-      <p class="equals"><span><b>1,500.00</b> MXN ${t('in the bank')}</span><i aria-label=${t('equals')}>=</i><span><b>1,500.00</b> wMXN ${t('minted')}</span></p>
-      <a class="pow-btn as-button ink-btn" href="#/mint">${t('Try to break it')}</a></section>
     <section><h2 class="display-l">${t('Already settled on testnet')}</h2>
       <ul class="ledger">${recorded.map((r) => entry({ ...r, href: `#/recorded/${r.id}`, foot: t(r.title) }))}</ul></section>
+    <section class="split5"><div><h2 class="display-l">${t('One verification engine for escrow and mint')}</h2>
+        <div class="row"><a class="pow-btn pow-btn--secondary as-button" href="#/engine">${t('Verify sample signatures')}</a>
+        <a class="pow-btn pow-btn--secondary as-button" href="#/engine/build">${t('Use it in your contract')}</a></div></div>
+      <ul class="prints">${Object.values(KINDS).map((k) => html`<li>${seal(k.id)}<b>${t(k.place)}</b><span>${t(k.doc)}, ${k.scheme}</span></li>`)}</ul>
+      <p>${link(`${REPO}/blob/main/adapters/trustless-work/TESTNET.md`, t('Independent testnet run using Trustless Work’s public escrow'))}</p></section>
+    <section class="split5"><div><h2 class="display-l">${t('Another use for payment proofs: PoW Mint')}</h2>
+      <a class="pow-btn pow-btn--secondary as-button" href="#/mint">${t('Explore PoW Mint')}</a></div>
+      <p>${t('A verified bank deposit can issue a matching amount of demo wMXN.')}</p></section>
     <section class="bleed night" data-theme="dark"><h2 class="display-l">${t('Do not trust this page. Check it.')}</h2>
       <ul class="proofs">${facts.map(([n, text, path]) => html`<li><a href=${`${REPO}/${path}`} target="_blank" rel="noopener"><b>${n}</b><span>${t(text)}</span></a></li>`)}</ul>
       <p class="muted body-s">${t('Not audited. The banks here are synthetic, and you still trust whoever registers the bank keys.')} <a class="link" href="#/engine/keys">${t('See who')}</a> &nbsp; ${link(`${EXPLORER}/contract/${deployment.contracts.engine}`, t('Contract on Stellar Expert'))}</p></section>`;

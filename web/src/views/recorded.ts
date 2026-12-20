@@ -3,6 +3,7 @@ import { RAILS, deployment } from '../config.ts';
 import { checklist, readOrder, stamp } from '../orders.ts';
 import { refresh } from '../store.ts';
 import { amounts, pill, rail, receipt, stage, timeline, track, type Step } from '../ui.ts';
+import { publicReceiptHref } from './look.ts';
 import { recorded, txTable } from './shared.ts';
 import { t, th } from '../i18n.ts';
 
@@ -31,7 +32,8 @@ export function recordedOrder(id: string | undefined) {
           <section class="act"><h2 class="act__title">${t(r.title)}</h2>
             <p>${!status ? t('Reading the contract…') : status === 'unavailable' ? t('Testnet is not answering right now.')
               : th('The contract says {status}, read just now.', { status: html`<code>${status}</code>` })}</p>
-            <div class="row"><a class="pow-btn pow-btn--primary as-button" href="#/new">${t('Run this yourself')}</a></div></section>
+            <div class="row"><a class="pow-btn pow-btn--primary as-button" href=${publicReceiptHref(r.id)}>${t('View public receipt')}</a>
+              <a class="open" href="#/new">${t('Run this yourself')}</a></div></section>
           ${track(r.usdc, r.status === 'Refunded' ? 'seller' : 'buyer')}
         </div>
         ${receipt({ issuer: R.issuer, doc: R.doc, code: R.code, scheme: R.scheme, stamp: stamp(r.verdict),

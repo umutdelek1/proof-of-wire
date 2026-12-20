@@ -32,6 +32,15 @@ export function parseRoute(hash: string | undefined): [page: string, id: string 
   return [page, id];
 }
 
+/** A public receipt identifies one order on one testnet deployment. */
+export function parseReceiptPath(hash: string) {
+  const [page, network, escrow, id, extra] = hash.replace(/^#\/?/, '').split('?')[0].split('/');
+  if (page !== 'receipt' || network !== 'testnet' || !/^C[A-Z2-7]{55}$/.test(escrow ?? '') || !isOrderId(id) || id.startsWith('0') || extra !== undefined) {
+    return undefined;
+  }
+  return { network, escrow, id };
+}
+
 export type LookEntry<T> = T | 'missing' | 'unavailable' | 'reading';
 
 /**

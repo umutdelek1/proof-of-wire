@@ -2,13 +2,13 @@ import { html, type TemplateResult } from 'lit-html';
 import { keyed } from 'lit-html/directives/keyed.js';
 import { isWallet, now } from '../chain.ts';
 import { dismiss, line, pilot, stop, total } from '../pilot.ts';
-import { KNOWN_USDC, RAILS, WINDOW, deployment } from '../config.ts';
+import { EXPLORER, KNOWN_USDC, RAILS, WINDOW, deployment } from '../config.ts';
 import { feedback, job, run } from '../job.ts';
 import { SCENARIOS, askAccount, buyerBond, challenge, challengeBond, checklist, claim, confirm, finalize, pay, prove, stamp, take, terminal } from '../orders.ts';
 import { issuerTrustWarning } from '../safety.ts';
 import { refresh, state, type Order, type Scenario } from '../store.ts';
-import { amounts, button, checks, clock, countdown, fromUnits, icon, mask, money, notice, pill, rail, receipt, reveal, stage, timeline, track, type Step } from '../ui.ts';
-import { lookedOrder, shareLink } from './look.ts';
+import { amounts, button, checks, clock, countdown, fromUnits, icon, link, mask, money, notice, pill, rail, receipt, reveal, stage, timeline, track, type Step } from '../ui.ts';
+import { lookedOrder, publicReceiptHref, shareLink } from './look.ts';
 import { signer, txTable } from './shared.ts';
 import { t, th } from '../i18n.ts';
 
@@ -93,7 +93,10 @@ function panel(o: Order): Panel {
         ${o.verdicts.length ? '' : button('secondary', t('Try a forged signature'), () => run(t('Trying the forged signature'), () => tryProof(o, true)), { disabled: off })}`,
     };
   }
-  const again = html`<a class="pow-btn pow-btn--primary as-button" href="#/new">${t('Open another order')}</a>`;
+  const proofTx = o.txs.find((tx) => tx.fn === 'prove' && !tx.inferred && /^[a-f0-9]{64}$/.test(tx.hash));
+  const again = html`<a class="pow-btn pow-btn--primary as-button" href=${publicReceiptHref(o.id, o.escrow)}>${t('View public receipt')}</a>
+    <a class="open" href="#/new">${t('Open another order')}</a>
+    ${proofTx ? link(`${EXPLORER}/tx/${proofTx.hash}`, t('View proof transaction')) : ''}`;
   if (c.status === 'Released') return {
     title: t('Released to the buyer'), actions: again,
     text: o.verdicts.some((v) => v.ok) ? t('The bank’s signature checked out. The buyer got {usdc}, their bond and the seller’s {bond} bond.', { usdc, bond: bondS })
