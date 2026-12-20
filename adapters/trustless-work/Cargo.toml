@@ -10,7 +10,7 @@ crate-type = ["cdylib", "rlib"]
 doctest = false
 
 [dependencies]
-soroban-sdk = { workspace = true }
+soroban-sdk = { workspace = true, features = ["hazmat-address"] }
 pow_reference = { path = "../../contracts/reference" }
 
 [dev-dependencies]

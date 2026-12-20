@@ -19,7 +19,9 @@ use soroban_sdk::{
 };
 
 mod cep;
+mod funded;
 mod trustless_work;
+pub use funded::{Award, Decision, Funding, FundingTerms};
 use trustless_work::{Escrow, TrustlessWorkClient};
 
 /// From 101 on. A lower number is an error of Trustless Work's contract, passed on as it is.
@@ -75,6 +77,10 @@ pub enum Error {
     ProofPending = 128,
     NoPendingProof = 129,
     PayoutPending = 130,
+    ActivationRequired = 131,
+    AlreadyActivated = 132,
+    ProofRequired = 133,
+    DecisionExists = 134,
 }
 
 /// What both sides agree on. `terms_hash` of it goes into the escrow.
@@ -188,6 +194,8 @@ enum DataKey {
     Ref(Bytes),
     Pending(Address),
     Settled(Address),
+    Funding(Address),
+    Award(Address),
 }
 
 const RS512: u32 = 0;
@@ -195,6 +203,7 @@ const RS512: u32 = 0;
 const SKEW: u64 = 600;
 /// Least time between the last payment and the last proof. Receipts are ready within minutes.
 const GRACE: u64 = 3600;
+const MAX_FUNDED_WINDOW: u64 = 30 * 86_400;
 /// Trustless Work's own fee: 0.3%, fixed in their code.
 const TW_FEE_BPS: i128 = 30;
 
@@ -209,13 +218,7 @@ impl BankApprover {
 
     /// The text for the first milestone's description.
     pub fn terms_hash(env: Env, terms: Terms) -> String {
-        let h = env.crypto().sha256(&terms.to_xdr(&env)).to_array();
-        let mut hex = [0u8; 64];
-        for (i, b) in h.iter().enumerate() {
-            hex[2 * i] = b"0123456789abcdef"[(b >> 4) as usize];
-            hex[2 * i + 1] = b"0123456789abcdef"[(b & 15) as usize];
-        }
-        String::from_bytes(&env, &hex)
+        hex_digest(&env, &terms.to_xdr(&env))
     }
 
     /// Anyone, once per escrow, before the buyer pays: keeps its payment reference for it.
@@ -223,12 +226,93 @@ impl BankApprover {
         if escrow.executable() != Some(Executable::Wasm(Self::config(env.clone()).code)) {
             return Err(Error::NotTrustlessWork);
         }
-        let k = DataKey::Ref(reference(&env, &escrow));
+        Self::reserve(&env, &escrow)?;
+        // Legacy callers may reserve before initialization. If this escrow is later initialized
+        // with the adapter as platform, `load` still requires its seller-funded activation.
+        if matches!(TrustlessWorkClient::new(&env, &escrow).try_get_escrow(), Ok(Ok(e)) if e.roles.platform == env.current_contract_address()) {
+            return Err(Error::ActivationRequired);
+        }
+        Ok(())
+    }
+
+    pub fn funded_terms_hash(env: Env, escrow: Address, terms: FundingTerms) -> Result<String, Error> {
+        funded::digest(&env, &escrow, &Self::config(env.clone()).fee_to, &terms)
+    }
+
+    /// Fund through the pinned escrow as the economic seller and remember the exact terms atomically.
+    pub fn fund_and_activate(env: Env, escrow: Address, terms: FundingTerms) -> Result<(), Error> {
+        let cfg = Self::config(env.clone());
+        if escrow.executable() != Some(Executable::Wasm(cfg.code)) { return Err(Error::NotTrustlessWork) }
+        if Self::funding(env.clone(), escrow.clone()).is_some() { return Err(Error::AlreadyActivated) }
+        let now = env.ledger().timestamp();
+        let t = &terms.payment;
+        if terms.gross == 0 || t.minor <= 0 || t.seller == t.buyer || terms.accept_by > t.from || t.from > t.until ||
+            t.prove_by.saturating_sub(now) > MAX_FUNDED_WINDOW ||
+            t.until.checked_add(GRACE).is_none_or(|minimum| t.prove_by < minimum) ||
+            !matches!(terms.mode, funded::CONFIRM_OR_PROVE | funded::PROOF_REQUIRED) {
+            return Err(Error::OtherTerms);
+        }
+        if now > terms.accept_by { return Err(Error::TooLate) }
+        let tw = TrustlessWorkClient::new(&env, &escrow);
+        let e = tw.get_escrow();
+        let (me, r) = (env.current_contract_address(), &e.roles);
+        if [&t.seller, &t.buyer].iter().any(|party| **party == me || **party == escrow) {
+            return Err(Error::OtherTerms);
+        }
+        if r.approver != me || r.release_signer != me || r.dispute_resolver != me || r.platform != me {
+            return Err(Error::RolesNotOurs);
+        }
+        if r.service_provider != t.seller { return Err(Error::SellerHasNoRole) }
+        if r.receiver != t.buyer { return Err(Error::NotTheBuyer) }
+        if e.flags.disputed || e.flags.resolved || e.flags.released { return Err(Error::Closed) }
+        if e.platform_fee != 0 { return Err(Error::PlatformFee) }
+        if terms.token.executable() != Some(Executable::StellarAsset) { return Err(Error::NotStellarAsset) }
+        let digest = funded::digest(&env, &escrow, &cfg.fee_to, &terms)?;
+        if e.amount != i128::from(terms.gross) || e.trustline.address != terms.token || e.milestones.len() != 1 ||
+            e.milestones.first().is_none_or(|m| m.approved || m.description != digest) {
+            return Err(Error::OtherTerms);
+        }
+        t.seller.require_auth();
+        Self::reserve(&env, &escrow)?;
+        let token = token::TokenClient::new(&env, &terms.token);
+        let before = token.balance(&escrow);
+        tw.fund_escrow(&t.seller, &e, &e.amount);
+        if token.balance(&escrow).checked_sub(before) != Some(e.amount) { return Err(Error::NotFunded) }
+        // The pinned resolver cannot open a dispute. The seller explicitly enables resolver
+        // payout when funding so timeout remains possible even if both parties go offline.
+        tw.dispute_escrow(&t.seller);
+        let key = DataKey::Funding(escrow.clone());
+        env.storage().persistent().set(&key, &Funding { terms, digest, funded_at: now });
+        Self::keep_funded_alive(env, escrow)
+    }
+
+    pub fn funding(env: Env, escrow: Address) -> Option<Funding> {
+        env.storage().persistent().get(&DataKey::Funding(escrow))
+    }
+
+    pub fn award(env: Env, escrow: Address) -> Option<Award> {
+        env.storage().persistent().get(&DataKey::Award(escrow))
+    }
+
+    /// Anyone can extend the lifetime of an existing V2 order's records without changing a decision.
+    pub fn keep_funded_alive(env: Env, escrow: Address) -> Result<(), Error> {
+        let storage = env.storage().persistent();
+        let funding = DataKey::Funding(escrow.clone());
+        if !storage.has(&funding) { return Err(Error::ActivationRequired) }
+        for key in [funding, DataKey::Ref(reference(&env, &escrow)), DataKey::Award(escrow.clone()),
+            DataKey::Pending(escrow.clone()), DataKey::Settled(escrow)] {
+            if storage.has(&key) { Self::persist(&env, &key); }
+        }
+        Ok(())
+    }
+
+    fn reserve(env: &Env, escrow: &Address) -> Result<(), Error> {
+        let k = DataKey::Ref(reference(env, escrow));
         match env.storage().persistent().get::<_, Address>(&k) {
-            Some(other) if other != escrow => Err(Error::ReferenceTaken),
+            Some(other) if other != *escrow => Err(Error::ReferenceTaken),
             _ => {
-                env.storage().persistent().set(&k, &escrow);
-                Self::bump(&env, &k);
+                env.storage().persistent().set(&k, escrow);
+                Self::bump(env, &k);
                 Ok(())
             }
         }
@@ -244,17 +328,32 @@ impl BankApprover {
     /// refund can still fail if a recipient's trustline lacks headroom.
     pub fn ready(env: Env, escrow: Address, terms: Terms, account: Bytes, salt: BytesN<32>) -> Result<Ready, Error> {
         let e = Self::load(&env, &escrow, &terms)?;
-        Self::require_no_pending(&env, &escrow)?;
+        if Self::funding(env.clone(), escrow.clone()).is_some() { return Err(Error::ActivationRequired) }
         let mut pre = Bytes::from_array(&env, &salt.to_array());
         pre.append(&account);
         if env.crypto().sha256(&pre).to_bytes() != terms.payee_commit {
             return Err(Error::WrongBeneficiary);
         }
+        Self::check_ready(&env, &escrow, &terms, &e, false)
+    }
+
+    /// Compare both account commitments calculated locally by the buyer before paying.
+    pub fn ready_funded(env: Env, escrow: Address, payee_commit: BytesN<32>, payer_commit: BytesN<32>) -> Result<Ready, Error> {
+        let funding = Self::funding(env.clone(), escrow.clone()).ok_or(Error::ActivationRequired)?;
+        let terms = funding.terms.payment;
+        let e = Self::load(&env, &escrow, &terms)?;
+        if payee_commit != terms.payee_commit { return Err(Error::WrongBeneficiary) }
+        if payer_commit != terms.payer_commit { return Err(Error::WrongPayer) }
+        Self::check_ready(&env, &escrow, &terms, &e, true)
+    }
+
+    fn check_ready(env: &Env, escrow: &Address, terms: &Terms, e: &Escrow, resolver_payout: bool) -> Result<Ready, Error> {
+        Self::require_no_pending(env, escrow)?;
         let (f, now) = (&e.flags, env.ledger().timestamp());
-        if f.released || f.resolved || f.disputed || now < terms.from || now > terms.until {
+        if f.released || f.resolved || f.disputed != resolver_payout || now < terms.from || now > terms.until {
             return Err(Error::Closed);
         }
-        if terms.minor <= 0 || terms.prove_by < terms.until + GRACE {
+        if terms.minor <= 0 || terms.until.checked_add(GRACE).is_none_or(|minimum| terms.prove_by < minimum) {
             return Err(Error::OtherTerms);
         }
         let r = &e.roles;
@@ -264,7 +363,7 @@ impl BankApprover {
         if e.platform_fee != 0 {
             return Err(Error::PlatformFee);
         }
-        let token = e.trustline.address;
+        let token = e.trustline.address.clone();
         let balance = token::TokenClient::new(&env, &token).balance(&escrow);
         if balance < e.amount {
             return Err(Error::NotFunded);
@@ -294,6 +393,13 @@ impl BankApprover {
         let e = Self::load(&env, &escrow, &terms)?;
         terms.seller.require_auth();
         Self::require_no_pending(&env, &escrow)?;
+        if let Some(funding) = Self::funding(env.clone(), escrow.clone()) {
+            if funding.terms.mode == funded::PROOF_REQUIRED { return Err(Error::ProofRequired) }
+            if env.ledger().timestamp() < terms.from { return Err(Error::TooEarly) }
+            Self::decide(&env, &escrow, &e, Decision::SellerConfirmed, terms.buyer, None)?;
+            Self::try_payout(&env, &escrow, &e);
+            return Ok(());
+        }
         Self::pay_without_proof(&env, &escrow, &e, &terms.buyer)?;
         Ok(())
     }
@@ -306,7 +412,7 @@ impl BankApprover {
         Ok(())
     }
 
-    /// Accept the receipt without attempting a transfer. Anyone may submit it before the deadline.
+    /// Accept without attempting delivery. An activated V2 order requires the buyer's authorization.
     pub fn record_proof(env: Env, escrow: Address, terms: Terms, key_id: BytesN<32>, msg: Bytes, sig: Bytes, salt: BytesN<32>) -> Result<(), Error> {
         Self::record(&env, &escrow, &terms, &key_id, &msg, &sig, &salt)?;
         Ok(())
@@ -315,13 +421,15 @@ impl BankApprover {
     /// Pay an accepted proof, including after the proof submission deadline.
     pub fn retry_payout(env: Env, escrow: Address, terms: Terms) -> Result<(), Error> {
         let e = Self::load(&env, &escrow, &terms)?;
-        let p = Self::pending_proof(env.clone(), escrow.clone()).ok_or(Error::NoPendingProof)?;
-        if e.flags.released || e.flags.resolved {
-            return Err(Error::Closed);
+        if Self::funding(env.clone(), escrow.clone()).is_some() {
+            if Self::award(env.clone(), escrow.clone()).is_none() { return Err(Error::NoPendingProof) }
+        } else {
+            let p = Self::pending_proof(env.clone(), escrow.clone()).ok_or(Error::NoPendingProof)?;
+            if e.trustline.address != p.token || e.amount != p.amount || e.platform_fee != 0 || Self::terms_hash(env.clone(), terms) != p.terms_hash {
+                return Err(Error::OtherTerms);
+            }
         }
-        if e.trustline.address != p.token || e.amount != p.amount || e.platform_fee != 0 || Self::terms_hash(env.clone(), terms) != p.terms_hash {
-            return Err(Error::OtherTerms);
-        }
+        if e.flags.released || e.flags.resolved { return Err(Error::Closed) }
         if !Self::try_payout(&env, &escrow, &e) {
             return Err(Error::PayoutPending);
         }
@@ -351,7 +459,11 @@ impl BankApprover {
         if e.platform_fee != 0 {
             return Err(Error::PlatformFee);
         }
-        if token::TokenClient::new(env, token).balance(escrow) < e.amount {
+        let funding = Self::funding(env.clone(), escrow.clone());
+        if funding.is_some() {
+            if now < terms.from { return Err(Error::TooEarly) }
+            terms.buyer.require_auth();
+        } else if token::TokenClient::new(env, token).balance(escrow) < e.amount {
             return Err(Error::NotFunded);
         }
         let p = cep::Parsed::new(msg)?;
@@ -368,10 +480,10 @@ impl BankApprover {
             return Err(Error::MissingReference);
         }
         let t = p.time()?;
-        if t + SKEW < terms.from {
+        if t.saturating_add(SKEW) < terms.from {
             return Err(Error::PaymentBeforeTerms);
         }
-        if t > terms.until + SKEW || t > now + SKEW {
+        if t > terms.until.saturating_add(SKEW) || t > now.saturating_add(SKEW) {
             return Err(Error::PaymentTooLate);
         }
         let c = Self::config(env.clone());
@@ -389,10 +501,14 @@ impl BankApprover {
             Err(_) => return Err(Error::BadSignature),
         };
         let pending = DataKey::Pending(escrow.clone());
-        let claim = PendingProof { doc_hash: proof.doc_hash.clone(), terms_hash: Self::terms_hash(env.clone(), terms.clone()), token: token.clone(), amount: e.amount };
+        let terms_hash = funding.as_ref().map(|f| f.digest.clone()).unwrap_or_else(|| Self::terms_hash(env.clone(), terms.clone()));
+        let claim = PendingProof { doc_hash: proof.doc_hash.clone(), terms_hash, token: token.clone(), amount: e.amount };
         env.storage().persistent().set(&pending, &claim);
         Self::bump(env, &pending);
         Self::bump(env, &DataKey::Ref(reference(env, escrow)));
+        if funding.is_some() {
+            Self::decide(env, escrow, &e, Decision::ProofAccepted, terms.buyer.clone(), Some(&proof))?;
+        }
         ProofAccepted { escrow: escrow.clone(), doc_hash: proof.doc_hash }.publish(env);
         Ok(e)
     }
@@ -404,6 +520,11 @@ impl BankApprover {
         Self::require_no_pending(&env, &escrow)?;
         if env.ledger().timestamp() <= terms.prove_by {
             return Err(Error::TooEarly);
+        }
+        if Self::funding(env.clone(), escrow.clone()).is_some() {
+            Self::decide(&env, &escrow, &e, Decision::RefundAwarded, terms.seller, None)?;
+            Self::try_payout(&env, &escrow, &e);
+            return Ok(());
         }
         if !e.flags.disputed {
             return Err(Error::NotDisputed);
@@ -425,6 +546,7 @@ impl BankApprover {
     // -------------------------------------------------------------- internal
 
     fn require_no_pending(env: &Env, escrow: &Address) -> Result<(), Error> {
+        if Self::award(env.clone(), escrow.clone()).is_some() { return Err(Error::DecisionExists) }
         if env.storage().persistent().has(&DataKey::Pending(escrow.clone())) {
             return Err(Error::ProofPending);
         }
@@ -434,6 +556,20 @@ impl BankApprover {
     fn bump(env: &Env, key: &DataKey) {
         let max = env.storage().max_ttl();
         env.storage().persistent().extend_ttl(key, (17_280 * 35).min(max), (17_280 * 45).min(max));
+    }
+
+    fn persist(env: &Env, key: &DataKey) {
+        let max = env.storage().max_ttl();
+        env.storage().persistent().extend_ttl(key, max - 1, max);
+    }
+
+    fn decide(env: &Env, escrow: &Address, e: &Escrow, decision: Decision, to: Address, proof: Option<&Proof>) -> Result<(), Error> {
+        if e.flags.released || e.flags.resolved { return Err(Error::Closed) }
+        let key = DataKey::Award(escrow.clone());
+        if env.storage().persistent().has(&key) { return Err(Error::DecisionExists) }
+        env.storage().persistent().set(&key, &Award { decision, to, doc_hash: proof.map(|p| p.doc_hash.clone()),
+            bank_key: proof.map(|p| p.key_id.clone()), ledger: env.ledger().sequence() });
+        Self::keep_funded_alive(env.clone(), escrow.clone())
     }
 
     /// The escrow, if it is accepted, ours to decide, made for these terms, and pays a Stellar asset.
@@ -446,7 +582,19 @@ impl BankApprover {
         if r.approver != me || r.release_signer != me || r.dispute_resolver != me {
             return Err(Error::RolesNotOurs);
         }
-        if e.milestones.first().map(|m| m.description) != Some(Self::terms_hash(env.clone(), terms.clone())) {
+        let expected = if r.platform == me {
+            if escrow.executable() != Some(Executable::Wasm(Self::config(env.clone()).code)) { return Err(Error::NotTrustlessWork) }
+            let funding = Self::funding(env.clone(), escrow.clone()).ok_or(Error::ActivationRequired)?;
+            if funding.terms.payment != *terms || r.service_provider != terms.seller || e.milestones.len() != 1 ||
+                e.amount != i128::from(funding.terms.gross) || e.trustline.address != funding.terms.token || e.platform_fee != 0 {
+                return Err(Error::OtherTerms);
+            }
+            if !(e.flags.disputed || e.flags.released || e.flags.resolved) { return Err(Error::NotDisputed) }
+            funding.digest
+        } else {
+            Self::terms_hash(env.clone(), terms.clone())
+        };
+        if e.milestones.first().map(|m| m.description) != Some(expected) {
             return Err(Error::OtherTerms);
         }
         if r.receiver != terms.buyer {
@@ -489,8 +637,7 @@ impl BankApprover {
         let proven = doc_hash.is_some();
         let entry = Settlement { to: to.clone(), proven, doc_hash, token: token.clone(), received, ledger: env.ledger().sequence() };
         env.storage().persistent().set(&key, &entry);
-        let max = env.storage().max_ttl();
-        env.storage().persistent().extend_ttl(&key, max - 1, max);
+        Self::persist(env, &key);
         Settled { escrow: escrow.clone(), to: to.clone(), proven }.publish(env);
     }
 
@@ -499,18 +646,21 @@ impl BankApprover {
     /// Without a pending proof it does nothing, so it can never record a `proven: false` ending.
     fn try_payout(env: &Env, escrow: &Address, e: &Escrow) -> bool {
         let pending = DataKey::Pending(escrow.clone());
-        let Some(proof) = env.storage().persistent().get::<_, PendingProof>(&pending) else {
-            return false;
+        let (to, doc_hash) = match Self::award(env.clone(), escrow.clone()) {
+            Some(award) => (award.to, award.doc_hash),
+            None => {
+                let Some(proof) = env.storage().persistent().get::<_, PendingProof>(&pending) else { return false };
+                (e.roles.receiver.clone(), Some(proof.doc_hash))
+            }
         };
         let (tw, me, fee_to) = (TrustlessWorkClient::new(env, escrow), env.current_contract_address(), Self::config(env.clone()).fee_to);
-        let buyer = &e.roles.receiver;
         let all = token::TokenClient::new(env, &e.trustline.address).balance(escrow);
-        if all < e.amount {
+        if all < e.amount || e.flags.released || e.flags.resolved {
             return false;
         }
-        let before = token::TokenClient::new(env, &e.trustline.address).balance(buyer);
+        let before = token::TokenClient::new(env, &e.trustline.address).balance(&to);
         let paid = if e.flags.disputed {
-            matches!(tw.try_resolve_dispute(&me, &fee_to, &Map::from_array(env, [(buyer.clone(), all)])), Ok(Ok(())))
+            matches!(tw.try_resolve_dispute(&me, &fee_to, &Map::from_array(env, [(to.clone(), all)])), Ok(Ok(())))
         } else {
             if !e.milestones.first().unwrap().approved && !matches!(tw.try_approve_milestone(&0, &me), Ok(Ok(()))) {
                 return false;
@@ -519,10 +669,20 @@ impl BankApprover {
         };
         if paid {
             env.storage().persistent().remove(&pending);
-            Self::settle(env, escrow, buyer, Some(proof.doc_hash), &e.trustline.address, before);
+            Self::settle(env, escrow, &to, doc_hash, &e.trustline.address, before);
         }
         paid
     }
+}
+
+fn hex_digest(env: &Env, bytes: &Bytes) -> String {
+    let h = env.crypto().sha256(bytes).to_array();
+    let mut hex = [0u8; 64];
+    for (i, b) in h.iter().enumerate() {
+        hex[2 * i] = b"0123456789abcdef"[(b >> 4) as usize];
+        hex[2 * i + 1] = b"0123456789abcdef"[(b & 15) as usize];
+    }
+    String::from_bytes(env, &hex)
 }
 
 fn tw_fee(amount: i128) -> i128 {

@@ -2,6 +2,24 @@
 
 This lab uses the existing PoW adapter, synthetic documents and a local Soroban host. It does not deploy an adapter or change the Pacto application. The V2 digest and reservation policy are executable models. The canary still uses the deployed adapter's V1 terms ABI. Nothing here has run on testnet or been audited. Real CEPs were only checked offline, on a local host.
 
+## Funded V2 experiment
+
+The experimental adapter also supports a separate funded ABI. In `fund_and_activate` the economic seller signs to fund the exact amount using the pinned Trustless Work contract and enables its resolver payout in the same transaction. Its first and only milestone commits to `funded_terms_hash`. The adapter is platform, approver, release signer and resolver. The seller is service provider and the buyer is receiver. The adapter exposes no platform update path.
+
+On this upstream version the resolver cannot open a dispute. Activation opens the upstream resolver path under the seller's signature while both the funding and escrow terms are still intact. In the PoW view this is an open order. Pacto's standard trade view must exclude PoW items, as the upstream dispute flag here means resolver payout is enabled. No participant needs to come back to start a refund after the deadline.
+
+`ready_funded` matches both account commitments computed locally, checks the payment window and token authorization, and returns the reference, token and committed net. The Pacto view applies classic trustline headroom using current balance, buying liabilities and the fee recipient. These are observations at a point in time. `prove` and `record_proof` require the buyer's authorization to disclose the bank record. `expire` after the proof deadline and `retry_payout` are permissionless. The maximum activation-to-proof window is 30 days; the proof cutoff itself is inclusive.
+
+| Decision | Who can authorize it | Delivery |
+| --- | --- | --- |
+| Seller confirmed | Seller, confirm-or-prove mode, from payment start while open | Buyer receives the net amount |
+| Proof accepted | Buyer, within the proof window and with a scoped CEP that matches the order | Buyer receives the net amount |
+| Refund awarded | Anyone, strictly after the proof cutoff with the order still open | Seller receives the net amount |
+
+This experimental adapter collects no buyer or challenge bond. Every new funded order requires a seller-authorized deposit in its own escrow. The reservation caps and optional bond continue to be modeled separately in the lab. The adapter records the decision before attempting transfer. A clawback, missing headroom or deauthorization can leave delivery pending. A later top-up or authorization change allows retry without changing the recipient or rechecking an already accepted receipt. The award stores the bank key ID and document hash. A revocation blocks later proof admissions and leaves existing awards enforceable. The fixed upstream resolver allocates the full escrow balance, so any surplus goes to the award recipient after the upstream fee. Ready's committed net is the floor at the funded amount.
+
+`settlement` supplies the actual amount received and ledger after success. `keep_funded_alive` extends live adapter records for an order; archived records may need restoration. The testnet adapter record has the earlier ABI. A separate testnet canary deployment, integration with Pacto's own application and an independent audit remain release gates.
+
 ## Pinned upstream
 
 | Item | Value |
