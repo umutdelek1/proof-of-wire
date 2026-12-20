@@ -27,6 +27,12 @@ test('confirmation and proof are separate paths with a common deadline', () => {
   assert.equal(powTradeView(terms, roles, { ...open, phase: 'terminal' }, terms.seller, 31n).confirm, false);
   const buyer = powTradeView(terms, roles, open, terms.buyer, 30n);
   assert.equal(buyer.pay, false);
+  assert.equal(powTradeView(terms, roles, open, terms.buyer, 10n).pay, false);
+  assert.equal(powTradeView(terms, roles, open, terms.buyer, 15n).pay, true);
+  assert.equal(powTradeView(terms, roles, open, terms.buyer, 20n).pay, true);
+  assert.equal(powTradeView(terms, roles, open, terms.buyer, 21n).pay, false);
+  assert.equal(powTradeView(terms, roles, { ...open, disputed: true }, terms.buyer, 15n).pay, false);
+  assert.equal(powTradeView(terms, roles, open, terms.seller, 15n).pay, false);
   assert.equal(buyer.discloseProof, true);
   assert.equal(buyer.openDispute, true);
   assert.equal(powTradeView(terms, roles, open, terms.buyer, 31n).discloseProof, false);

@@ -209,6 +209,8 @@ fn pacto_canary_roles_survive_funding_confirmation_and_dispute() {
 
         let mut appended = conditions.clone();
         appended.milestones.push_back(appended.milestones.first().unwrap());
+        // FrozenPlatform exposes no function that authorizes as the platform, so no call can ever carry its
+        // auth. An empty auth list reproduces that: the platform-only update must fail on its own.
         w.env.mock_auths(&[]);
         assert!(w.tw.try_update_escrow(&w.platform, &appended).is_err());
         assert_eq!(w.tw.get_escrow().milestones.len(), 1);
@@ -244,7 +246,7 @@ fn pacto_canary_roles_survive_funding_confirmation_and_dispute() {
 
 #[test]
 #[ignore = "requires the pinned Trustless Work WASM"]
-fn pacto_unchanged_service_provider_mapping_is_not_ready() {
+fn pacto_buyer_as_service_provider_is_not_ready() {
     assert!(std::env::var_os("TW_WASM").is_some(), "run this canary with the pinned Trustless Work WASM");
     let mut w = fresh();
     w.platform = w.env.register(FrozenPlatform, ());
@@ -252,6 +254,22 @@ fn pacto_unchanged_service_provider_mapping_is_not_ready() {
     conditions.roles.service_provider = w.terms.buyer.clone();
     w.start(&conditions);
     assert_eq!(w.ready(), Err(Error::SellerHasNoRole));
+}
+
+#[test]
+#[ignore = "requires the pinned Trustless Work WASM"]
+fn pacto_standard_role_mapping_is_not_ready() {
+    // Pacto's standard escrow: the seller approves and releases, the platform resolves disputes.
+    assert!(std::env::var_os("TW_WASM").is_some(), "run this canary with the pinned Trustless Work WASM");
+    let mut w = fresh();
+    w.platform = w.env.register(FrozenPlatform, ());
+    let mut conditions = w.escrow();
+    conditions.roles.service_provider = w.terms.buyer.clone();
+    conditions.roles.approver = w.terms.seller.clone();
+    conditions.roles.release_signer = w.terms.seller.clone();
+    conditions.roles.dispute_resolver = w.platform.clone();
+    w.start(&conditions);
+    assert_eq!(w.ready(), Err(Error::RolesNotOurs));
 }
 
 #[test]

@@ -77,15 +77,15 @@ All integers are big-endian. SHA-256 covers the 414 bytes including the domain a
 
 ## Reservation and payout model
 
-Returning the buyer bond prevents an automatic penalty when a legitimate bank document arrives late. Its deterrent is limited to the buyer's temporary capital cost. The model instead caps active reservations and total committed principal per seller and allows one outstanding reservation per buyer/seller pair. Apply these limits atomically and require an expiring seller-authorized quote before a new reservation. The bond is fixed when the reservation is made, so the settling call cannot change it. The model does not implement ledger storage or wallet identity.
+Returning the buyer bond prevents an automatic penalty when a legitimate bank document arrives late. Its deterrent is limited to the buyer's temporary capital cost. The model instead caps active reservations and total committed principal per seller and allows one outstanding reservation per buyer/seller pair. Apply these limits atomically and require an expiring seller-authorized quote before a new reservation. The bond and the settlement mode are fixed when the reservation is made, so the settling call cannot change them: a proof-required order never settles from a seller confirmation. The principal in the model is the net amount after the 30 bps Trustless Work fee (`Terms.net`), so a payout never exceeds what the escrow can release. `SellerBook` does not model `pay_by`: the host or engine checks the receipt's payment time against it before submitting a proof. The model does not implement ledger storage or wallet identity.
 
 `SellerBook` exercises these cases:
 
 | Case | Result |
 |---|---|
 | Several wallets reserve from one seller | Each wallet counts against the seller's shared count and principal caps. A second reservation from the same wallet is refused. |
-| A buyer reserves and never activates | Only that reservation lapses at `accept_by`. Its capacity returns to the seller. |
-| The buyer is offline after activation | The seller's principal is locked until `prove_by` at most, then the timeout refunds it. The locked total never exceeds the seller's own cap. |
+| A buyer reserves and never activates | Only that reservation lapses after `accept_by`. Its capacity returns to the seller. |
+| The buyer is offline after activation | The seller's principal stays locked until someone submits the timeout after `prove_by`. Anyone may submit it, but nothing releases it automatically. The locked total never exceeds the seller's own cap. |
 | The seller is offline | A valid proof settles the order up to and including `prove_by`. |
 | A decision already happened | A later proof, timeout or confirmation returns nothing, and the order ID cannot be reserved again. |
 
@@ -125,7 +125,7 @@ cargo test --locked --release -p pow_trustless_work -- --include-ignored --skip 
 py -3 -I -B experiments/pacto-v2/cep_interop.py
 ```
 
-The first command runs all 27 adapter tests, including both Pacto canaries. The second needs `openssl` on `PATH` and runs the cross-verifier test. The canary requires upstream WASM and refuses to substitute the stand-in. It checks seller funding, mismatched terms, unauthorized funding, a frozen milestone set, the five endings above, and that the old Pacto mapping with buyer as service provider fails readiness when the platform role is frozen.
+The first command runs all 28 adapter tests, including the three Pacto canaries. The second needs `openssl` on `PATH` and runs the cross-verifier test. The canary requires upstream WASM and refuses to substitute the stand-in. It checks seller funding, mismatched terms, unauthorized funding, a frozen milestone set, the five endings above, and that the unchanged Pacto mappings fail readiness when the platform role is frozen: buyer as service provider gives `SellerHasNoRole`, and the standard roles (seller approves and releases, platform resolves disputes) give `RolesNotOurs`.
 
 ## CEP and ZK boundary
 

@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
     ConfirmOrProve,
     ProofRequired,
@@ -57,6 +57,7 @@ impl ReservationLimit {
 }
 
 struct Reservation {
+    mode: Mode,
     buyer: u64,
     principal: u64,
     bond: u64,
@@ -79,8 +80,10 @@ impl SellerBook {
         Self { limit, orders: BTreeMap::new(), closed: BTreeSet::new() }
     }
 
-    /// `amounts` is (principal, buyer bond). The bond is fixed here and later returned unchanged.
-    pub fn reserve(&mut self, id: u64, buyer: u64, amounts: (u64, u64), times: [u64; 3], now: u64) -> bool {
+    /// `amounts` is (principal, buyer bond). `principal` is the net amount the escrow can pay out after the
+    /// platform fee (`Terms.net`), not the gross deposit. The bond is fixed here and later returned unchanged.
+    /// The mode is fixed per order, so a proof-only order can never settle from a seller confirmation.
+    pub fn reserve(&mut self, id: u64, buyer: u64, mode: Mode, amounts: (u64, u64), times: [u64; 3], now: u64) -> bool {
         let (principal, bond) = amounts;
         let [accept_by, pay_from, prove_by] = times;
         if now > accept_by || accept_by >= pay_from || pay_from > prove_by {
@@ -95,7 +98,7 @@ impl SellerBook {
         if self.orders.contains_key(&id) || self.closed.contains(&id) || !self.limit.admits(active, committed, already_active, principal) {
             return false;
         }
-        self.orders.insert(id, Reservation { buyer, principal, bond, accept_by, pay_from, prove_by, active: false });
+        self.orders.insert(id, Reservation { mode, buyer, principal, bond, accept_by, pay_from, prove_by, active: false });
         true
     }
 
@@ -115,7 +118,7 @@ impl SellerBook {
         if !order.active || now < order.pay_from {
             return None;
         }
-        let payout = decide(Mode::ConfirmOrProve, signal, now, order.prove_by, order.principal, order.bond)?;
+        let payout = decide(order.mode, signal, now, order.prove_by, order.principal, order.bond)?;
         self.orders.remove(&id);
         self.closed.insert(id);
         Some(payout)
@@ -149,18 +152,18 @@ mod tests {
         assert_eq!(decide(Mode::ConfirmOrProve, Signal::SellerConfirmed, 11, 10, 100, 2).unwrap().buyer_principal, 100);
         assert!(decide(Mode::ProofRequired, Signal::SellerConfirmed, 11, 10, 100, 2).is_none());
         let mut book = SellerBook::new(ReservationLimit { max_active: 1, max_principal: 100 });
-        assert!(book.reserve(1, 10, (100, 2), [10, 11, 40], 1));
+        assert!(book.reserve(1, 10, Mode::ConfirmOrProve, (100, 2), [10, 11, 40], 1));
         assert!(book.activate(1, 10, 10));
         assert_eq!(book.resolve(1, Signal::Timeout, 41).unwrap().decision, Decision::RefundAwarded);
         // The first decision is final: a later confirmation cannot reopen or double-pay the order.
         assert!(book.resolve(1, Signal::SellerConfirmed, 42).is_none());
         // Nor can the same order ID be reserved and decided a second time.
-        assert!(!book.reserve(1, 20, (100, 2), [50, 51, 80], 43));
+        assert!(!book.reserve(1, 20, Mode::ConfirmOrProve, (100, 2), [50, 51, 80], 43));
         assert!(book.resolve(1, Signal::ProofAccepted, 60).is_none());
     }
 
     #[test]
-    fn refunded_bonds_do_not_control_admission() {
+    fn admission_caps_count_buyers_orders_and_principal() {
         let limit = ReservationLimit { max_active: 4, max_principal: 500 };
         assert!(limit.admits(3, 400, false, 100));
         assert!(!limit.admits(3, 400, true, 100));
@@ -172,31 +175,40 @@ mod tests {
     #[test]
     fn separate_wallets_share_the_same_seller_limits() {
         let mut book = SellerBook::new(ReservationLimit { max_active: 3, max_principal: 100 });
-        assert!(book.reserve(1, 10, (65, 2), [10, 11, 40], 3));
-        assert!(book.reserve(2, 20, (35, 2), [10, 11, 40], 3));
-        assert!(!book.reserve(3, 30, (1, 2), [10, 11, 40], 3));
-        assert!(!book.reserve(4, 20, (1, 2), [15, 16, 45], 3));
+        assert!(book.reserve(1, 10, Mode::ConfirmOrProve, (65, 2), [10, 11, 40], 3));
+        assert!(book.reserve(2, 20, Mode::ConfirmOrProve, (35, 2), [10, 11, 40], 3));
+        assert!(!book.reserve(3, 30, Mode::ConfirmOrProve, (1, 2), [10, 11, 40], 3));
+        assert!(!book.reserve(4, 20, Mode::ConfirmOrProve, (1, 2), [15, 16, 45], 3));
         assert!(book.activate(1, 10, 10));
         assert!(!book.activate(2, 20, 11));
         // The unfunded buyer can disappear. Only that reservation expires automatically.
-        assert!(book.reserve(3, 30, (35, 2), [12, 13, 50], 11));
-        assert!(!book.reserve(4, 40, (36, 2), [60, 61, 90], 55));
+        assert!(book.reserve(3, 30, Mode::ConfirmOrProve, (35, 2), [12, 13, 50], 11));
+        assert!(!book.reserve(4, 40, Mode::ConfirmOrProve, (36, 2), [60, 61, 90], 55));
+    }
+
+    #[test]
+    fn a_proof_required_reservation_ignores_seller_confirmation() {
+        let mut book = SellerBook::new(ReservationLimit { max_active: 1, max_principal: 100 });
+        assert!(book.reserve(1, 10, Mode::ProofRequired, (100, 2), [10, 11, 40], 1));
+        assert!(book.activate(1, 10, 10));
+        assert!(book.resolve(1, Signal::SellerConfirmed, 20).is_none());
+        assert_eq!(book.resolve(1, Signal::ProofAccepted, 20).unwrap().decision, Decision::ProofAccepted);
     }
 
     #[test]
     fn offline_participants_do_not_prevent_proof_or_timeout() {
         let mut book = SellerBook::new(ReservationLimit { max_active: 1, max_principal: 100 });
-        assert!(book.reserve(1, 10, (100, 2), [10, 11, 40], 1));
+        assert!(book.reserve(1, 10, Mode::ConfirmOrProve, (100, 2), [10, 11, 40], 1));
         assert!(book.activate(1, 10, 10));
         assert!(book.resolve(1, Signal::ProofAccepted, 10).is_none());
         assert_eq!(book.resolve(1, Signal::ProofAccepted, 40).unwrap().buyer_principal, 100);
         assert!(book.resolve(1, Signal::Timeout, 41).is_none());
-        assert!(book.reserve(2, 20, (100, 2), [50, 51, 80], 41));
+        assert!(book.reserve(2, 20, Mode::ConfirmOrProve, (100, 2), [50, 51, 80], 41));
         assert!(book.activate(2, 20, 50));
-        assert!(!book.reserve(3, 30, (100, 2), [90, 91, 120], 81));
+        assert!(!book.reserve(3, 30, Mode::ConfirmOrProve, (100, 2), [90, 91, 120], 81));
         let refund = book.resolve(2, Signal::Timeout, 81).unwrap();
         assert_eq!((refund.seller_principal, refund.buyer_bond_returned), (100, 2));
         assert!(book.resolve(2, Signal::ProofAccepted, 81).is_none());
-        assert!(book.reserve(3, 30, (100, 2), [90, 91, 120], 81));
+        assert!(book.reserve(3, 30, Mode::ConfirmOrProve, (100, 2), [90, 91, 120], 81));
     }
 }
