@@ -79,8 +79,11 @@ payout. A pending proof prevents both seller confirmation and timeout refund.
   2 of 3 from MIFEL, whose other receipts do carry it. `prove` then fails with `WrongPayer`, and only the seller's
   `confirm` can release. This stays closed on purpose: accepting a receipt without a payer would let a scammer
   claim tokens with a stranger's payment that quotes the reference. Pay by SPEI from the committed CLABE account.
-- **The testnet recording predates later changes.** The adapter recorded on testnet (`CDKP74RZ…`, 20 Dec 2026) does not
-  have the one-decimal amount rule or `settlement`. Those exist in this source only.
+- **Two adapters run on testnet.** The three-escrow recording (`CDKP74RZ…`, 20 Dec 2026) predates the one-decimal
+  amount rule, `settlement` and funded V2 orders. The V2 canary adapter (`CC35OOIV…`) has them: its WASM SHA-256
+  `ca5293ec…` in [`testnet-canary.json`](../../experiments/pacto-v2/testnet-canary.json) equals the
+  `pow_trustless_work.wasm` that the `trustless-work` CI job built from `main` at `32a93cf`. The daily rent job renews
+  both.
 - **`ready` checks trustline existence and authorization, not capacity.** Soroban contracts cannot read a classic
   account's trustline limit or buying liabilities, so `ready` only checks SAC `authorized()` for the buyer, the
   seller, and (when the fee is non-zero) `fee_to`. If any of those classic trustlines lacks free capacity for the
