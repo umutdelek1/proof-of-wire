@@ -183,9 +183,9 @@ impl FrozenPlatform {
 #[ignore = "requires the pinned Trustless Work WASM"]
 fn pacto_canary_roles_survive_funding_confirmation_and_dispute() {
     assert!(std::env::var_os("TW_WASM").is_some(), "run this canary with the pinned Trustless Work WASM");
-    enum Settlement { Confirmation, Proof, SellerDispute, BuyerDispute }
+    enum Settlement { Confirmation, Proof, SellerDispute, BuyerDispute, Timeout }
     use Settlement::*;
-    for settlement in [Confirmation, Proof, SellerDispute, BuyerDispute] {
+    for settlement in [Confirmation, Proof, SellerDispute, BuyerDispute, Timeout] {
         let mut w = fresh();
         w.platform = w.env.register(FrozenPlatform, ());
         let conditions = w.escrow();
@@ -227,6 +227,16 @@ fn pacto_canary_roles_survive_funding_confirmation_and_dispute() {
                 assert_eq!(&w.env.auths()[0].0, signer);
                 assert_eq!(w.prove("valid"), Ok(()));
             }
+            Timeout => {
+                // The buyer went offline. The seller disputes; after the cutoff anyone settles the refund.
+                w.tw.dispute_escrow(&w.terms.seller);
+                assert_eq!(w.c.try_expire(w.at(), &w.terms), Err(Ok(Error::TooEarly)));
+                w.now(w.terms.prove_by + 1);
+                w.env.mock_auths(&[]);
+                w.c.expire(w.at(), &w.terms);
+                assert_eq!(w.have(), REFUNDED);
+                continue;
+            }
         }
         assert_eq!(w.have(), PAID);
     }
@@ -242,6 +252,34 @@ fn pacto_unchanged_service_provider_mapping_is_not_ready() {
     conditions.roles.service_provider = w.terms.buyer.clone();
     w.start(&conditions);
     assert_eq!(w.ready(), Err(Error::SellerHasNoRole));
+}
+
+#[test]
+#[ignore = "requires the pinned Trustless Work WASM and the offline XML interop runner"]
+fn synthetic_cep_interop() {
+    assert!(std::env::var_os("TW_WASM").is_some());
+    let fixture = std::fs::read_to_string(std::env::var_os("POW_CEP_INTEROP").unwrap()).unwrap();
+    let w = started();
+    let at = |key| jstr(&fixture, 0, key);
+    let part = |key| Bytes::from_slice(&w.env, &hex(&at(key)));
+    let msg = part("message");
+    let parsed = cep::Parsed::new(&msg).unwrap();
+    assert_eq!(parsed.payer(), at("payer").as_bytes());
+    assert_eq!(parsed.beneficiary(), at("payee").as_bytes());
+    assert_eq!(parsed.concept(), at("concept").as_bytes());
+    assert_eq!(parsed.minor(), Ok(at("minor").parse::<i128>().unwrap()));
+    assert_eq!(parsed.time(), Ok(at("payment_time").parse::<u64>().unwrap()));
+
+    let key = w.engine.propose_spei_key(&Symbol::new(&w.env, "MX_BANXICO"), &part("n"), &part("r2"), &SPEI_SCOPE);
+    let signature = part("signature");
+    let proof = w.engine.verify_spei(&key, &msg, &signature);
+    assert_eq!(proof.doc_hash, BytesN::from_array(&w.env, &hex(&at("sha256")).try_into().unwrap()));
+    assert_eq!(w.have(), FUNDED);
+    w.c.record_proof(w.at(), &w.terms, &key, &msg, &signature, &BytesN::from_array(&w.env, &SALT));
+    assert_eq!(w.c.pending_proof(w.at()).unwrap().doc_hash, proof.doc_hash);
+    assert_eq!(w.have(), FUNDED);
+    w.c.retry_payout(w.at(), &w.terms);
+    assert_eq!(w.have(), PAID);
 }
 
 #[test]

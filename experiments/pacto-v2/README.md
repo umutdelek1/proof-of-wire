@@ -1,12 +1,62 @@
 # PoW and Pacto compatibility canary
 
-This lab uses the existing PoW adapter, synthetic documents and a local Soroban host. It does not deploy an adapter or change the Pacto application. The V2 digest and reservation policy are executable models. The canary still uses the deployed adapter's V1 terms ABI.
+This lab uses the existing PoW adapter, synthetic documents and a local Soroban host. It does not deploy an adapter or change the Pacto application. The V2 digest and reservation policy are executable models. The canary still uses the deployed adapter's V1 terms ABI. Nothing here has run on testnet, used a real CEP or been audited.
+
+## Pinned upstream
+
+| Item | Value |
+|---|---|
+| Trustless Work source | [`ec4182547a0258d4f81694fa596ab90c11a06bd0`](https://github.com/Trustless-Work/trustlesswork-smart-contract-stellar/tree/ec4182547a0258d4f81694fa596ab90c11a06bd0), `stellar contract build --package escrow` |
+| Local `escrow.wasm` SHA-256 | `934f014cd1f85ac1aabf165e57991c5527da5a8542eef8cbf7d2e9ba30f92f2e` |
+| Pacto source read for the audit | [`6d8aad016684060c7e2b9e30eaeb7a96ea5bcab7`](https://github.com/PACTO-LAT/pacto-p2p/tree/6d8aad016684060c7e2b9e30eaeb7a96ea5bcab7) |
+
+The WASM hash was produced on Windows with the toolchain the build selected. A CI build must reproduce it before it is treated as the allowed code hash of a production adapter.
+
+## Authority matrix
+
+| Trustless Work role | PoW trade holder | What it can do in the canary |
+|---|---|---|
+| `service_provider` | Economic seller | Funds the escrow with its own signature against the exact escrow snapshot. Opens a dispute. Satisfies the V1 adapter's `ready` check. |
+| `receiver` | Economic buyer | Receives the payout. Opens a dispute. |
+| `approver`, `release_signer`, `dispute_resolver` | PoW adapter contract | Releases on seller `confirm` or an accepted proof. Resolves a dispute on a disputed proof or `expire`. No wallet holds these roles. |
+| `platform` | Controller contract with no authorization route | Cannot add a milestone after funding. The single milestone stays the only release condition. |
+| Trustless Work fee receiver | Upstream | Receives the 30 bps fee. Cannot open a dispute. |
+
+| Adapter call | Who | Window |
+|---|---|---|
+| `confirm` | Seller signature | Any time before a decision. It only gives up the seller's own tokens. |
+| `prove`, `record_proof` | Anyone holding the bank document | Until `prove_by` |
+| `retry_payout` | Anyone | After an accepted proof, including after `prove_by` |
+| `expire` | Anyone, no signature | After `prove_by`, only on a disputed escrow with no accepted proof |
+
+The canary covers five endings on the pinned WASM: seller confirmation, proof while the seller is silent, a dispute opened by each party and settled by proof, and an offline buyer. In the last one, the seller disputes and an unsigned `expire` after the cutoff refunds the seller. The refund goes through `resolve_dispute`, so the seller receives the principal minus the 30 bps Trustless Work fee. The V2 payout matrix must show that cost.
 
 ## Roles and funding
 
 - The economic seller signs funding against the agreed Trustless Work escrow snapshot. In this canary the seller is also `service_provider`, satisfying the existing adapter's `ready` check without giving the seller the platform role. The buyer stays the receiver. A PoW trade in Pacto would use explicit economic participants for UI and wallet checks, independently of its standard Pacto role mapping.
 - A platform controller with no update route locks the single milestone. The adapter holds approver, release signer and dispute resolver. Both seller and buyer can open a dispute through their own upstream roles. The adapter settles against the pinned V1 terms. The local canary covers a seller confirmation, proof despite seller silence, and each party opening a dispute.
 - Before integrating the V2 digest, a production adapter needs a seller-authorized funding/activation record for the exact terms and asset. An arbitrary transfer into a Trustless Work escrow must not activate a PoW trade. Initialization, funding identity, fee recipient, sole milestone and allowed WASM hash need to be bound at activation. The V1 adapter does not enforce that new activation record.
+
+## Pacto paths that assume `serviceProvider = buyer`
+
+Pacto maps `approver = releaseSigner = seller`, `serviceProvider = receiver = buyer` and `disputeResolver = platform` ([`use-trades.ts:130`](https://github.com/PACTO-LAT/pacto-p2p/blob/6d8aad016684060c7e2b9e30eaeb7a96ea5bcab7/apps/web/hooks/use-trades.ts#L130)). With the PoW mapping above, each of the following paths gives the wrong answer for a PoW trade. A Pacto integration should store a trade kind and the economic buyer and seller, and branch every row on that kind. Standard Pacto trades keep their current code.
+
+| Pacto path | Effect on a PoW trade | Required change |
+|---|---|---|
+| `getEscrowRole` ([`escrow-utils.ts:29`](https://github.com/PACTO-LAT/pacto-p2p/blob/6d8aad016684060c7e2b9e30eaeb7a96ea5bcab7/apps/web/lib/escrow-utils.ts#L29)) | The seller is classified as the buyer and the buyer gets no role. | Read the stored economic participants. |
+| `canReportPayment`, `reportPayment` ([`escrow-utils.ts:45`](https://github.com/PACTO-LAT/pacto-p2p/blob/6d8aad016684060c7e2b9e30eaeb7a96ea5bcab7/apps/web/lib/escrow-utils.ts#L45), [`use-trades.ts:215`](https://github.com/PACTO-LAT/pacto-p2p/blob/6d8aad016684060c7e2b9e30eaeb7a96ea5bcab7/apps/web/hooks/use-trades.ts#L215)) | Marking the milestone needs the seller's signature, so the buyer cannot report. | Replace with the buyer's proof submission to the adapter. Hide milestone status changes. |
+| Funding guard ([`use-escrows.ts:800`](https://github.com/PACTO-LAT/pacto-p2p/blob/6d8aad016684060c7e2b9e30eaeb7a96ea5bcab7/apps/web/hooks/use-escrows.ts#L800)) | Requires the wallet to equal `releaseSigner`, which is the adapter. The seller cannot fund. | Require the economic seller, who is `serviceProvider`. |
+| Funding trustline check ([`use-trades.ts:285`](https://github.com/PACTO-LAT/pacto-p2p/blob/6d8aad016684060c7e2b9e30eaeb7a96ea5bcab7/apps/web/hooks/use-trades.ts#L285)) | Checks a classic trustline on the adapter contract and raises a seller trustline error. | Check the economic seller and buyer. The adapter's `ready` result is the authoritative pre-payment check. |
+| Release ([`use-trades.ts:404`](https://github.com/PACTO-LAT/pacto-p2p/blob/6d8aad016684060c7e2b9e30eaeb7a96ea5bcab7/apps/web/hooks/use-trades.ts#L404), [`use-escrows.ts:915`](https://github.com/PACTO-LAT/pacto-p2p/blob/6d8aad016684060c7e2b9e30eaeb7a96ea5bcab7/apps/web/hooks/use-escrows.ts#L915)) | No wallet can sign as the adapter. | Hide. Release happens inside the adapter's `confirm` or proof call. |
+| `confirmPayment` ([`use-trades.ts:454`](https://github.com/PACTO-LAT/pacto-p2p/blob/6d8aad016684060c7e2b9e30eaeb7a96ea5bcab7/apps/web/hooks/use-trades.ts#L454)) | Calls `approve_milestone` as the adapter and waits for `pendingApproval`, which no PoW step sets. | Call the adapter's `confirm` with the seller's signature. |
+| Dispute guard ([`use-escrows.ts:857`](https://github.com/PACTO-LAT/pacto-p2p/blob/6d8aad016684060c7e2b9e30eaeb7a96ea5bcab7/apps/web/hooks/use-escrows.ts#L857)) | Accepts `releaseSigner` or `serviceProvider`. The seller passes, the buyer is refused although the escrow accepts the buyer's dispute. | Accept the economic buyer and seller. |
+| Role-indexed lists ([`use-pending-actions.ts:12`](https://github.com/PACTO-LAT/pacto-p2p/blob/6d8aad016684060c7e2b9e30eaeb7a96ea5bcab7/apps/web/hooks/use-pending-actions.ts#L12), [`dashboard/page.tsx:38`](https://github.com/PACTO-LAT/pacto-p2p/blob/6d8aad016684060c7e2b9e30eaeb7a96ea5bcab7/apps/web/app/dashboard/page.tsx#L38), [`orders/page.tsx:65`](https://github.com/PACTO-LAT/pacto-p2p/blob/6d8aad016684060c7e2b9e30eaeb7a96ea5bcab7/apps/web/app/dashboard/orders/page.tsx#L65)) | The seller's PoW trades appear in the buying list. The buyer's PoW trades appear in neither list. | Query PoW trades by `serviceProvider` for sellers and `receiver` for buyers, and exclude them from the standard queries. |
+| Labels ([`dashboard/page.tsx:198`](https://github.com/PACTO-LAT/pacto-p2p/blob/6d8aad016684060c7e2b9e30eaeb7a96ea5bcab7/apps/web/app/dashboard/page.tsx#L198), [`EscrowCard.tsx:66`](https://github.com/PACTO-LAT/pacto-p2p/blob/6d8aad016684060c7e2b9e30eaeb7a96ea5bcab7/apps/web/components/escrow/EscrowCard.tsx#L66), [`EscrowDetailsModal.tsx:172`](https://github.com/PACTO-LAT/pacto-p2p/blob/6d8aad016684060c7e2b9e30eaeb7a96ea5bcab7/apps/web/components/escrow/EscrowDetailsModal.tsx#L172), [`orders/page.tsx:275`](https://github.com/PACTO-LAT/pacto-p2p/blob/6d8aad016684060c7e2b9e30eaeb7a96ea5bcab7/apps/web/app/dashboard/orders/page.tsx#L275)) | Counterparty and seller labels are swapped or show the adapter. | Read the stored economic participants. |
+| Orphaned escrow recovery ([`trades.ts:158`](https://github.com/PACTO-LAT/pacto-p2p/blob/6d8aad016684060c7e2b9e30eaeb7a96ea5bcab7/apps/web/lib/services/trades.ts#L158)) | Looks up the seller as the buyer and the adapter as the seller, then skips the trade with a warning. | Recover PoW trades from the stored activation record. |
+| Admin dispute screens ([`DisputeResolutionModal.tsx:42`](https://github.com/PACTO-LAT/pacto-p2p/blob/6d8aad016684060c7e2b9e30eaeb7a96ea5bcab7/apps/web/components/admin/DisputeResolutionModal.tsx#L42), [`DisputeManagement.tsx:73`](https://github.com/PACTO-LAT/pacto-p2p/blob/6d8aad016684060c7e2b9e30eaeb7a96ea5bcab7/apps/web/components/admin/DisputeManagement.tsx#L73), [`use-disputed-escrows.ts:32`](https://github.com/PACTO-LAT/pacto-p2p/blob/6d8aad016684060c7e2b9e30eaeb7a96ea5bcab7/apps/web/hooks/use-disputed-escrows.ts#L32)) | The resolver query uses the platform address, so PoW disputes do not appear. If one were shown, buyer and seller would be swapped. | Leave PoW disputes out of the admin queue. The adapter settles them by proof or `expire`. |
+| Escrow creation ([`use-trades.ts:130`](https://github.com/PACTO-LAT/pacto-p2p/blob/6d8aad016684060c7e2b9e30eaeb7a96ea5bcab7/apps/web/hooks/use-trades.ts#L130)) | Always creates the standard mapping, which the adapter rejects with `SellerHasNoRole` when the platform role is frozen. | A separate PoW creation path with the adapter roles, one milestone, zero platform fee and the frozen platform controller. |
+
+[`trade.ts`](trade.ts) is the view model for those rows. It refuses an escrow whose roles differ from the PoW mapping, derives buyer and seller from the stored terms, and never treats the adapter as a participant. [`trade.test.ts`](trade.test.ts) checks the funding, confirmation, proof, dispute, refund and retry actions for each participant at the window boundaries.
 
 ## Byte format
 
@@ -27,26 +77,43 @@ All integers are big-endian. SHA-256 covers the 414 bytes including the domain a
 
 ## Reservation and payout model
 
-Returning the buyer bond prevents an automatic penalty when a legitimate bank document arrives late. Its deterrent is limited to the buyer's temporary capital cost. The model instead caps active reservations and total committed principal per seller and allows one outstanding reservation per buyer/seller pair. Apply these limits atomically and require an expiring seller-authorized quote before a new reservation. Multiple wallets can bypass a per-buyer limit. They still share the seller's caps. The model does not implement ledger storage or wallet identity.
+Returning the buyer bond prevents an automatic penalty when a legitimate bank document arrives late. Its deterrent is limited to the buyer's temporary capital cost. The model instead caps active reservations and total committed principal per seller and allows one outstanding reservation per buyer/seller pair. Apply these limits atomically and require an expiring seller-authorized quote before a new reservation. The bond is fixed when the reservation is made, so the settling call cannot change it. The model does not implement ledger storage or wallet identity.
 
-Hybrid confirm-or-prove gives the buyer the same proof path if the seller stays silent. Proof-required mode only accepts a valid proof. At the cutoff, a timely proof produces the buyer's principal plus returned bond. After the cutoff the model awards the seller their principal and returns the bond to the buyer. A paid transfer with a late CEP requires explicit off-chain reconciliation. The model never treats silence as evidence or reopens a terminal payout.
+`SellerBook` exercises these cases:
+
+| Case | Result |
+|---|---|
+| Several wallets reserve from one seller | Each wallet counts against the seller's shared count and principal caps. A second reservation from the same wallet is refused. |
+| A buyer reserves and never activates | Only that reservation lapses at `accept_by`. Its capacity returns to the seller. |
+| The buyer is offline after activation | The seller's principal is locked until `prove_by` at most, then the timeout refunds it. The locked total never exceeds the seller's own cap. |
+| The seller is offline | A valid proof settles the order up to and including `prove_by`. |
+| A decision already happened | A later proof, timeout or confirmation returns nothing. |
+
+Hybrid confirm-or-prove is the main V2 experience. The buyer always has the proof path if the seller stays silent. Proof-required mode only accepts a valid proof. At the cutoff, a timely proof produces the buyer's principal plus returned bond. After the cutoff the timeout awards the seller their principal and returns the bond to the buyer. A seller may still confirm a late bank transfer before any decision, because it only gives up the seller's own tokens. This is the recovery path for an honest buyer whose CEP arrives late. Once a refund has executed, a late payment needs off-chain reconciliation. The model never treats silence as evidence or reopens a terminal payout.
+
+## Same bytes in both verifiers
+
+[`cep_interop.py`](cep_interop.py) signs one synthetic record from `vectors/tw_cases.json` with the demo bank key, writes it as an XML file and verifies it with the local tool [`tools/cep_local.py`](../../tools/cep_local.py). The six displayed fields (payer, payee, concept, amount, date and time) must match the signed fields. It then gives the same signed bytes and signature to the Soroban engine and the adapter on the pinned WASM. The engine must return the same SHA-256 and parse the same payer, payee, concept, amount in minor units and payment time. The adapter must accept the proof and pay once on retry. Changing only the XML amount must make the local tool fail with `FINANCIAL_FIELDS_MISMATCH` while the contract still accepts the untouched signed bytes. The local intake check is therefore required before a document is submitted.
+
+The record and key are synthetic. The time check assumes the fixed UTC-06:00 offset the parser uses today. Real CEP compatibility stays an open acceptance criterion.
 
 ## Reproduce
 
-From this directory, run the independent codec and policy tests:
+From this directory, run the independent codec, view-model and policy tests:
 
 ```powershell
-node --experimental-strip-types --test terms.test.ts
+node --experimental-strip-types --test terms.test.ts trade.test.ts
 cargo test --locked
 ```
 
 Build upstream Trustless Work at [`ec4182547a0258d4f81694fa596ab90c11a06bd0`](https://github.com/Trustless-Work/trustlesswork-smart-contract-stellar/tree/ec4182547a0258d4f81694fa596ab90c11a06bd0) with `stellar contract build --package escrow`. In the PoW repository root set `TW_WASM` to the absolute path of the resulting `escrow.wasm`, then run:
 
 ```powershell
-cargo test --locked --release -p pow_trustless_work pacto_ -- --ignored
+cargo test --locked --release -p pow_trustless_work -- --include-ignored --skip synthetic_cep_interop
+py -3 -I -B experiments/pacto-v2/cep_interop.py
 ```
 
-The canary requires upstream WASM and refuses to substitute the stand-in. It checks seller funding, mismatched terms, unauthorized funding, a frozen milestone set, and that the old Pacto mapping with buyer as service provider fails readiness when the platform role is frozen.
+The first command runs all 27 adapter tests, including both Pacto canaries. The second needs `openssl` on `PATH` and runs the cross-verifier test. The canary requires upstream WASM and refuses to substitute the stand-in. It checks seller funding, mismatched terms, unauthorized funding, a frozen milestone set, the five endings above, and that the old Pacto mapping with buyer as service provider fails readiness when the platform role is frozen.
 
 ## CEP and ZK boundary
 
