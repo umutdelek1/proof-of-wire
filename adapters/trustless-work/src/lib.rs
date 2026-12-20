@@ -615,6 +615,11 @@ impl BankApprover {
         if r.receiver != terms.buyer {
             return Err(Error::NotTheBuyer);
         }
+        // The rule `ready` applies, for every call: otherwise `confirm` or `expire` would follow terms
+        // that name a seller with no role here, and `expire` would refund someone else's deposit to them.
+        if r.platform != me && terms.seller != r.service_provider && terms.seller != r.platform {
+            return Err(Error::SellerHasNoRole);
+        }
         if e.trustline.address.executable() != Some(Executable::StellarAsset) {
             return Err(Error::NotStellarAsset);
         }

@@ -544,3 +544,23 @@ fn t14_a_buyer_without_a_trustline_is_told_before_paying() {
     w.start(&w.escrow());
     assert_eq!(w.ready(), Err(Error::BuyerCannotReceive));
 }
+
+#[test]
+fn t15_terms_that_name_a_seller_without_a_role_move_nothing() {
+    // Someone else holds the seller role and funded the escrow. The terms name the caller as seller.
+    let w = fresh();
+    let owner = Address::generate(&w.env);
+    StellarAssetClient::new(&w.env, &w.t.address).mint(&owner, &AMT);
+    let mut e = w.escrow();
+    e.roles.service_provider = owner.clone();
+    w.tw.initialize_escrow(&e);
+    w.c.accept(w.at());
+    w.tw.fund_escrow(&owner, &e, &AMT);
+    w.now(T0 + 2100);
+    assert_eq!(w.c.try_confirm(w.at(), &w.terms), Err(Ok(Error::SellerHasNoRole)));
+    assert_eq!(w.prove("valid"), Err(Error::SellerHasNoRole));
+    w.tw.dispute_escrow(&owner);
+    w.now(PROVE_BY + 1);
+    assert_eq!(w.c.try_expire(w.at(), &w.terms), Err(Ok(Error::SellerHasNoRole)));
+    assert_eq!([w.t.balance(&owner), w.t.balance(&w.terms.seller), w.t.balance(w.at())], [0, 2 * AMT, AMT]);
+}
