@@ -1,5 +1,6 @@
 // Keep the testnet deployment readable: extend the rent of every recorded contract instance and
-// WASM code entry whose TTL fell below a threshold, plus the state behind recorded V1 receipts.
+// WASM code entry whose TTL fell below a threshold (main demo, Trustless Work recording and V2 canary),
+// plus the state behind recorded V1 receipts.
 // Extending rent is permissionless, so a throwaway
 // friendbot account pays and no project key is involved. Nothing else on chain changes.
 //
@@ -17,6 +18,7 @@ export const THRESHOLD_LEDGERS = 250_000; // about 14 days, leaving room for mis
 const deployment = JSON.parse(fs.readFileSync(new URL('../deploy/testnet.json', import.meta.url), 'utf8'));
 const registry = JSON.parse(fs.readFileSync(new URL('../deploy/receipt-deployments.json', import.meta.url), 'utf8'));
 const adapter = JSON.parse(fs.readFileSync(new URL('../adapters/trustless-work/testnet.json', import.meta.url), 'utf8'));
+const canary = JSON.parse(fs.readFileSync(new URL('../experiments/pacto-v2/testnet-canary.json', import.meta.url), 'utf8'));
 const dryRun = process.argv.includes('--dry-run');
 // --min-left=N overrides the threshold, for example to exercise the write path once by hand.
 const override = process.argv.find((arg) => arg.startsWith('--min-left='));
@@ -40,6 +42,11 @@ add('TW adapter', adapter.adapter);
 add('TW engine', adapter.engine);
 add('TW usdc', adapter.usdc_sac);
 for (const flow of adapter.flows) add('TW escrow', flow.escrow);
+// The V2 canary runs the current adapter WASM on its own contracts. Its links are the V2 evidence.
+add('V2 engine', canary.engine);
+add('V2 adapter', canary.adapter);
+add('V2 usdc', canary.usdc_sac);
+for (const flow of canary.flows) add('V2 escrow', flow.escrow);
 // A malformed record must fail loudly rather than drop a contract from the rent check.
 if ([...contracts.keys()].some((id) => typeof id !== 'string' || !/^C[A-Z2-7]{55}$/.test(id))) {
   throw new Error('Invalid testnet contract ID');
