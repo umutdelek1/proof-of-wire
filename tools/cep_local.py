@@ -21,6 +21,10 @@ ALGORITHMS = {
     "rsa-pss-sha256": ("sha256", "pss"),
     "rsa-pss-sha512": ("sha512", "pss"),
 }
+# How a display attribute renders its signed field. Real CEPs sign ddmmyyyy and HHMMSS but display
+# yyyy-mm-dd and HH:MM:SS; every other comparison is exact.
+DISPLAY_FORMATS = ("exact", "iso-date", "colon-time")
+REQUIRED_DISPLAY = {"payer_account", "payee_account", "amount", "concept", "payment_date", "payment_time"}
 
 
 class Rejected(Exception):
@@ -102,43 +106,88 @@ def load_profile(filename):
         profile = json.loads(local_bytes(filename, 8 * 1024), object_pairs_hook=unique_keys)
     except (UnicodeError, ValueError):
         raise Rejected("INVALID_PROFILE") from None
+    if not isinstance(profile, dict) or type(profile.get("version")) is not int or profile["version"] not in (2, 3):
+        raise Rejected("INVALID_PROFILE")
     text_fields = {"kind", "root", "signed_attribute", "seal_attribute", "serial_attribute",
-                   "serial_format", "algorithm", "certificate_sha256", "beneficiary_bank_code"}
-    if not isinstance(profile, dict) or set(profile) != text_fields | {"version", "field_count", "display"} or (
-            type(profile["version"]) is not int or profile["version"] != 2):
+                   "serial_format", "algorithm", "beneficiary_bank_code"}
+    if profile["version"] == 2:
+        # Version 2: the whole signed attribute is signed and the key comes from a pinned certificate.
+        if set(profile) != text_fields | {"version", "field_count", "display", "certificate_sha256"}:
+            raise Rejected("INVALID_PROFILE")
+        if not isinstance(profile["certificate_sha256"], str) or not isinstance(profile["display"], dict):
+            raise Rejected("INVALID_PROFILE")
+        if not REQUIRED_DISPLAY <= profile["display"].keys() <= REQUIRED_DISPLAY | {"reference_number", "tracking_key", "currency"}:
+            raise Rejected("INVALID_PROFILE")
+        for binding in profile["display"].values():
+            if not isinstance(binding, dict) or set(binding) != {"path", "attribute", "index"}:
+                raise Rejected("INVALID_PROFILE")
+        pin = profile.pop("certificate_sha256")
+        profile = {**profile, "signed_text": "attribute", "serial_index": None, "unbound": [],
+                   "key": {"source": "certificate", "sha256": pin},
+                   "display": {name: {**binding, "format": "exact"} for name, binding in profile["display"].items()}}
+    elif set(profile) != text_fields | {"version", "field_count", "display", "signed_text", "key", "serial_index", "unbound"}:
         raise Rejected("INVALID_PROFILE")
     if any(not isinstance(profile[field], str) or not profile[field] for field in text_fields):
         raise Rejected("INVALID_PROFILE")
     attributes = {profile[field] for field in ("signed_attribute", "seal_attribute", "serial_attribute")}
+    key = profile["key"]
     if (len(attributes) != 3 or profile["kind"] not in ("synthetic", "candidate") or
             profile["algorithm"] not in ALGORITHMS or profile["serial_format"] not in ("hex", "ascii-decimal") or
-            not re.fullmatch(r"[0-9a-f]{64}", profile["certificate_sha256"]) or
-            not re.fullmatch(r"[0-9]{3}", profile["beneficiary_bank_code"])):
+            profile["signed_text"] not in ("attribute", "attribute-before-seal") or
+            not re.fullmatch(r"[0-9]{3}", profile["beneficiary_bank_code"]) or not isinstance(key, dict) or
+            key.get("source") not in ("certificate", "public-key") or
+            set(key) != ({"source", "sha256"} if key["source"] == "certificate" else {"source", "sha256", "serial"}) or
+            not isinstance(key["sha256"], str) or not re.fullmatch(r"[0-9a-f]{64}", key["sha256"]) or
+            (key["source"] == "public-key" and (not isinstance(key["serial"], str) or not re.fullmatch(
+                r"[0-9A-Fa-f]{1,64}" if profile["serial_format"] == "hex" else r"[0-9]{1,64}", key["serial"])))):
         raise Rejected("INVALID_PROFILE")
-    required = {"payer_account", "payee_account", "amount", "concept", "payment_date", "payment_time"}
-    optional = {"reference_number", "tracking_key", "currency"}
-    display, field_count = profile["display"], profile["field_count"]
+    display, field_count, serial_index = profile["display"], profile["field_count"], profile["serial_index"]
     if (type(field_count) is not int or not 6 <= field_count <= 64 or not isinstance(display, dict) or
-            not required <= display.keys() <= required | optional):
+            not REQUIRED_DISPLAY <= display.keys() or len(display) > 32 or
+            any(not re.fullmatch(r"[a-z][a-z0-9_]{0,31}", name) for name in display) or
+            (serial_index is not None and (type(serial_index) is not int or not 0 <= serial_index < field_count)) or
+            # A bare key has no certificate serial: only a signed serial field makes its pinned serial mean anything.
+            (key["source"] == "public-key" and serial_index is None)):
         raise Rejected("INVALID_PROFILE")
-    positions, locations = set(), {((), attribute) for attribute in attributes}
-    for binding in display.values():
-        if not isinstance(binding, dict) or set(binding) != {"path", "attribute", "index"}:
+    positions, locations = {serial_index}, {((), attribute) for attribute in attributes}
+
+    def location(entry, keys):
+        if not isinstance(entry, dict) or set(entry) != keys:
             raise Rejected("INVALID_PROFILE")
-        path, attribute, index = binding["path"], binding["attribute"], binding["index"]
+        path, attribute = entry["path"], entry["attribute"]
         if not isinstance(path, list) or len(path) > 15 or any(not isinstance(tag, str) or not tag for tag in path):
             raise Rejected("INVALID_PROFILE")
-        if not isinstance(attribute, str) or not attribute or type(index) is not int or not 0 <= index < field_count:
+        if not isinstance(attribute, str) or not attribute or (tuple(path), attribute) in locations:
             raise Rejected("INVALID_PROFILE")
-        location = (tuple(path), attribute)
-        if location in locations or index in positions:
+        locations.add((tuple(path), attribute))
+
+    for binding in display.values():
+        location(binding, {"path", "attribute", "index", "format"})
+        index = binding["index"]
+        if type(index) is not int or not 0 <= index < field_count or index in positions or binding["format"] not in DISPLAY_FORMATS:
             raise Rejected("INVALID_PROFILE")
         positions.add(index)
-        locations.add(location)
+    # Unbound attributes are tolerated in the XML but never compared, displayed or trusted.
+    if not isinstance(profile["unbound"], list) or len(profile["unbound"]) > 32:
+        raise Rejected("INVALID_PROFILE")
+    for entry in profile["unbound"]:
+        location(entry, {"path", "attribute"})
     return profile
 
 
-def bound_financial_fields(root, profile, signed):
+def rendered(binding, signed_field, shown):
+    if shown is None:
+        return False
+    if binding["format"] == "iso-date":
+        return re.fullmatch(r"[0-9]{8}", signed_field) is not None and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", shown) is not None \
+            and shown == f"{signed_field[4:]}-{signed_field[2:4]}-{signed_field[:2]}"
+    if binding["format"] == "colon-time":
+        return re.fullmatch(r"[0-9]{6}", signed_field) is not None and \
+            shown == f"{signed_field[:2]}:{signed_field[2:4]}:{signed_field[4:]}"
+    return shown == signed_field
+
+
+def bound_financial_fields(root, profile, signed, declared):
     # This candidate format checks an explicitly described pipe-delimited payload.
     # Exact matching avoids introducing unauthenticated trimming or Unicode normalization rules.
     if not signed.startswith("||") or not signed.endswith("||"):
@@ -146,18 +195,22 @@ def bound_financial_fields(root, profile, signed):
     fields = signed[2:-2].split("|")
     if len(fields) != profile["field_count"]:
         raise Rejected("SIGNED_PAYLOAD_FORMAT")
-    allowed = {(): {profile["signed_attribute"], profile["seal_attribute"], profile["serial_attribute"]}}
-    for binding in profile["display"].values():
-        path = tuple(binding["path"])
-        for length in range(1, len(path) + 1):
-            allowed.setdefault(path[:length], set())
-        allowed[path].add(binding["attribute"])
+    # Bound attributes must be present; unbound ones may be present or absent.
+    required = {(): {profile["signed_attribute"], profile["seal_attribute"], profile["serial_attribute"]}}
+    optional = {}
+    for group, entries in ((required, profile["display"].values()), (optional, profile["unbound"])):
+        for binding in entries:
+            path = tuple(binding["path"])
+            for length in range(1, len(path) + 1):
+                required.setdefault(path[:length], set())
+                optional.setdefault(path[:length], set())
+            group.setdefault(path, set()).add(binding["attribute"])
     nodes = {}
 
     def visit(element, path):
-        if path in nodes or path not in allowed:
+        if path in nodes or path not in required:
             raise Rejected("XML_DISPLAY_SHAPE")
-        if set(element.attrib) != allowed[path] or (element.text or "").strip() or (element.tail or "").strip():
+        if not required[path] <= set(element.attrib) <= required[path] | optional.get(path, set()) or                 (element.text or "").strip() or (element.tail or "").strip():
             raise Rejected("XML_DISPLAY_SHAPE")
         nodes[path] = element
         for child in element:
@@ -166,8 +219,10 @@ def bound_financial_fields(root, profile, signed):
     visit(root, ())
     for binding in profile["display"].values():
         node = nodes.get(tuple(binding["path"]))
-        if node is None or node.get(binding["attribute"]) != fields[binding["index"]]:
+        if node is None or not rendered(binding, fields[binding["index"]], node.get(binding["attribute"])):
             raise Rejected("FINANCIAL_FIELDS_MISMATCH")
+    if profile["serial_index"] is not None and fields[profile["serial_index"]] != declared:
+        raise Rejected("CERTIFICATE_SERIAL_MISMATCH")
     payee = fields[profile["display"]["payee_account"]["index"]]
     if not re.fullmatch(r"[0-9]{18}", payee) or payee[:3] != profile["beneficiary_bank_code"]:
         raise Rejected("CERTIFICATE_SCOPE_MISMATCH")
@@ -188,13 +243,13 @@ def certificate(filename, profile, at):
     der = openssl(["x509", "-inform", "PEM", "-outform", "DER"], pem)
     if der.returncode != 0:
         raise Rejected("INVALID_CERTIFICATE")
-    if hashlib.sha256(der.stdout).hexdigest() != profile["certificate_sha256"]:
+    if hashlib.sha256(der.stdout).hexdigest() != profile["key"]["sha256"]:
         raise Rejected("CERTIFICATE_PIN_MISMATCH")
     details = openssl(["x509", "-inform", "PEM", "-noout", "-serial", "-dates", "-pubkey"], pem)
     if details.returncode != 0:
         raise Rejected("INVALID_CERTIFICATE")
-    metadata = dict(line.split("=", 1) for line in details.stdout.decode("ascii").splitlines() if "=" in line)
     try:
+        metadata = dict(line.split("=", 1) for line in details.stdout.decode("ascii").splitlines() if "=" in line)
         start = datetime.strptime(metadata["notBefore"], "%b %d %H:%M:%S %Y GMT").replace(tzinfo=timezone.utc)
         end = datetime.strptime(metadata["notAfter"], "%b %d %H:%M:%S %Y GMT").replace(tzinfo=timezone.utc)
         serial = metadata["serial"]
@@ -214,22 +269,54 @@ def certificate(filename, profile, at):
     return serial, public_key[0] + b"\n"
 
 
-def verify(root, certificate_path, profile, at):
+def public_key(filename, profile):
+    # A bare key has no validity interval or issuer. The profile pins its SubjectPublicKeyInfo and serial.
+    raw = local_bytes(filename, 16 * 1024)
+    pem = raw if raw.startswith(b"-----BEGIN PUBLIC KEY-----") else (
+        b"-----BEGIN PUBLIC KEY-----\n" + base64.encodebytes(raw) + b"-----END PUBLIC KEY-----\n")
+    der = openssl(["pkey", "-pubin", "-inform", "PEM", "-outform", "DER"], pem)
+    if der.returncode != 0:
+        raise Rejected("INVALID_PUBLIC_KEY")
+    if hashlib.sha256(der.stdout).hexdigest() != profile["key"]["sha256"]:
+        raise Rejected("PUBLIC_KEY_PIN_MISMATCH")
+    serial = profile["key"]["serial"]
+    if profile["serial_format"] == "hex":
+        serial = serial.lower().lstrip("0") or "0"
+    # Rebuild the PEM from the pinned DER here: binary data never goes to OpenSSL on stdin.
+    return serial, b"-----BEGIN PUBLIC KEY-----\n" + base64.encodebytes(der.stdout) + b"-----END PUBLIC KEY-----\n"
+
+
+def verify(root, key_path, key_source, profile, at):
     if root.tag != profile["root"]:
         raise Rejected("ROOT_MISMATCH")
     signed, seal, declared = [root.get(profile[field]) for field in
                               ("signed_attribute", "seal_attribute", "serial_attribute")]
     if not signed or not seal or not declared:
         raise Rejected("MISSING_PROFILE_FIELD")
+    if key_source != profile["key"]["source"]:
+        raise Rejected("KEY_SOURCE_MISMATCH")
+    if key_source == "public-key" and at is not None:
+        raise Rejected("CERTIFICATE_TIME_UNUSED")
+    if profile["signed_text"] == "attribute-before-seal":
+        # Real CEPs append the seal to the original string; the signature covers everything before it.
+        if len(signed) <= len(seal) or not signed.endswith(seal):
+            raise Rejected("SIGNED_PAYLOAD_FORMAT")
+        signed = signed[: -len(seal)]
+    raw_declared = declared
     if profile["serial_format"] == "hex":
         if not re.fullmatch(r"[0-9a-fA-F]+", declared):
             raise Rejected("CERTIFICATE_SERIAL_MISMATCH")
         declared = declared.lower().lstrip("0") or "0"
+    elif not re.fullmatch(r"[0-9]+", declared):
+        raise Rejected("CERTIFICATE_SERIAL_MISMATCH")
     try:
         signature = base64.b64decode(seal, validate=True)
     except (ValueError, binascii.Error):
         raise Rejected("INVALID_SEAL_ENCODING") from None
-    serial, public_key = certificate(certificate_path, profile, at)
+    if key_source == "certificate":
+        serial, key_pem = certificate(key_path, profile, at or datetime.now(timezone.utc))
+    else:
+        serial, key_pem = public_key(key_path, profile)
     if serial != declared:
         raise Rejected("CERTIFICATE_SERIAL_MISMATCH")
 
@@ -240,16 +327,21 @@ def verify(root, certificate_path, profile, at):
     # The signed record is passed in memory on stdin, never written to a file or printed.
     # OpenSSL's CLI reads the public key and detached seal from local temporary files.
     with tempfile.TemporaryDirectory(prefix="pow-cep-") as tmp:
-        key_path, sig_path = Path(tmp, "key.pem"), Path(tmp, "seal.bin")
-        key_path.write_bytes(public_key)
+        pem_path, sig_path = Path(tmp, "key.pem"), Path(tmp, "seal.bin")
+        pem_path.write_bytes(key_pem)
         sig_path.write_bytes(signature)
-        result = openssl(["dgst", f"-{digest}", "-verify", str(key_path), "-signature", str(sig_path), *options],
+        result = openssl(["dgst", f"-{digest}", "-verify", str(pem_path), "-signature", str(sig_path), *options],
                          signed.encode("utf-8"))
     if result.returncode != 0:
         raise Rejected("SIGNATURE_MISMATCH")
-    bound_financial_fields(root, profile, signed)
-    return {"status": "SIGNATURE_MATCH_PROFILE", "profile": profile["kind"],
-            "financial_fields_match": True, "official_cep_validated": False}
+    bound_financial_fields(root, profile, signed, raw_declared)
+    result = {"status": "SIGNATURE_MATCH_PROFILE", "profile": profile["kind"],
+              "financial_fields_match": True, "official_cep_validated": False}
+    if profile["version"] == 3:
+        # A pinned bare key proves which key signed, not who holds it or whether it was valid then.
+        result["key_source"] = key_source
+        result["unbound_attributes_ignored"] = len(profile["unbound"])
+    return result
 
 
 def main(argv=None):
@@ -258,7 +350,9 @@ def main(argv=None):
     actions.add_parser("inspect", help="Check XML intake and candidate fields").add_argument("xml")
     verify_args = actions.add_parser("verify", help="Check a pinned, explicit embedded-byte profile")
     verify_args.add_argument("xml")
-    verify_args.add_argument("--certificate", required=True)
+    key_args = verify_args.add_mutually_exclusive_group(required=True)
+    key_args.add_argument("--certificate")
+    key_args.add_argument("--public-key", help="Version 3 profiles with a pinned key instead of a certificate")
     verify_args.add_argument("--profile", required=True)
     verify_args.add_argument("--at", help="Independently selected certificate check time in UTC, e.g. 2026-12-20T12:00:00Z")
     args = parser.parse_args(argv)
@@ -267,13 +361,14 @@ def main(argv=None):
         if args.action == "inspect":
             result = inspect(root)
         else:
-            at = datetime.now(timezone.utc)
+            at = None
             if args.at:
                 try:
                     at = datetime.strptime(args.at, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
                 except ValueError:
                     raise Rejected("INVALID_UTC_TIME") from None
-            result = verify(root, args.certificate, load_profile(args.profile), at)
+            source = "certificate" if args.certificate else "public-key"
+            result = verify(root, args.certificate or args.public_key, source, load_profile(args.profile), at)
     except (Rejected, OSError, RuntimeError) as error:
         print(json.dumps({"status": "REJECTED", "reason": str(error) if isinstance(error, Rejected) else "LOCAL_IO"}))
         return 1
