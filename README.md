@@ -1,30 +1,66 @@
-# <img src="design/logos/pow-app-icon.svg" alt="" width="44" align="top"> Proof of Wire
+<p align="center">
+  <a href="https://proof-of-wire.vercel.app/"><img src="web/public/share.png" width="820" alt="Proof of Wire. The bank already signed it, Stellar checks it. A SPEI receipt with five checks marked, signed by the bank, sends 300 USDC from the seller to the buyer."></a>
+</p>
 
-**The bank already signed it. Stellar checks it.**
+<p align="center">
+  <a href="https://github.com/umutdelek1/proof-of-wire/actions/workflows/ci.yml"><img src="https://github.com/umutdelek1/proof-of-wire/actions/workflows/ci.yml/badge.svg" alt="ci"></a>
+  <a href="https://github.com/umutdelek1/proof-of-wire/actions/workflows/testnet.yml"><img src="https://github.com/umutdelek1/proof-of-wire/actions/workflows/testnet.yml/badge.svg" alt="testnet"></a>
+  <a href="https://github.com/umutdelek1/proof-of-wire/actions/workflows/pages.yml"><img src="https://github.com/umutdelek1/proof-of-wire/actions/workflows/pages.yml/badge.svg" alt="web"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="license: MIT"></a>
+  <a href="#deployed-on-stellar-testnet"><img src="https://img.shields.io/badge/Stellar-testnet%20only-ffd60a.svg" alt="Stellar testnet only"></a>
+  <a href="#honest-limits"><img src="https://img.shields.io/badge/audit-not%20yet-lightgrey.svg" alt="audit: not yet"></a>
+</p>
 
-[![ci](https://github.com/umutdelek1/proof-of-wire/actions/workflows/ci.yml/badge.svg)](https://github.com/umutdelek1/proof-of-wire/actions/workflows/ci.yml)
-[![testnet](https://github.com/umutdelek1/proof-of-wire/actions/workflows/testnet.yml/badge.svg)](https://github.com/umutdelek1/proof-of-wire/actions/workflows/testnet.yml)
-[![web](https://github.com/umutdelek1/proof-of-wire/actions/workflows/pages.yml/badge.svg)](https://github.com/umutdelek1/proof-of-wire/actions/workflows/pages.yml)
+<p align="center">
+  <a href="https://proof-of-wire.vercel.app/"><b>Live demo</b></a> ·
+  <a href="https://proof-of-wire.vercel.app/#/proof-center">Proof Center</a> ·
+  <a href="deploy/TESTNET.md">Testnet transactions</a> ·
+  <a href="docs/ARCHITECTURE.md">Architecture</a> ·
+  <a href="SECURITY.md">Security</a>
+</p>
+
+---
+
+# Proof of Wire
 
 **Resolve disputed USDC trades with bank-signed payment records.** PoW Escrow lets P2P marketplaces
 resolve bank-transfer disputes on Stellar. It checks signed payment records for Mexico's SPEI and the
 UK's Faster Payments. The public demo uses synthetic bank keys and test assets.
 
-| | |
-|---|---|
-| **Live demo** | [Open the demo](https://proof-of-wire.vercel.app/) and select **Watch a dispute**. Finish at **View public receipt**. Runs on testnet without a wallet. [GitHub Pages mirror](https://umutdelek1.github.io/proof-of-wire/) |
-| **Verifiable results** | [Proof Center](https://proof-of-wire.vercel.app/#/proof-center), [recorded testnet transactions](deploy/TESTNET.md) and [browser test runs](https://github.com/umutdelek1/proof-of-wire/actions/workflows/pages.yml) |
-| **Problem** | When a P2P buyer and seller disagree about a bank transfer, the platform needs evidence it can verify |
-| **For** | People trading USDC for pesos or pounds and the P2P marketplaces and escrow services that serve them |
-| **What we built** | PoW Escrow is the main product. PoW Engine verifies signatures for Escrow, the independent Trustless Work adapter and PoW Mint, a second use for the same verification engine |
-| **Stellar tools** | Soroban contracts, Stellar Asset Contract, contract auth and events, Stellar SDK, Stellar CLI, Stellar Wallets Kit ([details](#how-it-uses-stellar)) |
-| **Run it** | `cargo test --release` for the contracts, `cd web && npm ci --ignore-scripts && npm run dev` for the site ([details](#run-it)) |
-| **Status** | Stellar testnet only. A professional audit is pending |
-| **Hackathon** | Rise In **Build Your Bridge**, track **Payments & Remittances** |
-| **Team** | [Umut Delek](https://github.com/umutdelek1) |
-| **License** | [MIT](LICENSE) |
+When buyer and seller agree, no bank data goes on-chain. When the seller disputes, the buyer hands the contract the
+record the bank already signed, and the contract checks the signature, the accounts, the amount and the order before it
+moves the USDC.
 
-[![The demo shows a verified bank receipt and the resulting escrow release](docs/home.jpg)](https://proof-of-wire.vercel.app/)
+## What it does
+
+| Part | What it does |
+|---|---|
+| **PoW Escrow** | Holds the seller's USDC and both bonds. A dispute is settled by the bank-signed record, not by staff |
+| **PoW Engine** | Keeps the registry of bank keys, checks that a registered key signed these exact bytes in five schemes, and marks each document as used, once per app |
+| **RSA verifier** | RSA-2048 in C without libraries, 9.5 KB of WASM, because Stellar has no native RSA |
+| **PoW Mint** | A peso token minted only against a signed deposit receipt. A late redemption is paid from the issuer's USDC bond |
+| **Trustless Work adapter** | Puts the same check in the approve, release and dispute roles of a Trustless Work escrow, whose contract is unchanged |
+| **Web app** | The guided demo, public receipts and the Proof Center, in English and Spanish, with no backend |
+
+## At a glance
+
+- **Live demo:** [Open the demo](https://proof-of-wire.vercel.app/) and select **Watch a dispute**. Finish at **View public receipt**. Runs on testnet without a wallet. [GitHub Pages mirror](https://umutdelek1.github.io/proof-of-wire/)
+- **Verifiable results:** [Proof Center](https://proof-of-wire.vercel.app/#/proof-center), [recorded testnet transactions](deploy/TESTNET.md) and [browser test runs](https://github.com/umutdelek1/proof-of-wire/actions/workflows/pages.yml)
+- **Problem:** When a P2P buyer and seller disagree about a bank transfer, the platform needs evidence it can verify
+- **For:** People trading USDC for pesos or pounds and the P2P marketplaces and escrow services that serve them
+- **What we built:** PoW Escrow is the main product. PoW Engine verifies signatures for Escrow, the independent Trustless Work adapter and PoW Mint, a second use for the same verification engine
+- **Stellar tools:** Soroban contracts, Stellar Asset Contract, contract auth and events, Stellar SDK, Stellar CLI, Stellar Wallets Kit ([details](#how-it-uses-stellar))
+- **Run it:** `cargo test --release` for the contracts, `cd web && npm ci --ignore-scripts && npm run dev` for the site ([details](#run-it))
+- **Status:** Stellar testnet only. A professional audit is pending
+- **Hackathon:** Rise In **Build Your Bridge**, track **Payments & Remittances**
+- **Team:** [Umut Delek](https://github.com/umutdelek1)
+- **License:** [MIT](LICENSE)
+
+Two disputes on testnet, as the live site shows them:
+
+| A forged receipt: refused, the seller is refunded | The receipt the bank signed: verified, the buyer is paid |
+|---|---|
+| [![Order 3: every fact is right, but the last check, signed by the bank, fails with BadSignature](docs/forged.jpg)](https://proof-of-wire.vercel.app/#/recorded/3) | [![Order 2: all eight checks pass and the USDC goes to the buyer](docs/proven.jpg)](https://proof-of-wire.vercel.app/#/order/2) |
 
 **Contents:** [Where to look first](#where-to-look-first) · [Problem](#the-problem) · [How it works](#how-it-works) ·
 [Who could cheat](#who-could-cheat-and-what-stops-them) · [Try it](#try-it-in-two-minutes) · [Stellar](#how-it-uses-stellar) ·
@@ -151,12 +187,6 @@ issuer's USDC bond, and an account's first default halts minting.
 This limits what a minting key can do. In 2026, a [compromised Resolv key](https://www.halborn.com/blog/post/explained-the-resolv-hack-march-2026)
 and a [compromised StablR signer](https://www.theblock.co/news/regulation/2026-05-24-stablrs-eurr-and-usdr-depeg-after-attacker-mints-13-5-million-in-unbacked-tokens-through-multisig-exploit-402429)
 led to unbacked issuance.
-
-Two disputes on testnet, as the live site shows them:
-
-| A forged receipt: refused, the seller is refunded | The receipt the bank signed: verified, the buyer is paid |
-|---|---|
-| [![Order 3: every fact is right, but the last check, signed by the bank, fails with BadSignature](docs/forged.jpg)](https://proof-of-wire.vercel.app/#/recorded/3) | [![Order 2: all eight checks pass and the USDC goes to the buyer](docs/proven.jpg)](https://proof-of-wire.vercel.app/#/order/2) |
 
 ### What is different here
 
