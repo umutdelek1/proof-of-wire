@@ -275,10 +275,8 @@ def public_key(filename, profile):
     serial = profile["key"]["serial"]
     if profile["serial_format"] == "hex":
         serial = serial.lower().lstrip("0") or "0"
-    pem = openssl(["pkey", "-pubin", "-inform", "DER", "-outform", "PEM"], der.stdout)
-    if pem.returncode != 0:
-        raise Rejected("INVALID_PUBLIC_KEY")
-    return serial, pem.stdout
+    # Rebuild the PEM from the pinned DER here: binary data never goes to OpenSSL on stdin.
+    return serial, b"-----BEGIN PUBLIC KEY-----\n" + base64.encodebytes(der.stdout) + b"-----END PUBLIC KEY-----\n"
 
 
 def verify(root, key_path, key_source, profile, at):
