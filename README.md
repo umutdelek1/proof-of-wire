@@ -13,7 +13,7 @@ UK's Faster Payments. The public demo uses synthetic bank keys and test assets.
 | | |
 |---|---|
 | **Live demo** | [Open the demo](https://proof-of-wire.vercel.app/) and select **Watch a dispute**. Finish at **View public receipt**. Runs on testnet without a wallet. [GitHub Pages mirror](https://umutdelek1.github.io/proof-of-wire/) |
-| **Verifiable results** | [Recorded testnet transactions](deploy/TESTNET.md) and [browser test runs](https://github.com/umutdelek1/proof-of-wire/actions/workflows/pages.yml) |
+| **Verifiable results** | [Proof Center](https://proof-of-wire.vercel.app/#/proof-center), [recorded testnet transactions](deploy/TESTNET.md) and [browser test runs](https://github.com/umutdelek1/proof-of-wire/actions/workflows/pages.yml) |
 | **Problem** | When a P2P buyer and seller disagree about a bank transfer, the platform needs evidence it can verify |
 | **For** | People trading USDC for pesos or pounds and the P2P marketplaces and escrow services that serve them |
 | **What we built** | PoW Escrow is the main product. PoW Engine verifies signatures for Escrow, the independent Trustless Work adapter and PoW Mint, a second use for the same verification engine |
@@ -201,7 +201,10 @@ to the escrow contract on Stellar Expert. The home page also lets you compare fo
    reuse a receipt or take the bond. All four are refused.
 4. **Engine:** verify one document for each of five signature schemes, then the same document with one bit flipped.
 5. **Share a receipt:** open **View public receipt** from a settled order or [recorded order 2](https://proof-of-wire.vercel.app/#/recorded/2).
-   The link identifies its testnet deployment and order. A separate browser reads the settlement and proof status from the contract.
+   The link identifies its testnet deployment and order. It can also carry a settlement transaction hash. A fresh browser reads the escrow decision and proof marker from the contract and checks token delivery separately.
+   The public receipt verifies a transfer when one matching transfer precedes one closing event for the order in the same successful Stellar operation. Multiple closing events, ambiguous transfers, and pooled V1 debt or withdrawal events leave delivery unverified. If the RPC has no transaction history, the receipt keeps delivery unverified and offers the referenced transaction on Stellar Expert for inspection.
+
+The [Proof Center](https://proof-of-wire.vercel.app/#/proof-center) links public receipts and Stellar Explorer transactions for the recorded examples. The accepted receipt, refusal, and eventual transfer can be checked separately. The live walkthrough can be replayed with **Watch a dispute**, using synthetic bank records and testnet tokens. To run the same walkthrough in Playwright, use `npm run build` followed by `npm run e2e -- --grep "Watch a dispute"` from `web/`.
 6. **Who adds the bank's key:** on the [Engine page](https://proof-of-wire.vercel.app/#/engine/keys), the key registry read
    live from the contract: who can add a key, who can revoke one, and that the forger's key is not in it.
 
@@ -347,6 +350,8 @@ cd web && npm run e2e            # browser tests on testnet, about 13 minutes
 ```
 
 To deploy your own copy to testnet, see [`deploy/README.md`](deploy/README.md).
+
+For offline CEP intake and signature interoperability checks, see the [local CEP harness](docs/CEP-LOCAL.md). Its test vectors are synthetic.
 
 | If this happens | Do this |
 |---|---|

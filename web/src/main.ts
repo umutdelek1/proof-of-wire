@@ -28,7 +28,7 @@ import { newOrder } from './views/new.ts';
 import { order } from './views/order.ts';
 import { enterHome } from './views/proof.ts';
 import { enterRegistry } from './views/registry.ts';
-import { enterRecorded, recordedOrder } from './views/recorded.ts';
+import { enterRecorded, proofCenter, recordedOrder } from './views/recorded.ts';
 import { connect, disconnect, wallet } from './wallet.ts';
 import { lang, t } from './i18n.ts';
 
@@ -45,6 +45,7 @@ function view() {
   if (page === 'order') return order(id);
   if (page === 'receipt') return publicReceipt(location.hash);
   if (page === 'recorded') return recordedOrder(id);
+  if (page === 'proof-center') return proofCenter();
   if (page === 'mint') return mintView();
   if (page === 'engine') return engineView();
   return home();

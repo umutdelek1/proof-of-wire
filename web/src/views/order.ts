@@ -1,6 +1,7 @@
 import { html, type TemplateResult } from 'lit-html';
 import { keyed } from 'lit-html/directives/keyed.js';
 import { isWallet, now } from '../chain.ts';
+import { isTransactionHash } from '../delivery.ts';
 import { dismiss, line, pilot, stop, total } from '../pilot.ts';
 import { EXPLORER, KNOWN_USDC, RAILS, WINDOW, deployment } from '../config.ts';
 import { feedback, job, run } from '../job.ts';
@@ -93,16 +94,16 @@ function panel(o: Order): Panel {
         ${o.verdicts.length ? '' : button('secondary', t('Try a forged signature'), () => run(t('Trying the forged signature'), () => tryProof(o, true)), { disabled: off })}`,
     };
   }
-  const proofTx = o.txs.find((tx) => tx.fn === 'prove' && !tx.inferred && /^[a-f0-9]{64}$/.test(tx.hash));
-  const again = html`<a class="pow-btn pow-btn--primary as-button" href=${publicReceiptHref(o.id, o.escrow)}>${t('View public receipt')}</a>
+  const settlementTx = o.txs.findLast((tx) => ['prove', 'confirm', 'finalize', 'refund'].includes(tx.fn) && !tx.inferred && isTransactionHash(tx.hash));
+  const again = html`<a class="pow-btn pow-btn--primary as-button" href=${publicReceiptHref(o.id, o.escrow, settlementTx?.hash)}>${t('View public receipt')}</a>
     <a class="open" href="#/new">${t('Open another order')}</a>
-    ${proofTx ? link(`${EXPLORER}/tx/${proofTx.hash}`, t('View proof transaction')) : ''}`;
+    ${settlementTx?.fn === 'prove' ? link(`${EXPLORER}/tx/${settlementTx.hash}`, t('View proof transaction')) : ''}`;
   if (c.status === 'Released') return {
     title: t('Released to the buyer'), actions: again,
-    text: o.verdicts.some((v) => v.ok) ? t('The bank’s signature checked out. The buyer got {usdc}, their bond and the seller’s {bond} bond.', { usdc, bond: bondS })
-      : t('The buyer got {usdc} and their bond. The bank document never went on-chain.', { usdc }),
+    text: o.verdicts.some((v) => v.ok) ? t('The signed receipt was accepted. Open the public receipt to check token delivery.')
+      : t('Escrow awarded the funds to the buyer. Open the public receipt to check token delivery.'),
   };
-  return { title: t('Refunded to the seller'), actions: again, text: t('No valid receipt in time. The seller got {usdc} back plus the buyer’s {bond} bond.', { usdc, bond: bondB }) };
+  return { title: t('Refunded to the seller'), actions: again, text: t('Escrow awarded the refund to the seller. Open the public receipt to check token delivery.') };
 }
 
 /** Before paying: does this order really pay out for the account the seller gave? */
@@ -137,7 +138,7 @@ export function order(id: string | undefined) {
             ${p.actions ? html`<div class="row">${p.actions}</div>` : ''}
             ${feedback()}
           </section>
-          ${track(o.usdc, o.chain.status === 'Released' ? 'buyer' : o.chain.status === 'Refunded' ? 'seller' : 'none', last && o.payment ? checklist(o.rail, o.payment, last).length : 0)}</div>
+          ${terminal(o) ? '' : track(o.usdc, 'none', last && o.payment ? checklist(o.rail, o.payment, last).length : 0)}</div>
         ${o.payment ? keyed(o.verdicts.length, receipt({ issuer: R.issuer, doc: R.doc, code: R.code, scheme: R.scheme, docHash: o.payment.hash, stamp: stamp(last),
           marks: last && checklist(o.rail, o.payment, last) }))
           : html`<p class="blank">${t('The bank’s receipt appears here')}</p>`}

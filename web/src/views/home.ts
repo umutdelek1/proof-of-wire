@@ -35,7 +35,7 @@ export function home() {
     </div>
     ${state.orders.length ? html`<section><h2 class="heading">${t('Your orders')}</h2><ul class="ledger">${state.orders.map((o) =>
       entry({ ...o, href: `#/order/${o.id}`, status: o.chain.status, foot: t(terminal(o) ? 'Order {id}' : 'Order {id}, in progress', { id: o.id }) }))}</ul></section>` : ''}
-    <section><h2 class="display-l">${t('Already settled on testnet')}</h2>
+    <section><div class="row between"><h2 class="display-l">${t('Already settled on testnet')}</h2><a class="open" href="#/proof-center">${t('Proof Center')}</a></div>
       <ul class="ledger">${recorded.map((r) => entry({ ...r, href: `#/recorded/${r.id}`, foot: t(r.title) }))}</ul></section>
     <section class="split5"><div><h2 class="display-l">${t('One verification engine for escrow and mint')}</h2>
         <div class="row"><a class="pow-btn pow-btn--secondary as-button" href="#/engine">${t('Verify sample signatures')}</a>

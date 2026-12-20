@@ -86,9 +86,9 @@ export const es: Record<string, string> = {
   'Show the receipt the bank signed, or try a forged one first.': 'Muestra el comprobante que firmó el banco, o prueba antes con uno falso.',
   'Prove payment': 'Probar el pago', 'Checking the bank’s signature on testnet': 'Verificando la firma del banco en testnet', 'Try a forged signature': 'Probar una firma falsa', 'Trying the forged signature': 'Probando la firma falsa',
   'Open another order': 'Abrir otra orden', 'Released to the buyer': 'Liberado al comprador', 'Refunded to the seller': 'Reembolsado al vendedor',
-  'The bank’s signature checked out. The buyer got {usdc}, their bond and the seller’s {bond} bond.': 'La firma del banco es válida. El comprador recibió {usdc}, su garantía y la garantía de {bond} del vendedor.',
-  'The buyer got {usdc} and their bond. The bank document never went on-chain.': 'El comprador recibió {usdc} y su garantía. El documento del banco nunca llegó a la cadena.',
-  'No valid receipt in time. The seller got {usdc} back plus the buyer’s {bond} bond.': 'Sin comprobante válido a tiempo. El vendedor recuperó {usdc} más la garantía de {bond} del comprador.',
+  'The signed receipt was accepted. Open the public receipt to check token delivery.': 'Se aceptó el comprobante firmado. Abre el comprobante público para verificar la entrega de los tokens.',
+  'Escrow awarded the funds to the buyer. Open the public receipt to check token delivery.': 'El contrato adjudicó los fondos al comprador. Abre el comprobante público para verificar la entrega de los tokens.',
+  'Escrow awarded the refund to the seller. Open the public receipt to check token delivery.': 'El contrato adjudicó el reembolso al vendedor. Abre el comprobante público para verificar la entrega de los tokens.',
   'Pay to {account}. The contract confirms this is the account it will accept.': 'Paga a {account}. El contrato confirma que es la cuenta que va a aceptar.', 'Do not pay to {account}': 'No pagues a {account}',
   'A real receipt for this account would prove nothing here': 'Un comprobante real de esta cuenta no probaría nada aquí', 'Ask about the seller’s account': 'Preguntar por la cuenta del vendedor', 'Ask about a different account': 'Preguntar por otra cuenta', 'Asking the contract': 'Preguntando al contrato',
   'The bank’s receipt appears here': 'Aquí aparece el comprobante del banco', 'Transactions': 'Transacciones', 'Transactions of this order': 'Transacciones de esta orden', 'Call': 'Llamada', 'Transaction': 'Transacción',
@@ -98,7 +98,15 @@ export const es: Record<string, string> = {
 
   // an order opened from a link
   'Share this order': 'Compartir esta orden', 'Link copied': 'Enlace copiado', 'The contract has no order with this number.': 'El contrato no tiene ninguna orden con este número.', 'Nobody yet': 'Nadie todavía',
-  'Released to the buyer, proven': 'Liberado al comprador, con prueba', 'The contract checked the bank’s signature on the receipt and released the order.': 'El contrato verificó la firma del banco en el comprobante y liberó la orden.',
+  'Released to the buyer, proven': 'Liberado al comprador, con prueba', 'The contract accepted the signed receipt and awarded the order to the buyer.': 'El contrato aceptó el comprobante firmado y adjudicó los fondos al comprador.',
+  'Token delivery': 'Entrega de tokens', 'Checking token delivery…': 'Verificando la entrega de los tokens…',
+  'Token delivery could not be verified for this order.': 'No se pudo verificar la entrega de los tokens de esta orden.',
+  'Token transfer verified on Stellar.': 'Transferencia de tokens verificada en Stellar.',
+  'Inspect token transfer': 'Consultar la transferencia de tokens', 'Inspect settlement transaction': 'Consultar la transacción de liquidación',
+  'Inspect referenced transaction': 'Consultar la transacción indicada',
+  'Transaction history is unavailable from this Stellar RPC.': 'Este RPC de Stellar no tiene disponible el historial de la transacción.',
+  'Proof Center': 'Centro de pruebas', 'Testnet run report': 'Informe de ejecución en testnet', 'Browser test runs': 'Pruebas en el navegador',
+  'These examples use synthetic bank records and Stellar testnet tokens. Open a public receipt to check the escrow decision and the token transfer separately.': 'Estos ejemplos usan comprobantes bancarios sintéticos y tokens de la red de pruebas de Stellar. Abre un comprobante público para consultar por separado la decisión del contrato y la transferencia de tokens.',
   'Nobody had to prove anything for this release.': 'Esta orden se liberó sin una prueba de pago.', 'The buyer showed no valid receipt in time.': 'El comprador no mostró un comprobante válido a tiempo.',
   'The buyer never claimed the USDC.': 'El comprador nunca reclamó los USDC.', 'In dispute': 'En disputa', 'The buyer must show the bank’s receipt by {time}.': 'El comprador debe mostrar el comprobante del banco antes de las {time}.',
   'The buyer says they paid': 'El comprador dice que pagó', 'The seller can still challenge.': 'El vendedor todavía puede impugnar.', 'In progress': 'En curso', 'The contract holds the USDC.': 'El contrato retiene los USDC.',
@@ -131,7 +139,7 @@ export const es: Record<string, string> = {
   'The seller locks 300.00 USDC in the contract.': 'El vendedor bloquea 300.00 USDC en el contrato.', 'The buyer posts a bond and takes the order.': 'El comprador deposita una garantía y toma la orden.',
   'The buyer pays 1,500.00 pesos by bank, and the bank signs a receipt.': 'El comprador paga 1,500.00 pesos por banco, y el banco firma un comprobante.', 'The buyer claims. Only the receipt’s fingerprint goes on-chain.': 'El comprador reclama. Solo la huella del comprobante llega a la cadena.',
   'The seller says the money never came, and disputes.': 'El vendedor dice que el dinero nunca llegó, e impugna.', 'The buyer tries a forged receipt first. The contract asks whose signature it is.': 'El comprador prueba primero con un comprobante falso. El contrato pregunta de quién es la firma.',
-  'Now the receipt the bank really signed.': 'Ahora, el comprobante que el banco sí firmó.', 'The contract paid the buyer. No arbiter took part, and every step is a transaction you can open below.': 'El contrato pagó al comprador. No intervino ningún árbitro, y cada paso es una transacción que puedes abrir abajo.',
+  'Now the receipt the bank really signed.': 'Ahora, el comprobante que el banco sí firmó.', 'The contract accepted the proof. Open the public receipt to check token delivery.': 'El contrato aceptó la prueba. Abre el comprobante público para verificar la entrega de los tokens.',
 
   // mint
   'A peso stablecoin its admin key cannot print': 'Una stablecoin de pesos que su administrador no puede imprimir', 'wMXN is minted only against a bank-signed receipt of a deposit.': 'wMXN se emite solo contra un comprobante de depósito firmado por el banco.',
