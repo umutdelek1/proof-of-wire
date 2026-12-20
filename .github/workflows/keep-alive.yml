@@ -1,0 +1,31 @@
+name: keep-alive
+
+# Every week: extend the rent of each recorded testnet contract instance and WASM code entry that
+# has fewer than about 14 days left, including the two token contracts that `deploy/run.mjs` does
+# not extend. A throwaway friendbot account pays. It deploys nothing and needs no secret.
+on:
+  schedule:
+    - cron: "23 5 * * 1" # Mondays 08:23 in Istanbul
+  workflow_dispatch:
+  push:
+    branches-ignore: [main]
+    paths: [".github/workflows/keep-alive.yml", "tools/keep-alive.mjs"]
+
+permissions:
+  contents: read
+
+jobs:
+  rent:
+    name: Extend testnet rent
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: deploy/package-lock.json
+      - run: npm ci --prefix deploy --ignore-scripts
+      # A branch push only reads the TTLs. The schedule and a manual run extend what is low.
+      - run: node tools/keep-alive.mjs ${{ github.event_name == 'push' && '--dry-run' || '' }}
