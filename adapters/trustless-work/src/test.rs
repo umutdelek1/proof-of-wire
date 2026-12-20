@@ -301,6 +301,39 @@ fn synthetic_cep_interop() {
 }
 
 #[test]
+#[ignore = "requires the pinned Trustless Work WASM and a private file written by cep_private_check.py"]
+fn private_real_cep_bytes() {
+    // Real documents carry personal data: the assertions name the check, never the values.
+    assert!(std::env::var_os("TW_WASM").is_some());
+    let j = std::fs::read_to_string(std::env::var_os("POW_CEP_PRIVATE").expect("set POW_CEP_PRIVATE")).unwrap();
+    let w = started();
+    let part = |from, key| Bytes::from_slice(&w.env, &hex(&jstr(&j, from, key)));
+    let scope = pow_engine::SpeiKeyScope { bank_code: jstr(&j, 0, "bank_code").parse().unwrap(), valid_from: 0, valid_until: u64::MAX };
+    let key = w.engine.propose_spei_key(&Symbol::new(&w.env, "MX_CEP"), &part(0, "n"), &part(0, "r2"), &scope);
+    let (mut from, mut seen) = (0, 0);
+    while let Some(i) = j[from..].find("\"message\"") {
+        from += i;
+        let at = |key| jstr(&j, from, key);
+        let (msg, signature) = (part(from, "message"), part(from, "signature"));
+        let parsed = cep::Parsed::new(&msg).ok().expect("parser accepts the real layout");
+        assert!(parsed.payer() == hex(&at("payer")).as_slice(), "payer field");
+        assert!(parsed.beneficiary() == hex(&at("payee")).as_slice(), "payee field");
+        assert!(parsed.concept() == hex(&at("concept")).as_slice(), "concept field");
+        assert!(parsed.minor() == Ok(at("minor").parse::<i128>().unwrap()), "amount");
+        assert!(parsed.time() == Ok(at("payment_time").parse::<u64>().unwrap()), "payment time");
+        let proof = w.engine.try_verify(&key, &msg, &signature).ok().expect("RS512 signature").unwrap();
+        assert!(proof.doc_hash == BytesN::from_array(&w.env, &hex(&at("sha256")).try_into().unwrap()), "document hash");
+        assert!(w.engine.try_verify_spei(&key, &msg, &signature).is_ok() == (at("scope") == "in"), "bank scope");
+        let mut changed = msg.clone();
+        changed.set(2, if msg.get(2) == Some(b'1') { b'2' } else { b'1' });
+        assert!(w.engine.try_verify(&key, &changed, &signature).is_err(), "changed byte rejected");
+        seen += 1;
+        from += 1;
+    }
+    assert!(seen > 0 && seen == jstr(&j, 0, "count").parse::<usize>().unwrap(), "record count");
+}
+
+#[test]
 fn t01_the_banks_receipt_releases_the_escrow_and_nobody_signs() {
     let w = started();
     let r = w.ready().unwrap();

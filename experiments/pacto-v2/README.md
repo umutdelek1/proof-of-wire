@@ -1,6 +1,6 @@
 # PoW and Pacto compatibility canary
 
-This lab uses the existing PoW adapter, synthetic documents and a local Soroban host. It does not deploy an adapter or change the Pacto application. The V2 digest and reservation policy are executable models. The canary still uses the deployed adapter's V1 terms ABI. Nothing here has run on testnet, used a real CEP or been audited.
+This lab uses the existing PoW adapter, synthetic documents and a local Soroban host. It does not deploy an adapter or change the Pacto application. The V2 digest and reservation policy are executable models. The canary still uses the deployed adapter's V1 terms ABI. Nothing here has run on testnet or been audited. Real CEPs were only checked offline, on a local host.
 
 ## Pinned upstream
 
@@ -95,7 +95,20 @@ Hybrid confirm-or-prove is the main V2 experience. The buyer always has the proo
 
 [`cep_interop.py`](cep_interop.py) signs one synthetic record from `vectors/tw_cases.json` with the demo bank key, writes it as an XML file and verifies it with the local tool [`tools/cep_local.py`](../../tools/cep_local.py). The six displayed fields (payer, payee, concept, amount, date and time) must match the signed fields. It then gives the same signed bytes and signature to the Soroban engine and the adapter on the pinned WASM. The engine must return the same SHA-256 and parse the same payer, payee, concept, amount in minor units and payment time. The adapter must accept the proof and pay once on retry. Changing only the XML amount must make the local tool fail with `FINANCIAL_FIELDS_MISMATCH` while the contract still accepts the untouched signed bytes. The local intake check is therefore required before a document is submitted.
 
-The record and key are synthetic. The time check assumes the fixed UTC-06:00 offset the parser uses today. Real CEP compatibility stays an open acceptance criterion.
+The record and key are synthetic. The time check assumes the fixed UTC-06:00 offset the parser uses today.
+
+## Real CEP bytes
+
+[`docs/CEP-LOCAL.md`](../../docs/CEP-LOCAL.md#what-public-real-ceps-establish) records what 14 public real CEPs establish: the signed bytes, the `RS512` scheme, the 43-field layout and the recovered issuer key. [`cep_private_check.py`](cep_private_check.py) runs such documents through the same engine and adapter parser on a local Soroban host. It derives the expected fields from the signed string, writes a temporary fixture and prints counts only; the Rust test names a failed check without its value.
+
+| Check on the 14 documents | Result |
+|---|---|
+| Engine `RS512` signature with the recovered key | 14 pass. One changed byte fails in each. |
+| Adapter parser: payer, payee, concept, amount, time | 14 pass, including 2 amounts with one decimal digit. |
+| Engine bank scope (`723`) | 12 pass. The 2 without a payee CLABE are refused. |
+| Same run with the V1 two-decimal amount rule | Fails on the amount. |
+
+Real bank receipts drop a trailing zero in the cents (`1234.5`), so this adapter parser accepts one or two decimal digits. The deployed V1 escrow keeps its two-decimal rule. The issuer key comes from the signatures, not from a certificate: its holder, validity, revocation and the official validator outcome remain open, as do whole-peso amounts and other receiving institutions. Nothing here makes the real-funds pilot ready.
 
 ## Delivery evidence after RPC retention
 
@@ -121,11 +134,11 @@ cargo test --locked
 Build upstream Trustless Work at [`ec4182547a0258d4f81694fa596ab90c11a06bd0`](https://github.com/Trustless-Work/trustlesswork-smart-contract-stellar/tree/ec4182547a0258d4f81694fa596ab90c11a06bd0) with `stellar contract build --package escrow`. In the PoW repository root set `TW_WASM` to the absolute path of the resulting `escrow.wasm`, then run:
 
 ```powershell
-cargo test --locked --release -p pow_trustless_work -- --include-ignored --skip synthetic_cep_interop
+cargo test --locked --release -p pow_trustless_work -- --include-ignored --skip synthetic_cep_interop --skip private_real_cep_bytes
 py -3 -I -B experiments/pacto-v2/cep_interop.py
 ```
 
-The first command runs all 28 adapter tests, including the three Pacto canaries. The second needs `openssl` on `PATH` and runs the cross-verifier test. The canary requires upstream WASM and refuses to substitute the stand-in. It checks seller funding, mismatched terms, unauthorized funding, a frozen milestone set, the five endings above, and that the unchanged Pacto mappings fail readiness when the platform role is frozen: buyer as service provider gives `SellerHasNoRole`, and the standard roles (seller approves and releases, platform resolves disputes) give `RolesNotOurs`.
+The first command runs all 29 adapter tests, including the three Pacto canaries and the amount parser. The second needs `openssl` on `PATH` and runs the cross-verifier test. The canary requires upstream WASM and refuses to substitute the stand-in. It checks seller funding, mismatched terms, unauthorized funding, a frozen milestone set, the five endings above, and that the unchanged Pacto mappings fail readiness when the platform role is frozen: buyer as service provider gives `SellerHasNoRole`, and the standard roles (seller approves and releases, platform resolves disputes) give `RolesNotOurs`.
 
 ## CEP and ZK boundary
 
