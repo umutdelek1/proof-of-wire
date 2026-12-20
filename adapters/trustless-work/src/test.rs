@@ -168,6 +168,82 @@ fn started() -> W {
     w
 }
 
+// Test-only platform account. It deliberately exposes no authorization or update route.
+#[soroban_sdk::contract]
+struct FrozenPlatform;
+
+#[soroban_sdk::contractimpl]
+impl FrozenPlatform {
+    pub fn version() -> u32 {
+        1
+    }
+}
+
+#[test]
+#[ignore = "requires the pinned Trustless Work WASM"]
+fn pacto_canary_roles_survive_funding_confirmation_and_dispute() {
+    assert!(std::env::var_os("TW_WASM").is_some(), "run this canary with the pinned Trustless Work WASM");
+    enum Settlement { Confirmation, Proof, SellerDispute, BuyerDispute }
+    use Settlement::*;
+    for settlement in [Confirmation, Proof, SellerDispute, BuyerDispute] {
+        let mut w = fresh();
+        w.platform = w.env.register(FrozenPlatform, ());
+        let conditions = w.escrow();
+        assert_eq!(conditions.roles.service_provider, w.terms.seller);
+        assert_eq!(conditions.roles.receiver, w.terms.buyer);
+        assert_eq!(conditions.roles.platform, w.platform);
+        w.tw.initialize_escrow(&conditions);
+        w.c.accept(w.at());
+        assert_eq!(w.ready(), Err(Error::NotFunded));
+
+        let mut different_terms = conditions.clone();
+        different_terms.amount += 1;
+        assert!(w.tw.try_fund_escrow(&w.terms.seller, &different_terms, &AMT).is_err());
+        w.env.mock_auths(&[]);
+        assert!(w.tw.try_fund_escrow(&w.terms.seller, &conditions, &AMT).is_err());
+        w.env.mock_all_auths();
+        w.tw.fund_escrow(&w.terms.seller, &conditions, &AMT);
+        assert_eq!(w.env.auths()[0].0, w.terms.seller);
+        assert_eq!(w.have(), FUNDED);
+        assert_eq!(w.ready().unwrap().receives, AMT - TW_FEE);
+
+        let mut appended = conditions.clone();
+        appended.milestones.push_back(appended.milestones.first().unwrap());
+        w.env.mock_auths(&[]);
+        assert!(w.tw.try_update_escrow(&w.platform, &appended).is_err());
+        assert_eq!(w.tw.get_escrow().milestones.len(), 1);
+        w.env.mock_all_auths();
+        w.now(T0 + 2100);
+        match settlement {
+            Confirmation => {
+                w.c.confirm(w.at(), &w.terms);
+                assert_eq!(w.env.auths()[0].0, w.terms.seller);
+            }
+            Proof => assert_eq!(w.prove("valid"), Ok(())),
+            SellerDispute | BuyerDispute => {
+                let signer = if matches!(settlement, SellerDispute) { &w.terms.seller } else { &w.terms.buyer };
+                assert!(w.tw.try_dispute_escrow(&w.fee_to).is_err());
+                w.tw.dispute_escrow(signer);
+                assert_eq!(&w.env.auths()[0].0, signer);
+                assert_eq!(w.prove("valid"), Ok(()));
+            }
+        }
+        assert_eq!(w.have(), PAID);
+    }
+}
+
+#[test]
+#[ignore = "requires the pinned Trustless Work WASM"]
+fn pacto_unchanged_service_provider_mapping_is_not_ready() {
+    assert!(std::env::var_os("TW_WASM").is_some(), "run this canary with the pinned Trustless Work WASM");
+    let mut w = fresh();
+    w.platform = w.env.register(FrozenPlatform, ());
+    let mut conditions = w.escrow();
+    conditions.roles.service_provider = w.terms.buyer.clone();
+    w.start(&conditions);
+    assert_eq!(w.ready(), Err(Error::SellerHasNoRole));
+}
+
 #[test]
 fn t01_the_banks_receipt_releases_the_escrow_and_nobody_signs() {
     let w = started();
