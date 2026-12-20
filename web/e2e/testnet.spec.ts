@@ -4,6 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { installFakeVarial } from './fake-varial.ts';
 
 const deployment = JSON.parse(fs.readFileSync(new URL('../../deploy/testnet.json', import.meta.url), 'utf8'));
+const receiptRegistry = JSON.parse(fs.readFileSync(new URL('../../deploy/receipt-deployments.json', import.meta.url), 'utf8'));
 const recordedSettlementTx = (id: number): string => {
   const flow = deployment.flows.find((f: { order_id?: number }) => f.order_id === id);
   const settlement = flow?.steps.findLast((s: { fn: string; ok: boolean; tx?: string }) =>
@@ -277,4 +278,17 @@ test('Anyone can open an order by its number: how it ended is read from the cont
   await expect(page.getByText('Transaction history is unavailable from this Stellar RPC.')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Inspect referenced transaction' })).toHaveAttribute('href', new RegExp(`/tx/${tx}$`));
   await expect(page.getByRole('link', { name: 'Inspect token transfer' })).toHaveCount(0);
+});
+
+test('A previous testnet deployment keeps its receipt and transfer separate from the current order ID', async ({ page }) => {
+  const prior = receiptRegistry.deployments[0];
+  const path = `./#/receipt/testnet/${prior.escrow}/2`;
+  const activeTx = recordedSettlementTx(2);
+  await page.goto(`./#/receipt/testnet/${deployment.contracts.escrow}/2`);
+  await expect(page.getByRole('link', { name: 'Inspect token transfer' })).toHaveAttribute('href', new RegExp(`/tx/${activeTx}$`));
+  await page.goto(`${path}?tx=${activeTx}`);
+  await expect(page.locator('.act')).toContainText('Released to the buyer, proven');
+  await expect(page.getByRole('link', { name: 'Contract on Stellar Expert' })).toHaveAttribute('href', new RegExp(`/contract/${prior.escrow}$`));
+  await expect(page.getByRole('link', { name: 'Inspect token transfer' })).toHaveAttribute('href', new RegExp(`/tx/${prior.settlements['2']}$`));
+  await expect(page.getByRole('link', { name: 'View recorded transactions' })).toHaveCount(0);
 });

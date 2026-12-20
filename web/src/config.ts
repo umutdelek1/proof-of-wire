@@ -1,4 +1,5 @@
 import deployment from '../../deploy/testnet.json';
+import receiptDeployments from '../../deploy/receipt-deployments.json' with { type: 'json' };
 import gbPem from '../../deploy/demo-bank/gb-demo-bank.pem?raw';
 import mxPem from '../../deploy/demo-bank/mx-demo-banxico.pem?raw';
 import roguePem from '../../deploy/demo-bank/rogue-unregistered.pem?raw';
@@ -7,6 +8,10 @@ import { m } from './i18n.ts';
 
 export { deployment };
 export const KNOWN_USDC = deployment.contracts.usdc_sac;
+export function priorReceiptDeployment(escrow: string): { escrow: string; token: string; settlements: Record<string, string> } | undefined {
+  if (receiptDeployments.version !== 1 || receiptDeployments.network !== deployment.network) return;
+  return receiptDeployments.deployments.find((entry) => entry.escrow === escrow);
+}
 export const RPC_URL = deployment.rpc;
 export const HORIZON_URL = 'https://horizon-testnet.stellar.org';
 export const FRIENDBOT_URL = 'https://friendbot.stellar.org';

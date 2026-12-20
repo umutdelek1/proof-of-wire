@@ -117,6 +117,7 @@ export const es: Record<string, string> = {
   'Proof status is unavailable for this order.': 'El estado de la prueba no está disponible para esta orden.',
   'Receipt not found': 'Comprobante no encontrado', 'Open the receipt link from the order summary.': 'Abre el enlace del comprobante desde el resumen de la orden.',
   'Order receipt {id}': 'Comprobante de la orden {id}', 'This receipt points to a different Stellar testnet deployment.': 'Este comprobante corresponde a otro despliegue en la testnet de Stellar.',
+  'The original escrow state is unavailable on Stellar RPC.': 'El estado del contrato original no está disponible en el RPC de Stellar.',
   'Original escrow on Stellar Expert': 'Contrato original de custodia en Stellar Expert', 'Share receipt': 'Compartir comprobante',
   'View public receipt': 'Ver comprobante público', 'View proof transaction': 'Ver transacción de prueba',
   'View recorded transactions': 'Ver transacciones registradas', 'View registered bank keys': 'Ver claves bancarias registradas',

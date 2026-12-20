@@ -46,7 +46,7 @@ More detail: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) (diagrams, data, eve
 | What is new? | In the proof-based dispute path, the escrow checks the bank's signature and the terms of the order | [What is different here](#what-is-different-here) |
 | Does it work with other Stellar projects? | Yes. It already decides escrows on Trustless Work's own contract, on testnet | [The adapter](#it-already-works-with-trustless-work), [its transactions](adapters/trustless-work/TESTNET.md) |
 | Who would pay for it? | Platforms, per dispute solved. Nobody pays today | [The plan](#who-would-pay-for-it) |
-| Is the code tested? | 195 contract tests, 621 of 621 Wycheproof vectors, 21 browser tests | [Evidence](#evidence) |
+| Is the code tested? | 195 contract tests, 621 of 621 Wycheproof vectors, 22 browser tests | [Evidence](#evidence) |
 | What is not real yet? | The banks are simulated. Nothing is audited or on mainnet | [Status](#what-works-today-and-what-comes-next), [limits](#honest-limits) |
 
 ## The problem
@@ -201,7 +201,7 @@ to the escrow contract on Stellar Expert. The home page also lets you compare fo
    reuse a receipt or take the bond. All four are refused.
 4. **Engine:** verify one document for each of five signature schemes, then the same document with one bit flipped.
 5. **Share a receipt:** open **View public receipt** from a settled order or [recorded order 2](https://proof-of-wire.vercel.app/#/recorded/2).
-   The link identifies its testnet deployment and order. It can also carry a settlement transaction hash. A fresh browser reads the escrow decision and proof marker from the contract and checks token delivery separately.
+   The link identifies its testnet deployment and order. It can also carry a settlement transaction hash. A fresh browser reads the escrow decision and proof marker from the original contract on known deployments and checks token delivery separately. When the original state is unavailable, the receipt keeps its Explorer references and leaves delivery unverified.
    The public receipt verifies a transfer when one matching transfer precedes one closing event for the order in the same successful Stellar operation. Multiple closing events, ambiguous transfers, and pooled V1 debt or withdrawal events leave delivery unverified. Stellar RPC keeps about a week of transaction history. For an older transaction the receipt reads the archived copy from the Stellar Expert API and runs the same check on its events. It accepts the copy only if the envelope hashes to the referenced transaction on testnet and the transaction succeeded, and it labels the result as coming from the archive. The archive is trusted for the events it returns, as the RPC is. If neither source has the transaction, delivery stays unverified and the receipt links the transaction on Stellar Expert.
 
 The [Proof Center](https://proof-of-wire.vercel.app/#/proof-center) links public receipts and Stellar Explorer transactions for the recorded examples. The accepted receipt, refusal, and eventual transfer can be checked separately. The live walkthrough can be replayed with **Watch a dispute**, using synthetic bank records and testnet tokens. To run the same walkthrough in Playwright, use `npm run build` followed by `npm run e2e -- --grep "Watch a dispute"` from `web/`.
@@ -251,7 +251,7 @@ because the contract also reads the bank's JSON.
 
 [`deploy/TESTNET.md`](deploy/TESTNET.md) links every transaction of the recorded run: four orders (released
 without a dispute, released after one, refunded after a forged receipt, and a UK dispute) and a full mint cycle. A
-[workflow](.github/workflows/testnet.yml) deploys and replays all of it whenever the contracts change.
+[workflow](.github/workflows/testnet.yml) deploys and replays all of it when dispatched for `main` from GitHub Actions.
 
 ## Evidence
 
@@ -263,7 +263,7 @@ Each claim, and where to check it:
 | **RSA verification:** passed 621 of 621 Google Wycheproof vectors and 13 targeted cases inside the Soroban host | [`verifier/harness`](verifier/harness/src/lib.rs) |
 | It agrees with OpenSSL on valid, forged and badly padded signatures: 20,000 compared, 0 differences | [`tools/compare_openssl.py`](tools/compare_openssl.py); ci runs 3,000 |
 | The tests notice bugs: 26 planted in the latest changes, 26 caught | [`tools/mutants.py`](tools/mutants.py) |
-| **Browser coverage:** 21 browser tests, 11 of them on live testnet. Includes wallet-funded escrow, mint redemption and the Spanish language switch | [`web/e2e`](web/e2e), [21 of 21 passed in the release run](https://github.com/umutdelek1/proof-of-wire/actions/runs/50504413214) |
+| **Browser coverage:** 22 browser tests, 12 of them on live testnet. Includes wallet-funded escrow, mint redemption, historical receipts and the Spanish language switch | [`web/e2e`](web/e2e), [Browser CI](https://github.com/umutdelek1/proof-of-wire/actions/workflows/pages.yml) |
 | **It works on a contract we did not write:** the adapter's 31 tests, and three escrows recorded on testnet, on Trustless Work's own code | [workflow](.github/workflows/trustless-work.yml), [transactions](adapters/trustless-work/TESTNET.md) |
 | Escrow balance conservation, including pending payouts, matched an independent model over 420,000 random calls | `z01` in [`contracts/escrow/src/fuzz.rs`](contracts/escrow/src/fuzz.rs), with `FUZZ=6000` |
 | The mint stays backed by proven deposits and inside its daily cap: 80,000 random calls | `z01` in [`contracts/mint/src/fuzz.rs`](contracts/mint/src/fuzz.rs), with `FUZZ=1000` |

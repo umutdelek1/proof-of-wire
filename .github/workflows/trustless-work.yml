@@ -22,6 +22,20 @@ on:
       - 'Cargo.lock'
       - '.github/workflows/trustless-work.yml'
       - 'vectors/tw_cases.json'
+      - 'experiments/pacto-v2/**'
+      - 'tools/cep_local.py'
+  pull_request:
+    paths:
+      - 'adapters/**'
+      - 'experiments/pacto-v2/**'
+      - 'contracts/engine/**'
+      - 'contracts/reference/**'
+      - 'verifier/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'vectors/tw_cases.json'
+      - 'tools/cep_local.py'
+      - '.github/workflows/trustless-work.yml'
 
 permissions:
   contents: write
@@ -64,11 +78,18 @@ jobs:
         env:
           POW_ENGINE_TEST_WASM: ${{ github.workspace }}/target/wasm32v1-none/release/pow_engine.wasm
           POW_ADAPTER_TEST_WASM: ${{ github.workspace }}/target/wasm32v1-none/release/pow_trustless_work.wasm
-        run: ls -l "$TW_WASM" && cargo test --release --locked -p pow_trustless_work
+        run: |
+          sha256sum "$TW_WASM" "$POW_ENGINE_TEST_WASM" "$POW_ADAPTER_TEST_WASM"
+          cargo test --release --locked -p pow_trustless_work -- --include-ignored --skip synthetic_cep_interop --skip private_real_cep_bytes
+          python3 -I -B experiments/pacto-v2/cep_interop.py
       - uses: actions/setup-node@v4
-        if: github.event_name == 'workflow_dispatch' && inputs.record_testnet
         with:
           node-version: "22"
+      - name: Check Pacto role policy and Rust/TypeScript terms vectors
+        working-directory: experiments/pacto-v2
+        run: |
+          cargo test --locked
+          node --experimental-strip-types --test terms.test.ts trade.test.ts
       - if: github.event_name == 'workflow_dispatch' && inputs.record_testnet
         run: npm ci --prefix deploy
       - name: Three escrows on testnet

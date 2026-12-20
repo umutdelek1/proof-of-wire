@@ -1,6 +1,7 @@
 import base64
 from contextlib import redirect_stderr, redirect_stdout
 import hashlib
+import importlib.util
 import io
 import json
 from pathlib import Path
@@ -150,6 +151,28 @@ class LocalCepTest(unittest.TestCase):
         pinned = {**self.real_profile, "key": {"source": "certificate", "sha256": self.base_profile["certificate_sha256"]}}
         self.assertEqual(self.invoke_real(pinned, key=["--certificate", str(self.cert)]),
                          (0, {**accepted, "key_source": "certificate"}))
+
+    def test_certified_soroban_intake_requires_the_same_signed_layout(self):
+        path = Path(__file__).resolve().parents[1] / "experiments/pacto-v2/cep_private_check.py"
+        spec = importlib.util.spec_from_file_location("cep_private_check", path)
+        runner = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(runner)
+        profile = {**self.real_profile, "key": {"source": "certificate", "sha256": self.base_profile["certificate_sha256"]}}
+        result, _ = self.invoke_real(profile, key=["--certificate", str(self.cert)])
+        self.assertEqual(result, 0)
+        profile_path = self.folder / "real-profile.json"
+        loaded = runner.certified_profile(profile_path, "000")
+        root = runner.cep_local.document(self.folder / "real.xml")
+        entry = runner.record(root, "000")
+        self.assertEqual(bytes.fromhex(entry["message"]), self.real_signed.encode("utf-8"))
+        self.assertEqual(entry["minor"], "123450")
+        root.find("Beneficiario").set("MontoPago", "9999.9")
+        with self.assertRaisesRegex(runner.cep_local.Rejected, "FINANCIAL_FIELDS_MISMATCH"):
+            runner.cep_local.verify(root, str(self.cert), "certificate", loaded, None)
+        profile["display"] = {**profile["display"], "payment_date": {**profile["display"]["payment_date"], "index": 2}}
+        profile_path.write_text(json.dumps(profile), encoding="utf-8")
+        with self.assertRaisesRegex(runner.cep_local.Rejected, "SOROBAN_PROFILE_MISMATCH"):
+            runner.certified_profile(profile_path, "000")
 
     def test_real_layout_rejections(self):
         def attribute(path, name, value):

@@ -1,15 +1,14 @@
 name: keep-alive
 
-# Every week: extend the rent of each recorded testnet contract instance and WASM code entry that
-# has fewer than about 14 days left, including the two token contracts that `deploy/run.mjs` does
-# not extend. A throwaway friendbot account pays. It deploys nothing and needs no secret.
+# Daily: keep the deployment, recorded receipts and Trustless Work demo readable on testnet.
+# A throwaway friendbot account pays. It deploys nothing and needs no secret.
 on:
   schedule:
-    - cron: "23 5 * * 1" # Mondays 08:23 in Istanbul
+    - cron: "23 5 * * *"
   workflow_dispatch:
   push:
     branches-ignore: [main]
-    paths: [".github/workflows/keep-alive.yml", "tools/keep-alive.mjs"]
+    paths: [".github/workflows/keep-alive.yml", "tools/keep-alive.mjs", "deploy/receipt-deployments.json"]
 
 permissions:
   contents: read
