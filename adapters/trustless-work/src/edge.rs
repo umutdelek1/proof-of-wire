@@ -93,6 +93,19 @@ fn proof_can_be_recorded_separately_from_payout() {
     assert_eq!(w.have(), PAID);
 }
 
+#[test]
+fn legacy_retry_checks_closed_before_inconsistent_pending_terms() {
+    let w = started();
+    w.c.confirm(w.at(), &w.terms);
+    assert_eq!(w.c.try_retry_payout(w.at(), &w.terms), Err(Ok(Error::NoPendingProof)));
+    // Model stale pending metadata on an order already closed by Trustless Work.
+    let stale = PendingProof { doc_hash: BytesN::from_array(&w.env, &[0; 32]), terms_hash: w.c.terms_hash(&w.terms),
+        token: w.t.address.clone(), amount: AMT + 1 };
+    w.env.as_contract(&w.c.address, || w.env.storage().persistent().set(&DataKey::Pending(w.at().clone()), &stale));
+    assert_eq!(w.c.try_retry_payout(w.at(), &w.terms), Err(Ok(Error::Closed)));
+    assert_eq!(w.have(), PAID);
+}
+
 /// E5 (known limit): `ready()` does not take the payer's account as input, so it cannot verify
 /// `terms.payer_commit`; a mismatch is caught later by `prove()` with `Error::WrongPayer`.
 #[test]

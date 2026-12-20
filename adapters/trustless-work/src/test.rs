@@ -10,6 +10,8 @@ use std::string::String as Text;
 
 #[path = "edge.rs"]
 mod edge;
+#[path = "funded_test.rs"]
+mod funded_test;
 
 const T0: u64 = 1_797_267_600; // 14 Dec 2026 11:00 Mexico City; the receipt says 11:30
 const UNTIL: u64 = T0 + 3600; // 12:00

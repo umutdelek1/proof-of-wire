@@ -90,6 +90,7 @@ jobs:
         run: |
           cargo test --locked
           node --experimental-strip-types --test terms.test.ts trade.test.ts
+          node --test ../../adapters/trustless-work/testnet-progress.test.mjs
       - if: github.event_name == 'workflow_dispatch' && inputs.record_testnet
         run: npm ci --prefix deploy
       - name: Three escrows on testnet
