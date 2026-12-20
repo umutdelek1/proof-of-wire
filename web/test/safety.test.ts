@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
 import { es } from '../src/es.ts';
-import { ISSUER_TRUST_WARNING, UNVERIFIED_TOKEN_WARNING, createOrderCache, createOrderSyncPolicy, isKnownToken, issuerTrustWarning, parseQueryParams, parseRoute, type SyncableOrder } from '../src/safety.ts';
+import { ISSUER_TRUST_WARNING, UNVERIFIED_TOKEN_WARNING, createOrderCache, createOrderSyncPolicy, isKnownToken, issuerTrustWarning, parseQueryParams, parseReceiptPath, parseRoute, type SyncableOrder } from '../src/safety.ts';
 
 test('URL query parsing ignores __proto__, constructor, prototype and does not pollute Object.prototype', () => {
   const before = Object.getOwnPropertyNames(Object.prototype);
@@ -53,6 +53,18 @@ test('parseRoute strips query strings and handles malformed hashes safely', () =
   assert.deepEqual(parseRoute('#/order/12?__proto__=polluted'), ['order', '12']);
   assert.deepEqual(parseRoute('#/order/'), ['order', '']);
   assert.deepEqual(parseRoute(''), ['', undefined]);
+});
+
+test('a receipt link preserves its testnet deployment and numeric order ID', () => {
+  const escrow = 'CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4';
+  const path = `#/receipt/testnet/${escrow}/2`;
+  assert.deepEqual(parseReceiptPath(`${path}?tx=ignored`), { network: 'testnet', escrow, id: '2' });
+  assert.equal(parseReceiptPath(path.replace('testnet', 'mainnet')), undefined);
+  assert.equal(parseReceiptPath(path.replace(escrow, 'unknown')), undefined);
+  assert.equal(parseReceiptPath(`${path}/extra`), undefined);
+  assert.equal(parseReceiptPath(path.replace('/2', '/__proto__')), undefined);
+  assert.equal(parseReceiptPath(path.replace('/2', '/02')), undefined);
+  assert.equal(parseReceiptPath(path.replace('/2', '/0')), undefined);
 });
 
 test('issuer trust warning triggers for unknown tokens and stays silent for known deployment USDC', () => {

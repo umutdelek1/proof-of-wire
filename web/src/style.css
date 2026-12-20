@@ -50,6 +50,7 @@ main .wrap:has(.stage) { gap: 64px; }
 .stage { position: relative; isolation: isolate; background: none; margin-top: calc(var(--space-12) * -1); padding: 40px 0 72px; display: grid; gap: var(--space-6); }
 .hero { padding: 40px 0 72px; grid-template-columns: minmax(0, 1fr) minmax(0, clamp(500px, 42vw, 680px)); gap: var(--space-8) 48px; align-items: center; }
 .hero__say { display: grid; gap: var(--space-6); }
+.hero__actions { display: grid; gap: var(--space-2); }
 .hero h1 { font-size: clamp(40px, 5.1vw, 84px); line-height: 1.04; letter-spacing: -.04em; }
 .hero h1 span { display: block; }
 .hero__say > p { max-width: 42ch; font-size: 18px; line-height: 28px; color: var(--ink-muted); }
@@ -111,13 +112,6 @@ main .wrap:has(.stage) { gap: 64px; }
 /* Below the first screen: each idea gets its own field. */
 .bleed { position: relative; isolation: isolate; padding: 72px 0; }
 .bleed::before { content: ""; position: absolute; z-index: -1; inset: 0 -100vmax; background: var(--surface-100); }
-.sun { --surface-100: #fdda24; color: #17181a; gap: var(--space-8); justify-items: start; }
-.sun h2 { max-width: 24ch; }
-.equals { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-8); }
-.equals span { font: 500 16px/24px var(--font-sans); }
-.equals b { display: block; font: 500 clamp(44px, 7.4vw, 128px)/1.15 var(--font-mono); letter-spacing: -.06em; }
-.equals i { font: 500 clamp(44px, 7.4vw, 128px)/1 var(--font-mono); }
-.ink-btn { background: #17181a; color: #fff; }
 .split5 { gap: var(--space-8); }
 .split5 > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: var(--space-4); }
 .prints { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-6) var(--space-4); }
@@ -350,9 +344,6 @@ td code { font: 400 14px/20px var(--font-mono); }
   .prints b { font-size: 17px; }
   .prints span { font-size: 14px; line-height: 19px; }
   .prints .seal { margin-bottom: var(--space-1); }
-  .equals i { display: none; }
-  .equals span + i + span b::before { content: "= "; }
-  .equals { flex-direction: column; align-items: flex-start; gap: var(--space-6); }
   .act__title { font-size: 21px; line-height: 28px; }
   .heading { font-size: 22px; line-height: 28px; }
   .deal .pow-amount__v { font-size: 22px; line-height: 30px; }

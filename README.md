@@ -6,17 +6,17 @@
 [![testnet](https://github.com/umutdelek1/proof-of-wire/actions/workflows/testnet.yml/badge.svg)](https://github.com/umutdelek1/proof-of-wire/actions/workflows/testnet.yml)
 [![web](https://github.com/umutdelek1/proof-of-wire/actions/workflows/pages.yml/badge.svg)](https://github.com/umutdelek1/proof-of-wire/actions/workflows/pages.yml)
 
-Proof of Wire verifies bank-signed payment records in Soroban contracts on Stellar. PoW Escrow uses
-those records to resolve USDC disputes on Mexico's SPEI and the UK's Faster Payments. PoW Mint issues
-demo wMXN against signed SPEI deposit receipts. The public demo uses synthetic bank keys and test assets.
+**Resolve disputed USDC trades with bank-signed payment records.** PoW Escrow lets P2P marketplaces
+resolve bank-transfer disputes on Stellar. It checks signed payment records for Mexico's SPEI and the
+UK's Faster Payments. The public demo uses synthetic bank keys and test assets.
 
 | | |
 |---|---|
-| **Live demo** | [Open the demo](https://proof-of-wire.vercel.app/) and select **Watch a dispute**. Runs on testnet without a wallet. [GitHub Pages mirror](https://umutdelek1.github.io/proof-of-wire/) |
+| **Live demo** | [Open the demo](https://proof-of-wire.vercel.app/) and select **Watch a dispute**. Finish at **View public receipt**. Runs on testnet without a wallet. [GitHub Pages mirror](https://umutdelek1.github.io/proof-of-wire/) |
 | **Verifiable results** | [Recorded testnet transactions](deploy/TESTNET.md) and [browser test runs](https://github.com/umutdelek1/proof-of-wire/actions/workflows/pages.yml) |
-| **Problem** | A blockchain cannot see a bank. So P2P sellers trust screenshots, and stablecoin holders trust a minting key |
-| **For** | People who trade USDC for pesos or pounds, the P2P platforms and escrows that serve them, and stablecoin issuers |
-| **What we built** | A signature engine, an escrow on two bank rails (Mexico and the UK), a peso stablecoin mint, an adapter for Trustless Work escrows, and a web app |
+| **Problem** | When a P2P buyer and seller disagree about a bank transfer, the platform needs evidence it can verify |
+| **For** | People trading USDC for pesos or pounds and the P2P marketplaces and escrow services that serve them |
+| **What we built** | PoW Escrow is the main product. PoW Engine verifies signatures for Escrow, the independent Trustless Work adapter and PoW Mint, a second use for the same verification engine |
 | **Stellar tools** | Soroban contracts, Stellar Asset Contract, contract auth and events, Stellar SDK, Stellar CLI, Stellar Wallets Kit ([details](#how-it-uses-stellar)) |
 | **Run it** | `cargo test --release` for the contracts, `cd web && npm ci --ignore-scripts && npm run dev` for the site ([details](#run-it)) |
 | **Status** | Stellar testnet only. A professional audit is pending |
@@ -41,9 +41,9 @@ More detail: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) (diagrams, data, eve
 |---|---|---|
 | Does it work? | Yes, on testnet. Open the site and press **Watch a dispute** | [Live demo](https://proof-of-wire.vercel.app/), [recorded transactions](deploy/TESTNET.md) |
 | What does a release prove? | A successful bank proof sets `proven(id)` to `true`. An ordinary release leaves it `false` | [Order 1: ordinary release](deploy/TESTNET.md#escrow--mx-spei--optimistic-release-receipt-never-revealed--released), [Order 2: bank proof](deploy/TESTNET.md#escrow--mx-spei--seller-disputes-valid-receipt-revealed-released--released) |
-| Is the problem real? | Fake receipts in P2P trades, and stablecoins printed with a stolen key | [The problem](#the-problem), with sources |
-| Why does it need Stellar? | RSA is cheap enough to check inside a contract, and an asset's minting can be handed to one | [How it uses Stellar](#how-it-uses-stellar) |
-| What is new? | The contract checks the bank's own signature. No person or service confirms the payment | [What is different here](#what-is-different-here) |
+| Is the problem real? | P2P sellers and platforms have to decide whether a disputed bank transfer was made | [The problem](#the-problem), with sources |
+| Why does it need Stellar? | Soroban can verify a bank signature and settle USDC escrow in the same contract flow | [How it uses Stellar](#how-it-uses-stellar) |
+| What is new? | In the proof-based dispute path, the escrow checks the bank's signature and the terms of the order | [What is different here](#what-is-different-here) |
 | Does it work with other Stellar projects? | Yes. It already decides escrows on Trustless Work's own contract, on testnet | [The adapter](#it-already-works-with-trustless-work), [its transactions](adapters/trustless-work/TESTNET.md) |
 | Who would pay for it? | Platforms, per dispute solved. Nobody pays today | [The plan](#who-would-pay-for-it) |
 | Is the code tested? | 185 contract tests, 621 of 621 Wycheproof vectors, 21 browser tests | [Evidence](#evidence) |
@@ -55,11 +55,6 @@ More detail: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) (diagrams, data, eve
 transfer. Binance [warns its P2P users](https://www.binance.com/id/blog/c2c/5655467775226114828) about buyers who
 fake that proof to get the crypto released. Platforms answer by holding the funds and judging disputes by hand.
 
-**Stablecoin holders have to believe a key.** Whoever controls the minting key can print tokens with nothing behind
-them. It happened twice in 2026:
-- **Resolv, March:** 80 million unbacked USR, through [a compromised private key](https://www.halborn.com/blog/post/explained-the-resolv-hack-march-2026).
-- **StablR, May:** about $13.5 million in unbacked tokens, after [one signer's key was compromised](https://www.theblock.co/news/regulation/2026-05-24-stablrs-eurr-and-usdr-depeg-after-attacker-mints-13-5-million-in-unbacked-tokens-through-multisig-exploit-402429).
-
 ### Who has this problem
 
 | Who | Today | With Proof of Wire |
@@ -67,7 +62,6 @@ them. It happened twice in 2026:
 | **Someone selling USDC for pesos,** for example a family cashing out money sent from abroad | Decides from a screenshot, or waits for the platform's staff | The USDC leaves the escrow only if they confirm, stay silent, or the contract checks the bank's signed receipt |
 | **The buyer who really paid** | Can be denied, and must convince a person | Shows the signed receipt to the contract, which pays |
 | **A P2P platform or escrow service** | Pays people to judge disputes | Adds one contract call. The document decides, not staff |
-| **A stablecoin holder** | Trusts that nobody misuses the minting key | Each token needs a signed deposit receipt |
 
 Mexico is the first rail because the pieces are already there. Its SPEI network carried
 [7,308 million transfers in 2025](https://www.banxico.org.mx/publicaciones-y-prensa/informe-anual-sobre-las-infraestructuras-de-los-me/%7BDF8FE964-F97C-1B2D-777B-B026EF74C9CF%7D.pdf),
@@ -80,7 +74,7 @@ rails, not our users: this is a testnet demo.
 
 ### What banks already sign
 
-The missing piece is the same in both cases, and banks already produce it:
+The escrow needs a signed payment record, and banks already produce one:
 - **Mexico:** every credited SPEI transfer has an electronic receipt, the CEP, with
   [a certificate number and a digital seal](https://www.banxico.org.mx/servicios/mi-spei_-transferencias-ban.html).
   The receiving bank signs it, as the receipt itself states ("firma provista por la institución receptora del pago"), and
@@ -148,9 +142,13 @@ it is the document the buyer claimed with, a registered bank key signed it, it w
 from the buyer's declared account, the amount is exact, it names this order and no other, it was paid in time, and
 it was not used before. On the UK rail the bank must also say that the payment has settled.
 
-**PoW Mint** uses the same proof the other way round. A signed deposit receipt is the only way to mint, and the
+**PoW Mint is a second use for the same verification engine.** A signed deposit receipt is the only way to mint, and the
 amount is read from the receipt. If the issuer does not pay a redemption in time, the holder is paid from the
 issuer's USDC bond, and an account's first default halts minting.
+
+This limits what a minting key can do. In 2026, a [compromised Resolv key](https://www.halborn.com/blog/post/explained-the-resolv-hack-march-2026)
+and a [compromised StablR signer](https://www.theblock.co/news/regulation/2026-05-24-stablrs-eurr-and-usdr-depeg-after-attacker-mints-13-5-million-in-unbacked-tokens-through-multisig-exploit-402429)
+led to unbacked issuance.
 
 Two disputes on testnet, as the live site shows them:
 
@@ -192,9 +190,9 @@ What these rules do **not** stop is in [Honest limits](#honest-limits).
 Open the [live demo](https://proof-of-wire.vercel.app/). The page makes its own testnet accounts and you
 play both sides. You can also connect Varial (formerly Freighter), xBull or Albedo and play one side yourself.
 
-**Only a minute?** Press **Watch a dispute**. The page plays a whole order by itself, with real transactions: a forged
-receipt is refused, then the signed one releases the USDC. The first page needs no order
-at all: pick one of four receipts, real, half paid, paid by a stranger or edited, and see who gets the USDC.
+Press **Watch a dispute** to follow one order through to settlement on testnet. An invalid signature is refused and the
+matching, signed receipt releases the USDC. Open **View public receipt** to see the order status and proof, with a link
+to the escrow contract on Stellar Expert. The home page also lets you compare four sample receipts before opening an order.
 
 1. **Orders:** open an order, take it, pay, claim, then challenge. Press **Try a forged signature**: the contract
    answers `BadSignature`. Press **Prove payment**: it releases the USDC.
@@ -202,15 +200,15 @@ at all: pick one of four receipts, real, half paid, paid by a stranger or edited
 3. **Mint:** launch your own stablecoin and keep its admin key. Then try to sign your own deposit, edit an amount,
    reuse a receipt or take the bond. All four are refused.
 4. **Engine:** verify one document for each of five signature schemes, then the same document with one bit flipped.
-5. **Share an order:** the link of any order opens in any browser, for example
-   [order 2](https://proof-of-wire.vercel.app/#/order/2). How it ended is read from the contracts, not from this site.
+5. **Share a receipt:** open **View public receipt** from a settled order or [recorded order 2](https://proof-of-wire.vercel.app/#/recorded/2).
+   The link identifies its testnet deployment and order. A separate browser reads the settlement and proof status from the contract.
 6. **Who adds the bank's key:** on the [Engine page](https://proof-of-wire.vercel.app/#/engine/keys), the key registry read
    live from the contract: who can add a key, who can revoke one, and that the forger's key is not in it.
 
 The whole site is also [in Spanish](https://proof-of-wire.vercel.app/?lang=es).
 
-Every contract call, signature check and transaction is real. The bank is simulated with public test keys. A refusal
-is the contract's own answer in a testnet simulation, so it leaves no transaction.
+The guided dispute uses testnet transactions and synthetic bank receipts. A refusal shown in simulation leaves no
+transaction. The home page's example comparison can also run a signature check in the browser when testnet is unavailable.
 
 ## How it uses Stellar
 
@@ -419,7 +417,7 @@ The full list is in [`SECURITY.md`](SECURITY.md). The ones that matter most:
   clawback remains a trust assumption on the asset issuer.
 - **A buyer must check the seller's account before paying.** The order stores only its hash. `pays_to` on the
   contract answers the question, and the demo asks it before the buyer pays.
-- **A dispute publishes the bank document.** Without a dispute, only its hash goes on-chain.
+- **Order amounts are public.** A normal claim publishes the bank document's fingerprint. Proving a payment submits the signed document on-chain.
 - **No real personal data is in this repository.** The Mexican and UK records are invented.
 
 ## Questions people ask
@@ -437,8 +435,9 @@ the registry should hold few banks, and why the guardian can revoke a key at onc
 **What if a bank changes its key?** The admin registers the new one, which starts to work after the delay. A
 dispute that needs a key nobody registered cannot be proven, so this must happen ahead of time.
 
-**Is bank data public?** Not in a normal order, where only a hash is published. In a dispute the document goes
-on-chain, with names and account numbers. The mint publishes its receipts too. The zero-knowledge step in the roadmap is for this.
+**Is bank data public?** Order amounts and Stellar accounts are public. A normal claim records the receipt's fingerprint.
+Proving a payment submits the signed document on-chain, which can include names and bank account numbers. The public
+receipt view presents the order and proof status without displaying bank account details. The mint submits its receipts on-chain too.
 
 **Does it hold real money?** No. It runs on testnet, with test tokens and invented bank records.
 

@@ -22,7 +22,7 @@ import { LANGUAGE_KEY, onChange, refresh, refreshSavedState, reset, save, setLan
 import { button, link, notice } from './ui.ts';
 import { engineView } from './views/engine.ts';
 import { home } from './views/home.ts';
-import { look } from './views/look.ts';
+import { look, lookReceipt, publicReceipt } from './views/look.ts';
 import { enterMint, mintView } from './views/mint.ts';
 import { newOrder } from './views/new.ts';
 import { order } from './views/order.ts';
@@ -43,6 +43,7 @@ function view() {
   const [page, id] = route();
   if (page === 'new') return newOrder();
   if (page === 'order') return order(id);
+  if (page === 'receipt') return publicReceipt(location.hash);
   if (page === 'recorded') return recordedOrder(id);
   if (page === 'mint') return mintView();
   if (page === 'engine') return engineView();
@@ -58,7 +59,7 @@ function draw() {
     <a class="skip" href="#main" @click=${(e: Event) => { e.preventDefault(); document.querySelector('h1')?.focus(); }}>${t('Skip to content')}</a>
     <header class="top" data-theme="dark"><div class="wrap">
       <a class="pow-wordmark" href="#/">${logo}Proof of Wire</a>
-      <nav aria-label=${t('Main')}>${nav('#/', t('Orders'), ['', 'new', 'order', 'recorded'])}${nav('#/mint', t('Mint'), ['mint'])}${nav('#/engine', t('Engine'), ['engine'])}</nav>
+      <nav aria-label=${t('Main')}>${nav('#/', t('Orders'), ['', 'new', 'order', 'receipt', 'recorded'])}${nav('#/mint', t('Mint'), ['mint'])}${nav('#/engine', t('Engine'), ['engine'])}</nav>
       <div class="langs" role="group" aria-label=${t('Language')}>${(['en', 'es'] as const).map((l) => html`<button type="button" lang=${l} aria-label=${l === 'en' ? 'English' : 'Español'} aria-pressed=${String(lang() === l)} @click=${() => setLanguage(l)}>${l.toUpperCase()}</button>`)}</div>
       <div class="wallet">${wallet.address
         ? html`<span class="pow-hash" title=${wallet.address}>${wallet.name} ${wallet.address.slice(0, 4)}…${wallet.address.slice(-4)}</span>${button('ghost', t('Disconnect'), () => run(t('Disconnecting'), disconnect), { disabled: !!job.busy })}`
@@ -98,6 +99,7 @@ async function poll(force = false) {
     }).finally(() => { checkingIntents = false; });
   }
   const [page, id] = route();
+  if (page === 'receipt') return lookReceipt(location.hash);
   const o = page === 'order' ? state.orders.find((x) => x.id === id) : undefined;
   if (page === 'order' && !o) return look(id);
   if (!o || job.busy) return;

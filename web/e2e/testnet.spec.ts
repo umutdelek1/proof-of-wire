@@ -136,6 +136,28 @@ test('Watch a dispute: the page plays it to the end by itself', async ({ page })
   await expect(page.locator('.band')).toContainText('The contract paid the buyer');
   await expect(page.locator('#checks li[data-ok="true"]')).toHaveCount(8);
   await shot(page, 'watched');
+  const orderUrl = page.url();
+  await expect(page.getByRole('link', { name: 'View proof transaction' })).toHaveAttribute('href', /\/tx\/[a-f0-9]{64}$/);
+  await page.getByRole('link', { name: 'View public receipt' }).click();
+  await expect(page).toHaveURL(/#\/receipt\/testnet\/C[A-Z2-7]{55}\/\d+$/);
+  await expect(page.getByRole('heading', { name: /Order receipt \d+/ })).toBeVisible();
+  await expect(page.locator('.act')).toContainText('Released to the buyer, proven');
+
+  // A local recovery can establish the result from chain state without confirming the original hash.
+  const id = new URL(orderUrl).hash.split('/').at(-1);
+  await page.evaluate((orderId) => {
+    const key = 'proof-of-wire/v2';
+    const saved: { orders: { id: string; txs: { fn: string; inferred?: boolean }[] }[] } = JSON.parse(localStorage.getItem(key)!);
+    const tx = saved.orders.find((order) => order.id === orderId)?.txs.find((entry) => entry.fn === 'prove');
+    if (!tx) throw new Error('Expected a local proof transaction');
+    tx.inferred = true;
+    localStorage.setItem(key, JSON.stringify(saved));
+  }, id);
+  await page.goto(orderUrl);
+  await page.reload();
+  await status(page, 'Released');
+  await expect(page.getByRole('link', { name: 'View proof transaction' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'View public receipt' })).toBeVisible();
 });
 
 test('Before paying: the contract says which account it will accept', async ({ page }) => {
@@ -187,4 +209,21 @@ test('Anyone can open an order by its number: how it ended is read from the cont
   await shot(page, 'shared');
   await page.goto('./#/order/99999999');
   await expect(page.locator('h1')).toHaveText('Order not found');
+
+  await page.goto('./#/recorded/2');
+  await page.getByRole('link', { name: 'View public receipt' }).click();
+  const receipt = page.url();
+  await expect(page.locator('.act')).toContainText('Released to the buyer, proven');
+  await expect(page.getByRole('button', { name: 'Share receipt' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Copy sha256' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'View recorded transactions' })).toHaveAttribute('href', '#/recorded/2');
+  await page.goto(receipt.replace(/\/2$/, '/1'));
+  await expect(page.locator('.act')).toContainText('Nobody had to prove anything');
+  await expect(page.getByText('Verified', { exact: true })).toHaveCount(0);
+  await page.goto(receipt.replace(/\/2$/, '/3'));
+  await expect(page.locator('.act')).toContainText('Refunded to the seller');
+  const otherEscrow = 'CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABSC4';
+  await page.goto(receipt.replace(/C[A-Z2-7]{55}/, otherEscrow));
+  await expect(page.getByText('This receipt points to a different Stellar testnet deployment.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Original escrow on Stellar Expert' })).toHaveAttribute('href', new RegExp(`/contract/${otherEscrow}$`));
 });

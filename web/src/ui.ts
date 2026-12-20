@@ -81,8 +81,8 @@ export const receipt = (o: { issuer: string; doc: string; code: string; scheme: 
         : html`<span class="pow-rail"><span class="pow-rail__code">${o.code}</span></span>`}
     </header>
     ${o.marks ? scan(o.marks) : (o.fields ? html`<dl class="pow-receipt__rows">${o.fields.map(([k, v]) => html`<div class="pow-receipt__row"><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`
-      : html`<p class="body-s muted">${t('The contract holds only this fingerprint. Nobody on-chain can see the accounts or the amount.')}</p>`)}
-    ${o.docHash && !o.marks ? html`<div class="receipt-hash">${hash(o.docHash, 'sha256')}</div>` : nothing}
+      : html`<p class="body-s muted">${t('This view hides bank account details. Order amounts are public on Stellar.')}</p>`)}
+    ${o.docHash ? html`<div class="receipt-hash">${hash(o.docHash, 'sha256')}</div>` : nothing}
     ${o.marks ? nothing : html`<footer class="pow-receipt__sig">
       <span>${o.scheme}</span>
       ${o.stamp || o.fields ? nothing : html`<span class="pow-pill">${t('Hash only')}</span>`}
