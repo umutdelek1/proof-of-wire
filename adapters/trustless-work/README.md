@@ -86,6 +86,6 @@ cargo test --release -p pow_trustless_work                                  # on
 TW_WASM=/path/to/their/escrow.wasm cargo test --release -p pow_trustless_work  # on their contract
 ```
 
-25 tests (`t01` to `t14`, plus 11 edge tests in `src/edge.rs`). CI [builds](../../.github/workflows/trustless-work.yml)
+26 tests (`t01` to `t14`, 11 edge tests in `src/edge.rs` and the CEP amount parser test in `src/cep.rs`). CI [builds](../../.github/workflows/trustless-work.yml)
 Trustless Work from a fixed commit and runs the tests with the three compiled contracts. The optional
 testnet recording expects a deployed Engine with an active `spei_scope` for the demo key.
