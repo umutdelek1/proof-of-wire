@@ -28,6 +28,8 @@ on:
   pull_request:
     paths:
       - 'adapters/**'
+      - '!adapters/**/*.md'
+      - '!adapters/trustless-work/testnet.json'
       - 'experiments/pacto-v2/**'
       - 'contracts/engine/**'
       - 'contracts/reference/**'

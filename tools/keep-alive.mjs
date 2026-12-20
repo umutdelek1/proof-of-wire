@@ -25,14 +25,17 @@ const server = new rpc.Server(deployment.rpc);
 const failures = new Set();
 const contracts = new Map(Object.entries(deployment.contracts ?? {}).map(([name, id]) => [id, { name, orders: [] }]));
 const add = (name, id, orders = []) => {
+  if (!Array.isArray(orders) || orders.some((order) => typeof order !== 'string' || !/^[1-9]\d{0,14}$/.test(order))) {
+    throw new Error(`${name}: invalid recorded order IDs`);
+  }
   const current = contracts.get(id);
   if (current) current.orders = [...new Set([...current.orders, ...orders])];
   else contracts.set(id, { name, orders });
 };
 if (registry.version !== 1 || registry.network !== deployment.network) throw new Error('Invalid receipt deployment registry');
-add('escrow', deployment.contracts.escrow, deployment.flows.filter((flow) => flow.order_id).map((flow) => String(flow.order_id)));
+add('escrow', deployment.contracts.escrow, deployment.flows.filter((flow) => flow.order_id !== undefined).map((flow) => String(flow.order_id)));
 for (const receipt of registry.deployments) {
-  add('old escrow', receipt.escrow, receipt.orders ?? Object.keys(receipt.settlements));
+  add('old escrow', receipt.escrow, 'orders' in receipt ? receipt.orders : Object.keys(receipt.settlements));
   add('old usdc', receipt.token);
 }
 add('TW adapter', adapter.adapter);
@@ -40,8 +43,8 @@ add('TW engine', adapter.engine);
 add('TW usdc', adapter.usdc_sac);
 for (const flow of adapter.flows) add('TW escrow', flow.escrow);
 // A malformed record must fail loudly rather than drop a contract from the rent check.
-if ([...contracts].some(([id, { orders }]) => typeof id !== 'string' || !/^C[A-Z2-7]{55}$/.test(id) || orders.some((order) => !/^[1-9]\d{0,14}$/.test(order)))) {
-  throw new Error('Invalid testnet contract or order ID');
+if ([...contracts.keys()].some((id) => typeof id !== 'string' || !/^C[A-Z2-7]{55}$/.test(id))) {
+  throw new Error('Invalid testnet contract ID');
 }
 
 function orderKey(contract, order, field) {

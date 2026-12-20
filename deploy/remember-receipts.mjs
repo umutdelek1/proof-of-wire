@@ -10,7 +10,10 @@ if (registry.version !== 1 || current.network !== registry.network || current.er
 const { escrow, usdc_sac: token } = current.contracts;
 if (![escrow, token].every((id) => /^C[A-Z2-7]{55}$/.test(id))) throw new Error('Invalid receipt deployment addresses');
 
-const recorded = current.flows.filter((flow) => Number.isSafeInteger(flow.order_id) && flow.order_id > 0);
+const recorded = current.flows.filter((flow) => flow.order_id !== undefined);
+if (recorded.some(({ order_id }) => !Number.isSafeInteger(order_id) || order_id < 1 || order_id > 999_999_999_999_999)) {
+  throw new Error('Invalid recorded order ID');
+}
 const orders = [...new Set(recorded.map((flow) => String(flow.order_id)))];
 const settlements = Object.fromEntries(recorded.map((flow) => [
   flow.order_id,
