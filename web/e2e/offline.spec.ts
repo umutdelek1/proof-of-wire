@@ -86,7 +86,7 @@ test.describe('a browser in Spanish', () => {
 test('the example for builders is the tested file', async ({ page }) => {
   await page.goto('./#/engine/build');
   await expect(page.locator('#build')).toBeInViewport();
-  await expect(page.locator('#build pre')).toContainText('engine.consume(&me, &key_id, &signed, &sig)');
+  await expect(page.locator('#build pre')).toContainText('engine.consume_spei(&me, &key_id, &signed, &sig)');
 });
 
 test('on a phone, choosing a receipt brings the answer on screen', async ({ page }) => {
