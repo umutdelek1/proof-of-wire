@@ -116,9 +116,9 @@ The V1 receipt reads the referenced transaction from Stellar RPC, which keeps tr
 
 | Horizon | Change | Trust |
 |---|---|---|
-| Now (on `main`) | Unverified state, a history-unavailable note and an Explorer link | The reader trusts the Explorer page. |
+| Now (on `main`) | Stellar RPC first, then the Stellar Expert archive with the envelope hash checked against the transaction ID. If neither has it: unverified, a history-unavailable note and an Explorer link | The reader trusts the archive's copy of the result and events, bound to the signed transaction. |
 | Without contract changes | Read the same transaction from a full-history source: an RPC with a longer retention window, or ledger metadata exported with Galexie. Run the existing `delivered` check unchanged on its events. | The receipt names the source. The check stays deterministic. |
-| V2 contract | Record a delivery entry per order when the transfer succeeds: decision, recipient, token, amount and ledger. A failed transfer leaves the entry pending. Extend its TTL at write time. | The receipt reads contract state and needs no transaction history. |
+| V2 contract | Record a delivery entry per order when the transfer succeeds: decision, recipient, token, amount and ledger. A failed transfer leaves the entry pending. Extend its TTL at write time. The Trustless Work adapter does this now in `settlement(escrow)`, measuring the recipient's balance change; it is not deployed. PoW Escrow needs the same entry in a new version. | The receipt reads contract state and needs no transaction history. |
 
 The V2 entry replaces the transfer matching for new orders only. V1 receipts keep the history-based check.
 

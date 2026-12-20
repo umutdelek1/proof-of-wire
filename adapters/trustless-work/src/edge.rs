@@ -34,6 +34,51 @@ fn accepted_proof_survives_a_failed_transfer_and_can_pay_after_the_deadline() {
 }
 
 #[test]
+fn every_ending_is_kept_in_contract_state() {
+    let received = AMT - TW_FEE;
+    // Seller confirmation.
+    let w = started();
+    w.c.confirm(w.at(), &w.terms);
+    let s = w.c.settlement(w.at()).unwrap();
+    assert_eq!((s.to, s.proven, s.doc_hash, s.token, s.received), (w.terms.buyer.clone(), false, None, w.t.address.clone(), received));
+    assert_eq!(s.ledger, w.env.ledger().sequence());
+    // The bank's receipt, before and during a dispute.
+    for disputed in [false, true] {
+        let w = started();
+        if disputed {
+            w.tw.dispute_escrow(&w.terms.seller);
+        }
+        assert_eq!(w.c.settlement(w.at()), None);
+        assert_eq!(w.prove("valid"), Ok(()));
+        let s = w.c.settlement(w.at()).unwrap();
+        let doc = w.env.crypto().sha256(&w.document("valid").0).to_bytes();
+        assert_eq!((s.to, s.proven, s.doc_hash, s.received), (w.terms.buyer.clone(), true, Some(doc), received));
+    }
+    // Nobody proved: the refund goes back to the seller.
+    let w = started();
+    w.tw.dispute_escrow(&w.terms.seller);
+    w.now(PROVE_BY + 1);
+    w.c.expire(w.at(), &w.terms);
+    let s = w.c.settlement(w.at()).unwrap();
+    assert_eq!((s.to, s.proven, s.doc_hash, s.received), (w.terms.seller.clone(), false, None, received));
+}
+
+#[test]
+fn a_failed_payout_writes_no_settlement_until_it_succeeds() {
+    let w = fresh_with_fee_receiver(|env, _| Address::generate(env), &[IssuerFlags::RevocableFlag]);
+    w.start(&w.escrow());
+    w.now(PROVE_BY);
+    let sac = StellarAssetClient::new(&w.env, &w.t.address);
+    sac.set_authorized(&w.terms.buyer, &false);
+    assert_eq!(w.prove("valid"), Ok(()));
+    assert_eq!(w.c.settlement(w.at()), None);
+    sac.set_authorized(&w.terms.buyer, &true);
+    w.c.retry_payout(w.at(), &w.terms);
+    let s = w.c.settlement(w.at()).unwrap();
+    assert_eq!((s.proven, s.doc_hash.is_some(), s.received), (true, true, AMT - TW_FEE));
+}
+
+#[test]
 fn proof_can_be_recorded_separately_from_payout() {
     let w = started();
     let (msg, sig) = w.document("valid");
