@@ -172,6 +172,11 @@ for path in ("contracts/engine", "contracts/escrow", "contracts/mint", "adapters
     for n in re.findall(r"(?:^- \*\*|: |^)(\d+) tests", read(ROOT / path / "README.md"), re.M):
         if int(n) != tests[crate]:
             bad.append(f"{path}/README.md: says {n} tests, there are {tests[crate]}")
+# "N default tests" and "N default adapter tests" count the adapter's tests that run without TW_WASM.
+for doc in ("README.md", "adapters/trustless-work/README.md"):
+    for n in re.findall(r"(\d+) default (?:adapter )?tests", read(ROOT / doc)):
+        if int(n) != tests["trustless-work"]:
+            bad.append(f"{doc}: says {n} default adapter tests, there are {tests['trustless-work']}")
 
 # Wycheproof vector counts (vectors/pss_cases.txt + vectors/sha512_cases.txt).
 pss_lines = [l.strip() for l in read(ROOT / "vectors/pss_cases.txt").splitlines() if l.strip() and not l.startswith("#")]
@@ -234,6 +239,17 @@ e2e_total = e2e_offline + e2e_testnet
 for m in re.finditer(r"(\d+) browser tests(?:, (\d+) of them on live testnet)?", readme):
     if int(m.group(1)) != e2e_total or (m.group(2) is not None and int(m.group(2)) != e2e_testnet):
         bad.append(f"README.md: browser tests says {m.group(0)}, actual is {e2e_total} ({e2e_testnet} live testnet)")
+
+# The figures on the site's home page.
+home = read(ROOT / "web/src/views/home.ts")
+for shown, label, expected in (
+    (r"\['(\d+)', m\('contract tests'\)", "contract tests", str(sum(real))),
+    (r"\['(\d+) / (\d+)', m\('planted bugs caught'\)", "planted bugs", f"{bugs_count}/{bugs_count}"),
+    (r"\['(\d+)', m\('Wycheproof vectors passed'\)", "Wycheproof vectors", str(wyc_total)),
+):
+    m = re.search(shown, home)
+    if not m or "/".join(m.groups()) != expected:
+        bad.append(f"web/src/views/home.ts: {label} should read {expected}")
 
 # Contract addresses per row in README.md + no stale contract addresses + no hardcoded tx links.
 testnet_json = json.loads(read(ROOT / "deploy/testnet.json"))
