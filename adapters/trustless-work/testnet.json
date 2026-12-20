@@ -1,8 +1,8 @@
 {
-  "generated_at": "2026-12-19T10:22:06.251Z",
-  "engine": "CB7Z3552EN4TK2EADDPZ7X5FCIPUTQFARXD62ONGM6EOSXQALUUYUBUC",
-  "adapter": "CAAW5JHAD3XAQKNGO7CKAFSUIGOBCGUUNQAEGD3MLDPGSLSR4MTHBG2R",
-  "usdc_sac": "CAXEKDWOIVTR6ZHMYUOZUYOFIO4RZTVQXCMMDQIO2K7XA5UAEIGZZIXX",
+  "generated_at": "2026-12-20T10:56:07.058Z",
+  "engine": "CA75SJMLUFUSPP5AVWXK2FLMSWV7EOAMHKJ53WOTG5ZEJ55MD7WHCEIP",
+  "adapter": "CDKP74RZF3CSQDFYCZKITXUYD4HXXYG367EDZSGARHLBG65SB3L4XJY2",
+  "usdc_sac": "CBU6ZPVXIWJRKGY2K746LO6AAV7XT33F3R4LDMOSULX7RWLTWEMTLZIM",
   "trustless_work": {
     "repo": "https://github.com/Trustless-Work/trustlesswork-smart-contract-stellar",
     "commit": "ec4182547a0258d4f81694fa596ab90c11a06bd0",
@@ -16,19 +16,19 @@
           "fn": "initialize_escrow",
           "who": "platform, on Trustless Work",
           "cpu": 935281,
-          "tx": "03dfe3836182dc31e6aa4d05a8e811c23161280aed7c27fecb28838e651abfa7"
+          "tx": "9e51a6ed0035453770bdeeff1d1b7976c9228a7c020d36849140b01f2d029c04"
         },
         {
           "fn": "accept",
           "who": "anyone, on the adapter",
-          "cpu": 756055,
-          "tx": "75fe886e3b01cabaa1d019b2206632428c08ac485c08f3d12c3a9df128441d83"
+          "cpu": 793901,
+          "tx": "2bf83dcc320a5f1831c3276e1d27cc96a4b26918f12d1fa0cc815eea52852e90"
         },
         {
           "fn": "fund_escrow",
           "who": "seller, on Trustless Work",
-          "cpu": 1133294,
-          "tx": "9ab423fbf14ccd89a4d48607d71a20d17f9f3582247b783b0448c38b3190cd81"
+          "cpu": 1132594,
+          "tx": "231093814cad31e9a6effd0a5ac9813e03eb722552bb25e50a939e1732da52d2"
         },
         {
           "fn": "prove",
@@ -38,12 +38,12 @@
         {
           "fn": "prove",
           "who": "anyone, on the adapter",
-          "cpu": 30821616,
-          "tx": "ee841e6fe605c3402e852808641500a7f773ac6839f3edc2267f242aef91e261"
+          "cpu": 31406852,
+          "tx": "cdaee7f752d6f7d3b92405d7cc1af4aab1e44a4c38ea6258a5a028eae80cbfa1"
         }
       ],
-      "escrow": "CBYDQPFVIOP245PWGOBPVLJFG73SN7LVI4EDPE6ZF7DDNCA2SSIUD7GL",
-      "reference": "BYBAYDIGEEIJY0",
+      "escrow": "CBOSXSTLAAOZTM2B2TOHMBJJ66KBFIBPIAFXYNFHYKYNGREZN54WGWMK",
+      "reference": "BYBGTXNHTQIXF0",
       "final": "released",
       "buyer_usdc": 299.1,
       "seller_usdc": 1700
@@ -55,35 +55,35 @@
           "fn": "initialize_escrow",
           "who": "platform, on Trustless Work",
           "cpu": 935281,
-          "tx": "8ae5e0ec9a7bb088d80c38c32e4f096e83af7ab8a1ed03508570b5827bb90e13"
+          "tx": "d9ce294abcc51e3df6eede60e3fe321b7603cea6a4158c32ca2031317d781450"
         },
         {
           "fn": "accept",
           "who": "anyone, on the adapter",
-          "cpu": 756055,
-          "tx": "7f47d174ee10416cef6ddf7da7931aaa52c2a1817ab11474253fa88ae0239fef"
+          "cpu": 794701,
+          "tx": "f304451a6c02906db51ee3db3339ccd1f0f0b0fce7b8d9df4c65db9a984ad921"
         },
         {
           "fn": "fund_escrow",
           "who": "seller, on Trustless Work",
           "cpu": 1133294,
-          "tx": "339ebcf5b036d943ba7eb5fe295459255b96a0186dc5ecd78af89606ccf9da82"
+          "tx": "1c61d1c12ca22c748fa0c750a80f233683de1e563658d029729447aee3a1bd41"
         },
         {
           "fn": "dispute_escrow",
           "who": "seller, on Trustless Work",
           "cpu": 898984,
-          "tx": "1855d8ecee6fda5d93ef1f994e6d64baa6decabd1d7f0767a9bbcdccf542eaa2"
+          "tx": "907a5714748bb093afae809a762b16909cc15dfc3cc36934054941760ea10ab1"
         },
         {
           "fn": "prove",
           "who": "anyone, on the adapter",
-          "cpu": 30277422,
-          "tx": "cc7f144574249f765e52788bac4a3d1ae614a0148a1c58e7412a632ffb18975a"
+          "cpu": 30814134,
+          "tx": "3ffe83674b92b0ff26d5c87cbeeca1fa880ef3689c32fc43a99945cc636daac1"
         }
       ],
-      "escrow": "CDIKHWZW7PWOUGQ5EKEUOHPLSUP4X62JUR2YRMKCAN2LATPCYF2JW76I",
-      "reference": "BYBOLJISRPXDH0",
+      "escrow": "CDVRQF2K53ABKDL2IWIMMFV52EETEUFNQCBE4YZLND46DM6MYTCAQFKE",
+      "reference": "BYBMODJJZFEGS0",
       "final": "resolved",
       "buyer_usdc": 598.2,
       "seller_usdc": 1400
@@ -95,25 +95,25 @@
           "fn": "initialize_escrow",
           "who": "platform, on Trustless Work",
           "cpu": 935281,
-          "tx": "c0e6670e1e43cdf0e25b4da659a753fffd6510c2ae45d6c4fd595d54d3290d6c"
+          "tx": "29049af97631efbb5343b90e128d9a4af30974d8c9b4be6a1114027e44f3ab2c"
         },
         {
           "fn": "accept",
           "who": "anyone, on the adapter",
-          "cpu": 756055,
-          "tx": "6b57fc0644993b0bd4db36b45d190fdcaf47521acf029d41a081e92f35e927b0"
+          "cpu": 793901,
+          "tx": "45c9fd0d2d3d5b4c9f2ebe3356137ce2780a7244b5f8e8be8b8d152a7eabf5ad"
         },
         {
           "fn": "fund_escrow",
           "who": "seller, on Trustless Work",
           "cpu": 1133294,
-          "tx": "a8cd0ab4a97278e2475946eac6602f2a6f0e099d27d4b14b7485f824f2f8563e"
+          "tx": "22a396e34ec38f8c0a65464fba92a915d2875e6248a25ce7a37537f9014de2de"
         },
         {
           "fn": "dispute_escrow",
           "who": "seller, on Trustless Work",
           "cpu": 898984,
-          "tx": "24d2ac6bf36fa9a4965b112ac5f239e8bb5ef0916d1b00fbad6bb276326773ff"
+          "tx": "dbab0bd0dab11dc607fb9942e84725fb255f82a18ced020dc746c3806828f078"
         },
         {
           "fn": "expire",
@@ -123,11 +123,11 @@
         {
           "fn": "expire",
           "who": "anyone, on the adapter",
-          "cpu": 2799101,
-          "tx": "e0ea7f41af489dbda9a40a9174b96c60a6677f0aba3e3664bf4f46a41b11a41d"
+          "cpu": 2882135,
+          "tx": "b5940aca46b1da7bdd9deb4c8f23b3df961de2336f07df67815d177d1d0eef66"
         }
       ],
-      "escrow": "CCOT7IVHUQR7Z3ORPD27YFLHB3MSMO2ENH5C3CV3U6LQQZMCXOOIASQP",
+      "escrow": "CCBWK5IZKZAQCTULMDTZFTQHKDPFBTQ2PT3FRJAFMMOSUMH2QH7RYVMM",
       "final": "resolved",
       "buyer_usdc": 598.2,
       "seller_usdc": 1399.1
