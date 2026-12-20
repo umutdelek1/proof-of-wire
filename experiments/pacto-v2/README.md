@@ -24,7 +24,7 @@ The WASM hash was produced on Windows with the toolchain the build selected. A C
 
 | Adapter call | Who | Window |
 |---|---|---|
-| `confirm` | Seller signature | Any time before a decision. It only gives up the seller's own tokens. |
+| `confirm` | Seller signature | Any time before a decision. It only gives up the seller's own tokens. The V2 model and view start it at `pay_from`. |
 | `prove`, `record_proof` | Anyone holding the bank document | Until `prove_by` |
 | `retry_payout` | Anyone | After an accepted proof, including after `prove_by` |
 | `expire` | Anyone, no signature | After `prove_by`, only on a disputed escrow with no accepted proof |
@@ -46,7 +46,7 @@ Pacto maps `approver = releaseSigner = seller`, `serviceProvider = receiver = bu
 | `getEscrowRole` ([`escrow-utils.ts:29`](https://github.com/PACTO-LAT/pacto-p2p/blob/6d8aad016684060c7e2b9e30eaeb7a96ea5bcab7/apps/web/lib/escrow-utils.ts#L29)) | The seller is classified as the buyer and the buyer gets no role. | Read the stored economic participants. |
 | `canReportPayment`, `reportPayment` ([`escrow-utils.ts:45`](https://github.com/PACTO-LAT/pacto-p2p/blob/6d8aad016684060c7e2b9e30eaeb7a96ea5bcab7/apps/web/lib/escrow-utils.ts#L45), [`use-trades.ts:215`](https://github.com/PACTO-LAT/pacto-p2p/blob/6d8aad016684060c7e2b9e30eaeb7a96ea5bcab7/apps/web/hooks/use-trades.ts#L215)) | Marking the milestone needs the seller's signature, so the buyer cannot report. | Replace with the buyer's proof submission to the adapter. Hide milestone status changes. |
 | Funding guard ([`use-escrows.ts:800`](https://github.com/PACTO-LAT/pacto-p2p/blob/6d8aad016684060c7e2b9e30eaeb7a96ea5bcab7/apps/web/hooks/use-escrows.ts#L800)) | Requires the wallet to equal `releaseSigner`, which is the adapter. The seller cannot fund. | Require the economic seller, who is `serviceProvider`. |
-| Funding trustline check ([`use-trades.ts:285`](https://github.com/PACTO-LAT/pacto-p2p/blob/6d8aad016684060c7e2b9e30eaeb7a96ea5bcab7/apps/web/hooks/use-trades.ts#L285)) | Checks a classic trustline on the adapter contract and raises a seller trustline error. | Check the economic seller and buyer. The adapter's `ready` result is the authoritative pre-payment check. |
+| Funding trustline check ([`use-trades.ts:285`](https://github.com/PACTO-LAT/pacto-p2p/blob/6d8aad016684060c7e2b9e30eaeb7a96ea5bcab7/apps/web/hooks/use-trades.ts#L285)) | Checks a classic trustline on the adapter contract. Horizon has no account for a contract address, so funding stops with a seller trustline error. The same happens for a contract wallet as buyer or seller. | Check the economic seller and buyer. The adapter's `ready` result is the authoritative pre-payment check. |
 | Release ([`use-trades.ts:404`](https://github.com/PACTO-LAT/pacto-p2p/blob/6d8aad016684060c7e2b9e30eaeb7a96ea5bcab7/apps/web/hooks/use-trades.ts#L404), [`use-escrows.ts:915`](https://github.com/PACTO-LAT/pacto-p2p/blob/6d8aad016684060c7e2b9e30eaeb7a96ea5bcab7/apps/web/hooks/use-escrows.ts#L915)) | No wallet can sign as the adapter. | Hide. Release happens inside the adapter's `confirm` or proof call. |
 | `confirmPayment` ([`use-trades.ts:454`](https://github.com/PACTO-LAT/pacto-p2p/blob/6d8aad016684060c7e2b9e30eaeb7a96ea5bcab7/apps/web/hooks/use-trades.ts#L454)) | Calls `approve_milestone` as the adapter and waits for `pendingApproval`, which no PoW step sets. | Call the adapter's `confirm` with the seller's signature. |
 | Dispute guard ([`use-escrows.ts:857`](https://github.com/PACTO-LAT/pacto-p2p/blob/6d8aad016684060c7e2b9e30eaeb7a96ea5bcab7/apps/web/hooks/use-escrows.ts#L857)) | Accepts `releaseSigner` or `serviceProvider`. The seller passes, the buyer is refused although the escrow accepts the buyer's dispute. | Accept the economic buyer and seller. |
@@ -87,7 +87,7 @@ Returning the buyer bond prevents an automatic penalty when a legitimate bank do
 | A buyer reserves and never activates | Only that reservation lapses at `accept_by`. Its capacity returns to the seller. |
 | The buyer is offline after activation | The seller's principal is locked until `prove_by` at most, then the timeout refunds it. The locked total never exceeds the seller's own cap. |
 | The seller is offline | A valid proof settles the order up to and including `prove_by`. |
-| A decision already happened | A later proof, timeout or confirmation returns nothing. |
+| A decision already happened | A later proof, timeout or confirmation returns nothing, and the order ID cannot be reserved again. |
 
 Hybrid confirm-or-prove is the main V2 experience. The buyer always has the proof path if the seller stays silent. Proof-required mode only accepts a valid proof. At the cutoff, a timely proof produces the buyer's principal plus returned bond. After the cutoff the timeout awards the seller their principal and returns the bond to the buyer. A seller may still confirm a late bank transfer before any decision, because it only gives up the seller's own tokens. This is the recovery path for an honest buyer whose CEP arrives late. Once a refund has executed, a late payment needs off-chain reconciliation. The model never treats silence as evidence or reopens a terminal payout.
 

@@ -20,6 +20,8 @@ test('seller remains the economic seller despite serviceProvider mapping', () =>
 test('confirmation and proof are separate paths with a common deadline', () => {
   assert.equal(powTradeView(terms, roles, open, terms.seller, 30n).confirm, true);
   assert.equal(powTradeView(terms, roles, open, terms.seller, 30n).discloseProof, false);
+  assert.equal(powTradeView(terms, roles, open, terms.seller, 10n).confirm, false);
+  assert.equal(powTradeView(terms, roles, open, terms.seller, 11n).confirm, true);
   assert.equal(powTradeView(terms, roles, open, terms.seller, 31n).confirm, true);
   assert.equal(powTradeView(terms, roles, open, terms.buyer, 31n).confirm, false);
   assert.equal(powTradeView(terms, roles, { ...open, phase: 'terminal' }, terms.seller, 31n).confirm, false);

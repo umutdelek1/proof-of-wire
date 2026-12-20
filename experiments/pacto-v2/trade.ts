@@ -28,9 +28,9 @@ export function powTradeView(terms: EconomicTerms, roles: EscrowRoles, state: Tr
     counterpart,
     fund: participant === 'seller' && state.phase === 'unfunded' && now <= terms.acceptBy,
     pay: participant === 'buyer' && maySettle && !state.disputed && now <= terms.payBy,
-    // The adapter accepts a seller confirmation at any time while the order is open. It only gives up
-    // the seller's own tokens, so a late bank transfer can still settle without a CEP.
-    confirm: participant === 'seller' && open,
+    // From the start of the payment window and while the order is open, including after the proof
+    // cutoff. It only gives up the seller's own tokens, so a late bank transfer can still settle.
+    confirm: participant === 'seller' && open && now >= terms.payFrom,
     discloseProof: participant === 'buyer' && maySettle,
     openDispute: open && !state.disputed && participant !== 'viewer',
     refund: open && state.disputed && now > terms.proveBy,

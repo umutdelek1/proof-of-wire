@@ -1,6 +1,6 @@
 //! Admission and settlement policy model. The host authenticates signals and updates state atomically.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy)]
 pub enum Mode {
@@ -70,11 +70,13 @@ struct Reservation {
 pub struct SellerBook {
     limit: ReservationLimit,
     orders: BTreeMap<u64, Reservation>,
+    // Decided order IDs are never reusable, so a later reservation cannot reopen a settled payout.
+    closed: BTreeSet<u64>,
 }
 
 impl SellerBook {
     pub fn new(limit: ReservationLimit) -> Self {
-        Self { limit, orders: BTreeMap::new() }
+        Self { limit, orders: BTreeMap::new(), closed: BTreeSet::new() }
     }
 
     /// `amounts` is (principal, buyer bond). The bond is fixed here and later returned unchanged.
@@ -90,7 +92,7 @@ impl SellerBook {
             return false;
         };
         let already_active = self.orders.values().any(|order| order.buyer == buyer);
-        if self.orders.contains_key(&id) || !self.limit.admits(active, committed, already_active, principal) {
+        if self.orders.contains_key(&id) || self.closed.contains(&id) || !self.limit.admits(active, committed, already_active, principal) {
             return false;
         }
         self.orders.insert(id, Reservation { buyer, principal, bond, accept_by, pay_from, prove_by, active: false });
@@ -115,6 +117,7 @@ impl SellerBook {
         }
         let payout = decide(Mode::ConfirmOrProve, signal, now, order.prove_by, order.principal, order.bond)?;
         self.orders.remove(&id);
+        self.closed.insert(id);
         Some(payout)
     }
 }
@@ -151,6 +154,9 @@ mod tests {
         assert_eq!(book.resolve(1, Signal::Timeout, 41).unwrap().decision, Decision::RefundAwarded);
         // The first decision is final: a later confirmation cannot reopen or double-pay the order.
         assert!(book.resolve(1, Signal::SellerConfirmed, 42).is_none());
+        // Nor can the same order ID be reserved and decided a second time.
+        assert!(!book.reserve(1, 20, (100, 2), [50, 51, 80], 43));
+        assert!(book.resolve(1, Signal::ProofAccepted, 60).is_none());
     }
 
     #[test]
