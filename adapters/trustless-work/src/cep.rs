@@ -60,8 +60,8 @@ impl Parsed {
     pub fn minor(&self) -> Result<i128, Error> {
         parse_minor(self.get(19))
     }
-    /// Calendar date and time of the credit. Field 3 is the operation date, which is already the
-    /// next business day for a payment made in the evening.
+    /// Calendar date and time of the credit. Field 1 is the SPEI operation date, already the next
+    /// business day for an evening payment; this reads field 2 (calendar date) and field 3 (time).
     pub fn time(&self) -> Result<u64, Error> {
         cep_timestamp(self.get(4), self.get(5))
     }

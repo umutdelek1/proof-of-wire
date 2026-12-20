@@ -154,7 +154,8 @@ pub struct ProofAccepted {
 
 /// How an escrow ended, kept in this contract's state so a receipt can be read without transaction
 /// history, which RPC providers keep for days only. Written once, when the payout succeeds; a failed
-/// transfer leaves only the pending proof.
+/// transfer leaves only the pending proof. It records the payout call's outcome: `received` is the
+/// measured balance change and is recorded as 0 if no tokens moved.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Settlement {
@@ -164,8 +165,9 @@ pub struct Settlement {
     /// sha256 of the receipt's signed bytes, for a proven payout.
     pub doc_hash: Option<BytesN<32>>,
     pub token: Address,
-    /// The recipient's balance change in this call. It includes Trustless Work's fee if the
-    /// recipient is also the fee address.
+    /// The recipient's balance change in this call, measured before and after Trustless Work pays.
+    /// It can be 0 only when the successful call moved no tokens, and includes Trustless Work's fee
+    /// if the recipient is also the fee address.
     pub received: i128,
     pub ledger: u32,
 }
@@ -263,9 +265,6 @@ impl BankApprover {
             return Err(Error::PlatformFee);
         }
         let token = e.trustline.address;
-        if token.executable() != Some(Executable::StellarAsset) {
-            return Err(Error::NotStellarAsset);
-        }
         let balance = token::TokenClient::new(&env, &token).balance(&escrow);
         if balance < e.amount {
             return Err(Error::NotFunded);
@@ -295,7 +294,7 @@ impl BankApprover {
         let e = Self::load(&env, &escrow, &terms)?;
         terms.seller.require_auth();
         Self::require_no_pending(&env, &escrow)?;
-        Self::pay_without_proof(&env, &escrow, &e, &terms.buyer);
+        Self::pay_without_proof(&env, &escrow, &e, &terms.buyer)?;
         Ok(())
     }
 
@@ -351,9 +350,6 @@ impl BankApprover {
         let token = &e.trustline.address;
         if e.platform_fee != 0 {
             return Err(Error::PlatformFee);
-        }
-        if token.executable() != Some(Executable::StellarAsset) {
-            return Err(Error::NotStellarAsset);
         }
         if token::TokenClient::new(env, token).balance(escrow) < e.amount {
             return Err(Error::NotFunded);
@@ -412,7 +408,7 @@ impl BankApprover {
         if !e.flags.disputed {
             return Err(Error::NotDisputed);
         }
-        Self::pay_without_proof(&env, &escrow, &e, &terms.seller);
+        Self::pay_without_proof(&env, &escrow, &e, &terms.seller)?;
         Ok(())
     }
 
@@ -440,7 +436,7 @@ impl BankApprover {
         env.storage().persistent().extend_ttl(key, (17_280 * 35).min(max), (17_280 * 45).min(max));
     }
 
-    /// The escrow, if it is accepted, ours to decide, and made for these terms.
+    /// The escrow, if it is accepted, ours to decide, made for these terms, and pays a Stellar asset.
     fn load(env: &Env, escrow: &Address, terms: &Terms) -> Result<Escrow, Error> {
         if env.storage().persistent().get(&DataKey::Ref(reference(env, escrow))) != Some(escrow.clone()) {
             return Err(Error::NotAccepted);
@@ -456,12 +452,19 @@ impl BankApprover {
         if r.receiver != terms.buyer {
             return Err(Error::NotTheBuyer);
         }
+        if e.trustline.address.executable() != Some(Executable::StellarAsset) {
+            return Err(Error::NotStellarAsset);
+        }
         Ok(e)
     }
 
     /// Pays out through Trustless Work's own functions. A dispute is resolved; otherwise the
-    /// milestone is approved and the escrow released. Their contract refuses to pay twice.
-    fn pay_without_proof(env: &Env, escrow: &Address, e: &Escrow, to: &Address) {
+    /// milestone is approved and the escrow released. Refuses an escrow that has already ended;
+    /// their contract also refuses to pay twice.
+    fn pay_without_proof(env: &Env, escrow: &Address, e: &Escrow, to: &Address) -> Result<(), Error> {
+        if e.flags.released || e.flags.resolved {
+            return Err(Error::Closed);
+        }
         let (tw, me, fee_to) = (TrustlessWorkClient::new(env, escrow), env.current_contract_address(), Self::config(env.clone()).fee_to);
         let before = token::TokenClient::new(env, &e.trustline.address).balance(to);
         if e.flags.disputed {
@@ -472,13 +475,18 @@ impl BankApprover {
             tw.release_funds(&me, &fee_to);
         }
         Self::settle(env, escrow, to, None, &e.trustline.address, before);
+        Ok(())
     }
 
     /// Their contract reverts a failed payout, so this runs only after tokens moved.
+    /// Written once: an existing settlement is never overwritten.
     fn settle(env: &Env, escrow: &Address, to: &Address, doc_hash: Option<BytesN<32>>, token: &Address, before: i128) {
+        let key = DataKey::Settled(escrow.clone());
+        if env.storage().persistent().has(&key) {
+            return;
+        }
         let received = token::TokenClient::new(env, token).balance(to) - before;
         let proven = doc_hash.is_some();
-        let key = DataKey::Settled(escrow.clone());
         let entry = Settlement { to: to.clone(), proven, doc_hash, token: token.clone(), received, ledger: env.ledger().sequence() };
         env.storage().persistent().set(&key, &entry);
         let max = env.storage().max_ttl();
@@ -488,7 +496,12 @@ impl BankApprover {
 
     /// A failed child call rolls back its own transfers. An approved milestone can
     /// survive a later transfer failure, so a retry skips approval if it is already set.
+    /// Without a pending proof it does nothing, so it can never record a `proven: false` ending.
     fn try_payout(env: &Env, escrow: &Address, e: &Escrow) -> bool {
+        let pending = DataKey::Pending(escrow.clone());
+        let Some(proof) = env.storage().persistent().get::<_, PendingProof>(&pending) else {
+            return false;
+        };
         let (tw, me, fee_to) = (TrustlessWorkClient::new(env, escrow), env.current_contract_address(), Self::config(env.clone()).fee_to);
         let buyer = &e.roles.receiver;
         let all = token::TokenClient::new(env, &e.trustline.address).balance(escrow);
@@ -505,10 +518,8 @@ impl BankApprover {
             matches!(tw.try_release_funds(&me, &fee_to), Ok(Ok(())))
         };
         if paid {
-            let pending = DataKey::Pending(escrow.clone());
-            let doc_hash = env.storage().persistent().get::<_, PendingProof>(&pending).map(|p| p.doc_hash);
             env.storage().persistent().remove(&pending);
-            Self::settle(env, escrow, buyer, doc_hash, &e.trustline.address, before);
+            Self::settle(env, escrow, buyer, Some(proof.doc_hash), &e.trustline.address, before);
         }
         paid
     }

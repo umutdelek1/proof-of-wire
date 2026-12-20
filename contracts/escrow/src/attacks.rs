@@ -246,8 +246,8 @@ fn a06_extra_separators_are_refused() {
     }
 }
 
-/// Paid Friday 19:00: the SPEI operation date (field 3) is already Monday, the calendar date
-/// (field 4) is Friday. The payment counts on the day it was made, and only then.
+/// Paid Friday 19:00: the SPEI operation date (field 1) is already Monday, the calendar date
+/// (field 2) is Friday. The payment counts on the day it was made, and only then.
 #[test]
 fn a07_evening_payments_are_read_on_the_right_day() {
     let fri = 1_797_036_600; // Fri 11 Dec 2026 18:50 Mexico City

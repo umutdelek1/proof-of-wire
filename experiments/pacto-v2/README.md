@@ -138,7 +138,7 @@ cargo test --locked --release -p pow_trustless_work -- --include-ignored --skip 
 py -3 -I -B experiments/pacto-v2/cep_interop.py
 ```
 
-The first command runs all 29 adapter tests, including the three Pacto canaries and the amount parser. The second needs `openssl` on `PATH` and runs the cross-verifier test. The canary requires upstream WASM and refuses to substitute the stand-in. It checks seller funding, mismatched terms, unauthorized funding, a frozen milestone set, the five endings above, and that the unchanged Pacto mappings fail readiness when the platform role is frozen: buyer as service provider gives `SellerHasNoRole`, and the standard roles (seller approves and releases, platform resolves disputes) give `RolesNotOurs`.
+The first command runs 34 adapter tests: the 31 regular tests and the three Pacto canaries. The second needs `openssl` on `PATH` and runs the cross-verifier test. The canary requires upstream WASM and refuses to substitute the stand-in. It checks seller funding, mismatched terms, unauthorized funding, a frozen milestone set, the five endings above, and that the unchanged Pacto mappings fail readiness when the platform role is frozen: buyer as service provider gives `SellerHasNoRole`, and the standard roles (seller approves and releases, platform resolves disputes) give `RolesNotOurs`.
 
 ## CEP and ZK boundary
 

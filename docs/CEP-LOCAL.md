@@ -27,7 +27,7 @@ We checked 14 distinct real CEP XML documents locally. They are Banxico portal r
 
 With the profile in the next section, the local tool returns `SIGNATURE_MATCH_PROFILE` for 12 of the 14 documents and `CERTIFICATE_SCOPE_MISMATCH` for the 2 without a payee CLABE. Changing the displayed amount makes all 14 fail with `FINANCIAL_FIELDS_MISMATCH`.
 
-Still open: the leaf certificate, its holder, validity and revocation; paired outcomes from the official validator; the rendering of a whole-peso amount; the meaning and time zone of fields 1 to 3; and documents from other receiving institutions.
+Still open: the leaf certificate, its holder, validity and revocation; paired outcomes from the official validator; the rendering of a whole-peso amount; the time zone of the signed dates and time; and documents from other receiving institutions.
 
 ## Run locally
 

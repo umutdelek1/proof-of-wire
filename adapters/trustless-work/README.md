@@ -30,7 +30,7 @@ sequenceDiagram
 | The seller says nothing, or opens a dispute | `prove`, with the bank's receipt. Anyone may send it | Buyer |
 | Nobody paid | The seller opens a dispute in Trustless Work's contract. After `prove_by`, anyone calls `expire` | Seller |
 
-Each ending is kept in this contract's state: `settlement(escrow)` returns the recipient, whether a bank receipt released it and that receipt's hash, the token, the amount the recipient received and the ledger. A receipt can be read from it after RPC providers drop the transaction. A failed transfer writes no settlement and leaves the accepted proof pending for `retry_payout`.
+Each ending is kept in this contract's state: `settlement(escrow)` returns the recipient, whether a bank receipt released it and that receipt's hash, the token, the recipient's measured balance change during the payout and the ledger. The recorded amount is measured, not the nominal payout; a successful call that moves no tokens records `0`. A receipt can be read from it after RPC providers drop the transaction. A failed transfer writes no settlement and leaves the accepted proof pending for `retry_payout`.
 
 `prove` records the accepted proof before attempting payout. A successful call can leave a pending
 payment when Trustless Work cannot transfer the funds. Read `pending_proof(escrow)` or watch for the
@@ -72,6 +72,7 @@ payout. A pending proof prevents both seller confirmation and timeout refund.
 - **A seller who is silent does not lose** here, unlike in PoW Escrow. So a buyer whose seller does not confirm must show the
   receipt, and it is then public.
 - **More than the agreed amount stays in the escrow** on a normal release. Fund it exactly.
+- **The peso price and token amount are separate.** `terms.minor` is the SPEI amount in centavos checked against the receipt; `escrow.amount` is the token units checked against the funding and paid out. They are not equated and the adapter does not convert between them.
 - **`ready` does not check `terms.payer_commit`** because the buyer's sending account is not an input; the buyer must
   verify it off-chain before paying, or `prove` will reject the receipt with `WrongPayer`.
 - **Some receipts carry no payer account.** In 4 of 14 public real CEPs the payer account is `NA`: 2 of 4 from HSBC and
@@ -94,6 +95,6 @@ cargo test --release -p pow_trustless_work                                  # on
 TW_WASM=/path/to/their/escrow.wasm cargo test --release -p pow_trustless_work  # on their contract
 ```
 
-28 tests (`t01` to `t14`, 13 edge tests in `src/edge.rs` and the CEP amount parser test in `src/cep.rs`). CI [builds](../../.github/workflows/trustless-work.yml)
+31 tests (`t01` to `t14`, 16 edge tests in `src/edge.rs` and the CEP amount parser test in `src/cep.rs`). CI [builds](../../.github/workflows/trustless-work.yml)
 Trustless Work from a fixed commit and runs the tests with the three compiled contracts. The optional
 testnet recording expects a deployed Engine with an active `spei_scope` for the demo key.

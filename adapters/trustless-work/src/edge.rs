@@ -255,6 +255,56 @@ fn ready_skips_fee_receiver_check_when_fee_is_zero() {
 }
 
 #[test]
+fn a_released_escrow_cannot_be_settled_again_by_a_late_dispute() {
+    let w = started();
+    w.c.confirm(w.at(), &w.terms);
+    let first = w.c.settlement(w.at()).unwrap();
+    assert_eq!((first.to.clone(), first.proven, first.received), (w.terms.buyer.clone(), false, AMT - TW_FEE));
+    // Trustless Work accepts a dispute even after release. It must not reopen this ending.
+    w.tw.dispute_escrow(&w.terms.seller);
+    assert_eq!(w.c.try_confirm(w.at(), &w.terms), Err(Ok(Error::Closed)));
+    w.now(PROVE_BY + 1);
+    assert_eq!(w.c.try_expire(w.at(), &w.terms), Err(Ok(Error::Closed)));
+    assert_eq!(w.c.settlement(w.at()), Some(first));
+    assert_eq!(w.have(), PAID);
+
+    let w = started();
+    w.tw.dispute_escrow(&w.terms.seller);
+    assert_eq!(w.prove("valid"), Ok(()));
+    let first = w.c.settlement(w.at()).unwrap();
+    assert_eq!(w.c.try_confirm(w.at(), &w.terms), Err(Ok(Error::Closed)));
+    assert_eq!(w.c.settlement(w.at()), Some(first));
+    assert_eq!(w.have(), PAID);
+}
+
+#[test]
+fn an_ending_never_trusts_a_non_stellar_token() {
+    let w = fresh();
+    let mut x = w.escrow();
+    x.trustline.address = w.engine.address.clone();
+    w.tw.initialize_escrow(&x);
+    w.c.accept(w.at());
+    assert_eq!(w.c.try_confirm(w.at(), &w.terms), Err(Ok(Error::NotStellarAsset)));
+    assert_eq!(w.prove("valid"), Err(Error::NotStellarAsset));
+    w.tw.dispute_escrow(&w.terms.seller);
+    w.now(PROVE_BY + 1);
+    assert_eq!(w.c.try_expire(w.at(), &w.terms), Err(Ok(Error::NotStellarAsset)));
+    assert_eq!(w.c.settlement(w.at()), None);
+}
+
+#[test]
+fn try_payout_without_a_pending_proof_does_nothing() {
+    let w = started();
+    assert_eq!(w.c.pending_proof(w.at()), None);
+    let e = w.tw.get_escrow();
+    let paid = w.env.as_contract(&w.c.address, || BankApprover::try_payout(&w.env, w.at(), &e));
+    assert!(!paid);
+    assert_eq!(w.c.settlement(w.at()), None);
+    assert_eq!(w.have(), FUNDED);
+    assert!(!w.tw.get_escrow().milestones.first().unwrap().approved);
+}
+
+#[test]
 fn ready_checks_fee_receiver_when_fee_is_positive() {
     // 334 * 30 / 10_000 == 1, the smallest amount where Trustless Work transfers a fee.
     const MIN_FEE_AMT: i128 = 334;
